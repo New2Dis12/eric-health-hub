@@ -90,3 +90,9 @@ A successful minimal end-to-end demo:
 - Decide whether workout set autosaving should be optimistic or confirmation-based after a prototype.
 - Confirm whether screenshot storage is required: structured extracted metrics may suffice, reducing retention of sensitive files.
 - Validate actual vendor capabilities and authorized data paths before promising automated Peloton completion retrieval.
+
+## Workouts on the same training day
+
+Each independent training event has its own prescription, start, elapsed time, notes, results, recordings and completion. The daily overview lists standalone cardio before strength and preserves the order within each group. Athletes can start or finish either workout first.
+
+Standalone running, cycling and rowing share a direct prescription view, one editable Workout Notes field and optional recording selection before completion. Saved exercise notes remain available as historical notes. Each sport retains its own target table. Athletes can finish before device synchronization and attach recordings later. Strength retains exercise disclosures, set logging and exercise notes.

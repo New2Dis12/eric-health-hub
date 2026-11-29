@@ -219,17 +219,17 @@ test('cycling confirms both verified sources only after finalization and fresh d
   }finally{globalThis.fetch=original;await act(async()=>tree?.unmount())}
 })
 
-for (const status of ['in_progress','completed'] as const) {
+for (const modality of ['run','bike','row'] as const) for (const status of ['in_progress','completed'] as const) {
   for (const metadata of [{}, {loadBasis:'unverified' as const}]) {
-    test(`bike player reads pinned ${status} session with ${metadata.loadBasis ?? 'absent'} load basis`, async()=>{
+    test(`${modality} player reads pinned ${status} session with ${metadata.loadBasis ?? 'absent'} load basis`, async()=>{
       const session:WorkoutSession={id:sessionId,status,revision:2,prescriptionRevision:1,startedAt:'2026-10-27T18:52:01Z',
-        snapshot:{kind:'bike',title:'Synthetic ride',purpose:'Regression',overview:null,
-          exercises:[{key:'ride',name:'Ride',sets:null,reps:null,durationSeconds:1800,restSeconds:null,target:null,notes:null,...metadata}],
+        snapshot:{kind:modality==='row'?'other':modality,title:'Synthetic ride',purpose:'Regression',overview:null,
+          exercises:[{key:'ride',name:'Ride',sets:null,reps:null,durationSeconds:1800,restSeconds:null,target:null,notes:null,...metadata,intervalBlocks:[{repeat:1,segments:[{phase:'work',label:'Work',modality,durationSeconds:1800,targets:[],rpe:null}]}]}],
           occurrences:[{id:'exercise',exercise:0,key:'ride',type:'exercise'}]}}
       const saved=readback()
       saved.status=status
       saved.notes='Retained synthetic note'
-      saved.sourceResult!.evidence[0].evidence.modality='bike'
+      saved.sourceResult!.evidence[0].evidence.modality=modality
       if(status==='in_progress') delete saved.sourceResult
       if(status==='completed' && metadata.loadBasis) saved.entries.push({
         id:'historical-note',item_key:'exercise',kind:'exercise_note',occurrence_id:'exercise',set_ordinal:0,
@@ -246,9 +246,12 @@ for (const status of ['in_progress','completed'] as const) {
       }
       try {
         await act(async()=>{tree=create(<WorkoutPlayer workout={session}/>)})
-        assert.equal(tree.root.findAllByType('table').filter(t=>t.props['aria-label']==='Prescribed cycling').length,1)
+        if(modality==='bike') assert.equal(tree.root.findAllByType('table').filter(t=>t.props['aria-label']==='Prescribed cycling').length,1)
+        else assert.equal(tree.root.findByProps({role:'table'}).props['data-cardio'],modality)
+        assert.equal(tree.root.findAllByType('button').some(b=>b.props['aria-controls']),false)
         assert.deepEqual(tree.root.findAllByType('textarea').map(n=>n.props.value),
-          saved.entries.length?['Retained exercise note',saved.notes]:[saved.notes])
+          [saved.notes])
+        if(saved.entries.length)assert.match(text(tree),/Retained exercise note/)
         if(status==='completed') assert.ok(tree.root.findAllByType('summary').some(node=>label(node).includes('activity 101')))
         else assert.match(text(tree),/Complete workout without recordings/)
         assert.deepEqual(calls,['GET','GET'])

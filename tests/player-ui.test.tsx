@@ -807,9 +807,9 @@ test("rowing has separate targets, exercise notes and exactly one overall note",
     ["01:30", "Recovery 2", "", "", ""],
   ]);
   assert.equal(table.findAllByType("button").length, 0);
-  assert.match(text(tree), /Overall Workout Notes/);
-  assert.match(text(tree), /Exercise Notes|Historical exercise note/);
-  assert.equal(tree.root.findAllByType("textarea").length, 2);
+  assert.match(text(tree), /Workout Notes/);
+  assert.match(text(tree), /Historical exercise note/);
+  assert.equal(tree.root.findAllByType("textarea").length, 1);
   assert.equal(tree.root.findAllByType("textarea").at(-1)!.props.value, "Saved overall note");
   await act(async () => tree.update(view("completed")));
   assert.equal(tree.root.findAllByType("fieldset").at(-1)?.props.disabled, true);

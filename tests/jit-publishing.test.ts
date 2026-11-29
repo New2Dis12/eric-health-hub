@@ -152,6 +152,19 @@ test('minimal single-day owner-approved publication works without weekly plan', 
     expectedPrescriptionRevision: 0, title: 'Synthetic Tuesday run', overview, exercises: run,
     approvalNote: 'Owner explicitly approved independent Tuesday synthetic run in conversation' })) as never)
   assert.equal(sameDay.prescriptionRevision, 1)
+  const sibling = (await service.workout(owner,tuesday))!
+  const untouched = await service.results(owner,sibling.id)
+  const started = await service.write(owner,request({operation:'start_workout',plannedSessionId:sameDay.plannedSessionId,
+    expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  const cardio = started.workout!
+  assert.notEqual(cardio.id,sibling.id)
+  const logged = await service.write(owner,request({operation:'log_workout',sessionId:cardio.id,
+    expectedSessionRevision:cardio.revision,expectedItemRevision:0,item:{kind:'workout_note',notes:'Independent run'}}))
+  await service.write(owner,request({operation:'complete_workout',sessionId:cardio.id,expectedSessionRevision:logged.sessionRevision}))
+  assert.equal((await service.results(owner,cardio.id)).status,'completed')
+  assert.equal((await service.results(owner,cardio.id)).notes,'Independent run')
+  assert.deepEqual(await service.workout(owner,tuesday),sibling)
+  assert.deepEqual(await service.results(owner,sibling.id),untouched)
   const tuesdayDay = await read(owner, { date: '2026-11-10' })
   assert.equal(tuesdayDay.dateOnlyWorkouts.length, 2)
   assert.deepEqual(new Set(tuesdayDay.dateOnlyWorkouts.map(x => x.kind)), new Set(['strength','run']))

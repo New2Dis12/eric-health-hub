@@ -1,5 +1,5 @@
 import 'server-only'
-import { cyclingOnly } from './cycling-only'
+import { standaloneCardio } from './standalone-cardio'
 import { randomUUID, createHash } from 'node:crypto'
 import { GarminRequestError } from '../garmin'
 import { ApiError } from '../private-api'
@@ -36,7 +36,7 @@ async function owned(tx: Queryable, subject: string, session: string, lock=false
   const s=(await tx.query<{id:string;revision:number;status:string;started_at:Date;completed_at:Date;prescription_snapshot:SessionSnapshot}>(
     'SELECT id,revision,status,started_at,completed_at,prescription_snapshot FROM stunna.actual_sessions WHERE athlete_id=$1 AND id=$2',[a.id,session])).rows[0]
   if (!s) throw new ApiError(404,'Session not found')
-  if (discoveryEnd && s.status==='in_progress' && cyclingOnly(s.prescription_snapshot)) {
+  if (discoveryEnd && s.status==='in_progress' && standaloneCardio(s.prescription_snapshot)) {
     return {athlete:a.id,session:{...s,completed_at:discoveryEnd}}
   }
   if (s.status!=='completed' || !s.prescription_snapshot) throw new ApiError(409,'Completed pinned session required')

@@ -207,7 +207,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
       const publisher = options.publishingAdapter ?? createMcpTrainingPublisher()
       server.registerTool('save_weekly_training_intent', {
         title: 'Save approved high-level training week',
-        description: 'After the owner approves the high-level weekly focus and intended workout dates/types, save date-only non-executable placeholders. Do not invent times or detailed exercises for the week. This is a write; confirm the proposal with the owner first.',
+        description: 'After the owner approves the high-level weekly focus and intended workout dates/types, save one date-only non-executable placeholder per independently intended workout, including separate events on the same date. Do not invent times or detailed exercises for the week. This is a write; confirm the proposal with the owner first.',
         inputSchema: weeklyIntentFields.shape,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       }, async input => {
@@ -222,7 +222,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
       })
       server.registerTool('publish_approved_workout', {
         title: 'Publish an explicitly owner-approved detailed workout',
-        description: 'ONLY call AFTER showing the owner the COMPLETE proposed ordered detailed prescription (exercises, intervals, units, targets, rest, RPE, adjustments) and receiving explicit approval of THAT exact proposal in this conversation. Never auto-publish a suggestion. Include the approval note, source provenance, reason, expected current revision and stable idempotency key. Server audit records the caller assertion; it cannot independently prove conversational consent. Re-read the latest approved revision on conflict.',
+        description: 'ONLY call AFTER showing the owner the COMPLETE proposed ordered detailed prescription (exercises, intervals, units, targets, rest, RPE, adjustments) and receiving explicit approval of THAT exact proposal in this conversation. Never auto-publish a suggestion. Publish each standalone event against its own planned session. Keep integral warm-ups, cooldowns and accessories in the parent prescription, and preserve the intent of multisport events. Include the approval note, source provenance, reason, expected current revision and stable idempotency key. Server audit records the caller assertion; it cannot independently prove conversational consent. Re-read the latest approved revision on conflict.',
         inputSchema: approvedWorkoutFields.shape,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       }, async input => {
