@@ -17,3 +17,7 @@ The coach first proposes a high-level week (focus, dates, modalities and purpose
 ## Validation boundaries
 
 Synthetic PGlite/PostgreSQL tests exercise exact service SQL and RLS, week/date-only intent, Tuesday strength and Thursday intervals, browser/MCP read parity, unapproved Start denial, append-only corrections, idempotent retry, stale/concurrent conflict, pinned execution, malformed modality units, cross-subject denial and audit rollback. Existing suites cover Auth0 bearer/scope, browser CSRF and origin-null, Garmin/Oura, workout logging and completion. Full GitHub Actions must pass on the published exact head; owner iPhone and hosted ChatGPT OAuth discovery/write parity remain unverified until separately authorized.
+
+### Publishing independent events on one date
+
+Publish a separate planned session and approved prescription for each independently intended workout, including strength plus cardio or multiple standalone cardio events on the same date. Keep integral warm-ups, cooldowns, mobility and accessories with their workout. Preserve a genuine multisport event as prescribed. Clarify ambiguous intent with the owner before publishing. Historical combined plans require separate authorization for any correction.

@@ -102,3 +102,7 @@ Design relational constraints for **uniqueness** on vendor/activity IDs, actual-
 ## Decisions not yet implemented
 
 Provision Postgres; select schema migration/query library; determine screenshot handling; implement web login protection; extend Auth0 and MCP scopes; address stale ChatGPT tool schemas; select matching policy for simultaneous Garmin/Peloton recordings. Each belongs to an explicit sprint rather than speculative implementation.
+
+## Independent session identity and shared cardio behavior
+
+Associate each independent event with its own planned session and pin its approved prescription when that session starts. Look up actuals, elapsed timing, revisions, notes and device evidence by session identity. The daily card order is presentation-only. The shared standalone-cardio policy uses the session's pinned kind, exercise doses and explicit segment modalities. Sibling sessions and calendar order have no role in player selection or source eligibility. Ambiguous or combined records keep their existing player. Active owned eligible sessions support read-only recording discovery. Attachment uses the existing completed-session authorization, revalidation and idempotent write path.

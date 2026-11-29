@@ -1,3 +1,4 @@
+import { dailyCardOrder } from '@/lib/training/standalone-cardio'
 import { durationWords as duration, instructionDurations } from '@/lib/training/duration'
 import { ArrowLeft, ArrowRight, CalendarDays, Dumbbell } from 'lucide-react'
 import { notFound } from 'next/navigation'
@@ -237,7 +238,7 @@ export default async function StunnaPage({ searchParams }: { searchParams: Promi
         </div>
         <div className={styles.schedule}>
           {workouts.length
-            ? workouts.map(workout => <WorkoutOverview key={workout.id} workout={workout} showPrevious={context.preferences.showPrevious} />)
+            ? dailyCardOrder(workouts).map(workout => <WorkoutOverview key={workout.id} workout={workout} showPrevious={context.preferences.showPrevious} />)
             : <section className={styles.empty}><h2>No workouts scheduled</h2><p>Select another day to view its saved plan.</p></section>}
           {context.hasMoreWorkouts && <p className={styles.muted}>Showing the first eight workouts scheduled for this day.</p>}
         </div>
