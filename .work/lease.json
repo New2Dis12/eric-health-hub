@@ -1,11 +1,11 @@
 {
-  "issue": 70,
-  "owner": "codex-5cc70ae2-2ff4-43d7-82fa-205019b218ef",
+  "issue": 73,
+  "owner": "codex-df69c6d1-090f-4057-94eb-73cc141fda51",
   "epoch": 1,
-  "state": "review",
+  "state": "in-progress",
   "attempts": 0,
-  "spec": "361f580ce8a9be16cb41414b84efb43ba85db27c6697c448c8be4c61b70f4e04",
-  "heartbeat": "2026-11-29T11:30:52.325Z",
-  "expires": "2026-11-29T12:20:03.698Z",
-  "checkpoint": "Shared standalone cardio player and daily card ordering implemented and validated."
+  "spec": "b0ca4521d9a26ffeee171dec3c66910a177252297a9032cec23321b86d5209aa",
+  "heartbeat": "2026-12-04T21:12:17.348Z",
+  "expires": "2026-12-04T22:07:17.350Z",
+  "checkpoint": "Reserve FIT timing correction with branch deployment disabled"
 }
