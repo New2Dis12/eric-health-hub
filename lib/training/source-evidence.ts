@@ -7,7 +7,7 @@ import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import type { TrainingDatabase, Queryable } from './database'
 import { sourceLinkInput, type SavedSourceEvidence, type SourceResult, type CandidateResult, type GarminCandidate, type SourceEvidence } from './source-evidence-models'
 import { candidatesFrom, garminUtc, origin, normalizeGarminFit, type GarminClient } from './garmin-evidence'
-import { compatiblePair, reconcilePair } from './paired-evidence'
+import { comparisonWindow, pairRejection, reconcilePair } from './paired-evidence'
 import type { SessionSnapshot } from './session'
 
 export async function sourceStorageAvailable(tx:Queryable) {
@@ -48,11 +48,30 @@ function modalities(snapshot: SessionSnapshot) {
     ...(e.warmups??[]).map(s=>s.modality),...(e.intervalBlocks??[]).flatMap(b=>b.segments.map(s=>s.modality)),
   ])].filter(m=>['run','bike','row','ski','swim'].includes(m)))]
 }
-// Inspect a bounded number of FIT files on the completed-results screen only.
+function needsHistoricalBounds(source:SourceEvidence) {
+  return !source.recordBounds && source.startField === 'session.startTime' && !comparisonWindow(source)
+}
+
+// Historical evidence predates full-record bounds. Recover only the missing
+// comparison metadata from the identical FIT bytes, without revising the anchor.
+async function withHistoricalBounds(source:SourceEvidence, garmin:GarminClient):Promise<SourceEvidence> {
+  if (!needsHistoricalBounds(source)) return source
+  const id = Number(source.sourceId)
+  if (!Number.isSafeInteger(id) || id <= 0) return source
+  try {
+    const fit = await garmin.fit(id)
+    if (fit.available && fit.activityId === id && fit.contentSha256 === source.contentSha256 && fit.recordBounds)
+      return {...source, recordBounds:fit.recordBounds}
+  } catch { /* Missing or changed original bytes cannot corroborate an interval. */ }
+  return source
+}
+
+// Keep original FIT fetches within the four-download discovery budget.
 async function discoverPairs(raw: unknown, candidates: GarminCandidate[], session: Awaited<ReturnType<typeof owned>>['session'],
   saved: SavedSourceEvidence[], garmin: GarminClient, subject: string, now: () => Date) {
+  const rejectedPairs: {ids:number[]; reason:string}[] = []
   const verifiedPairs: number[][] = []
-  const inspected: SourceEvidence[] = saved.map(row => row.evidence)
+  const inspected: SourceEvidence[] = await Promise.all(saved.map(row => withHistoricalBounds(row.evidence,garmin)))
   const allowed = modalities(session.prescription_snapshot)
   const start = new Date(session.started_at).getTime(), end = new Date(session.completed_at).getTime()
   const rows = Array.isArray(raw) ? raw : []
@@ -61,7 +80,7 @@ async function discoverPairs(raw: unknown, candidates: GarminCandidate[], sessio
   const coversWindow = rows.length < 20 || (times.every((t,i) => Number.isFinite(t) && (!i || t <= times[i-1])) &&
     times[times.length-1] < start - 86400000)
   let complete = coversWindow && candidates.length < 8 && new Set(rows.map(row=>row?.activityId)).size===rows.length && rows.every(row => Number.isSafeInteger(row?.activityId) && row.activityId > 0)
-  let downloads = 0
+  let downloads = saved.filter(row=>needsHistoricalBounds(row.evidence)).length
   for (const candidate of candidates) {
     candidate.origin = origin(candidate.manufacturer ?? null)
     if (candidate.linked) continue
@@ -74,15 +93,18 @@ async function discoverPairs(raw: unknown, candidates: GarminCandidate[], sessio
     try {
       const evidence = normalizeGarminFit(await garmin.fit(candidate.activityId),candidate.activityId,subject,now(),candidate.manufacturer)
       candidate.origin = evidence.recording?.origin ?? 'unknown'
-      if (candidate.origin === 'unknown' || !evidence.modality || !evidence.startUtc || !evidence.endUtc || evidence.startField !== 'session.startTime') complete = false
+      if (candidate.origin === 'unknown' || !evidence.modality || !comparisonWindow(evidence)) complete = false
       for (const partner of inspected) {
-        if (saved.length && partner !== saved[0].evidence) continue
-        if (compatiblePair(partner,evidence,session,allowed)) verifiedPairs.push([Number(partner.sourceId),candidate.activityId])
+        if (saved.length && partner.sourceId !== saved[0].evidence.sourceId) continue
+        const ids = [Number(partner.sourceId),candidate.activityId]
+        const reason = pairRejection(partner,evidence,session,allowed)
+        if (reason) rejectedPairs.push({ids,reason})
+        else verifiedPairs.push(ids)
       }
       inspected.push(evidence)
     } catch { complete = false }
   }
-  return {verifiedPairs, ...(complete && verifiedPairs.length === 1 && {suggestedPair:verifiedPairs[0]})}
+  return {verifiedPairs,rejectedPairs, ...(complete && verifiedPairs.length === 1 && {suggestedPair:verifiedPairs[0]})}
 }
 export function createSourceEvidenceService(database: TrainingDatabase, garmin: GarminClient, now=()=>new Date()) {
   const context=(principal:TrainingPrincipal,id:string)=>database.transaction(principal.subject,tx=>owned(tx,principal.subject,id))
@@ -139,6 +161,9 @@ export function createSourceEvidenceService(database: TrainingDatabase, garmin: 
       let evidence: ReturnType<typeof normalizeGarminFit>
       try { evidence=normalizeGarminFit(await garmin.fit(command.activityId),command.activityId,principal.subject,now(),candidate.manufacturer) }
       catch(e) { if(e instanceof ApiError) throw e; throw new ApiError(422,'Garmin FIT unavailable, invalid or exceeds limits') }
+      const snapshot = await database.transaction(principal.subject,tx=>readSourceResult(tx,c.athlete,command.sessionId))
+      const partner = snapshot.evidence.find(row=>row.evidence.provider==='garmin' && row.evidence.sourceId!==evidence.sourceId)
+      const corroborated = partner && await withHistoricalBounds(partner.evidence,garmin)
       // Recheck identity, revisions and pair eligibility together under the athlete lock.
       try {
         return await database.transaction(principal.subject,async tx=>{
@@ -154,9 +179,15 @@ export function createSourceEvidenceService(database: TrainingDatabase, garmin: 
             throw new ApiError(409,'New pairs are disabled')
           if (command.pairedWithEvidenceId && (current || others.length!==1 || others[0].id!==command.pairedWithEvidenceId))
             throw new ApiError(409,'Pair confirmation is stale; re-read both activity identities')
-          if (others.length && ((!current && !command.pairedWithEvidenceId) || others.length!==1 ||
-              !compatiblePair(others[0].evidence,evidence,live.session,modalities(live.session.prescription_snapshot))))
-            throw new ApiError(409,'A pair requires explicit confirmation, complementary origins, matching modality and overlapping FIT times')
+          if (others.length) {
+            if ((!current && !command.pairedWithEvidenceId) || others.length !== 1)
+              throw new ApiError(409,'Confirm both recording identities before attaching a pair.')
+            const anchor = others[0]
+            const comparison = corroborated && anchor.id === partner?.id && anchor.evidence.contentSha256 === corroborated.contentSha256
+              ? {...anchor.evidence,recordBounds:corroborated.recordBounds} : anchor.evidence
+            const reason = pairRejection(comparison,evidence,live.session,modalities(live.session.prescription_snapshot))
+            if (reason) throw new ApiError(409,reason)
+          }
           if (command.pairedWithEvidenceId) evidence.match.pairedWithEvidenceId=command.pairedWithEvidenceId
           const remember=async(evidenceId:string,evidenceRevision:number)=>{
             const result={evidenceId,evidenceRevision,actualSessionId:command.sessionId}

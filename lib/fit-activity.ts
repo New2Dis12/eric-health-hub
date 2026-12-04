@@ -33,6 +33,21 @@ function isoTimestamp(value: unknown): string | null {
   return time === null ? null : new Date(time).toISOString()
 }
 
+// Inspect the complete native record stream before sampling or byte limits.
+function recordBounds(records: FitRecord[]) {
+  if (records.length < 2) return undefined
+  let previous = -Infinity
+  for (const record of records) {
+    const time = timestampMs(record.timestamp)
+    if (time === null || time < previous) return undefined
+    previous = time
+  }
+  const endpoints = [records[0], records[records.length - 1]]
+  if (!endpoints.every(record => ['heartRate','speed','enhancedSpeed','cadence','power','distance']
+    .some(field => safeNumber(record[field]) !== null))) return undefined
+  return {firstUtc: isoTimestamp(endpoints[0].timestamp)!, lastUtc: isoTimestamp(endpoints[1].timestamp)!}
+}
+
 function cadence(value: unknown, fractional: unknown): number | null {
   const whole = safeNumber(value)
   return whole === null ? null : whole + (safeNumber(fractional) ?? 0)
@@ -320,7 +335,7 @@ export function decodeGarminFitArchive(
     available: true as const,
     source: 'original Garmin FIT file, downloaded and decoded on demand',
     contentSha256: createHash('sha256').update(fit).digest('hex'),
-    ...(evidenceFields && {fileManufacturer: messages.fileIdMesgs?.length === 1 && messages.fileIdMesgs[0].type === 'activity'
+    ...(evidenceFields && {recordBounds: recordBounds(records), fileManufacturer: messages.fileIdMesgs?.length === 1 && messages.fileIdMesgs[0].type === 'activity'
       ? messages.fileIdMesgs[0].manufacturer : null}),
     fitSessionCount: messages.sessionMesgs?.length ?? 0,
     // Multisport summaries must not be silently collapsed into one activity.

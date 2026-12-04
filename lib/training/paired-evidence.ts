@@ -4,26 +4,44 @@ function timestamp(value: string | null) {
   return value && /(?:Z|[+-]\d\d:\d\d)$/.test(value) ? Date.parse(value) : NaN
 }
 
-// A second attachment is an explicit confirmation of two identities. In addition,
-// require complementary origins and substantial coverage of the same event.
-export function compatiblePair(first: SourceEvidence, second: SourceEvidence, session: {started_at: Date; completed_at: Date}, modalities: string[]) {
+// Only a materially delayed native end may use elapsed time. Require both
+// sensor endpoints within five seconds (and within 1% on short recordings).
+export function comparisonWindow(source: SourceEvidence) {
+  const start = timestamp(source.startUtc), end = timestamp(source.endUtc)
+  const span = end - start
+  if (!(span > 0) || source.startField !== 'session.startTime') return null
+  const elapsed = source.summary.find(metric => metric.field === 'elapsedSeconds')?.value
+  if (elapsed == null || (elapsed > 0 && Math.abs(elapsed*1000-span) <= Math.max(1000,0.1*span)))
+    return {start,end,basis:'native session timestamps'}
+  const duration = elapsed * 1000
+  const timer = source.summary.find(metric => metric.field === 'timerSeconds')?.value
+  const bounds = source.recordBounds
+  const tolerance = Math.min(5000, duration*0.01)
+  if (!bounds || !(duration > 0 && duration < span) || (timer != null && !(timer >= 0 && timer <= elapsed + 0.001))) return null
+  const first = timestamp(bounds.firstUtc), last = timestamp(bounds.lastUtc)
+  if (!(last > first && Math.abs(first-start) <= tolerance && Math.abs(last-start-duration) <= tolerance)) return null
+  return {start,end:start+duration,basis:'native elapsed duration corroborated by FIT records'}
+}
+
+export function pairRejection(first: SourceEvidence, second: SourceEvidence, session: {started_at: Date; completed_at: Date}, modalities: string[]) {
+  if (first.contentSha256 === second.contentSha256) return 'These selections contain identical FIT data. Choose distinct recordings.'
   const origins = new Set([first.recording?.origin, second.recording?.origin])
-  if (first.contentSha256===second.contentSha256 || first.startField!=='session.startTime' || second.startField!=='session.startTime') return false
-  if (!origins.has('garmin_device') || !origins.has('peloton_import') ||
-      !first.modality || first.modality !== second.modality || !modalities.includes(first.modality)) return false
-  const starts = [timestamp(first.startUtc), timestamp(second.startUtc)]
-  const ends = [timestamp(first.endUtc), timestamp(second.endUtc)]
-  for (const [index,source] of [first,second].entries()) {
-    const elapsed=source.summary.find(metric=>metric.field==='elapsedSeconds')?.value
-    const span=ends[index]-starts[index]
-    if (elapsed!=null && Math.abs(elapsed*1000-span)>Math.max(1000,0.1*span)) return false
-  }
-  const overlapStart = Math.max(...starts), overlapEnd = Math.min(...ends)
-  const longest = Math.max(ends[0]-starts[0], ends[1]-starts[1])
-  // Allow a small start/stop delay. Never shift a clock, extrapolate, or join by date.
-  return longest > 0 && overlapEnd-overlapStart >= 0.9*longest &&
-    Math.min(overlapEnd, new Date(session.completed_at).getTime()) -
-    Math.max(overlapStart, new Date(session.started_at).getTime()) >= 0.9*longest
+  if (!origins.has('garmin_device') || !origins.has('peloton_import'))
+    return 'Choose one verified Garmin device recording and one Peloton machine recording.'
+  if (!first.modality || first.modality !== second.modality || !modalities.includes(first.modality))
+    return 'Choose recordings of the same sport as this workout.'
+  const a = comparisonWindow(first), b = comparisonWindow(second)
+  if (!a || !b) return 'FIT timing is missing or inconsistent. Check recorded duration and sensor coverage, or attach Garmin alone.'
+  const start = Math.max(a.start,b.start), end = Math.min(a.end,b.end)
+  const required = 0.9*Math.max(a.end-a.start,b.end-b.start)
+  if (!(end-start >= required && Math.min(end,new Date(session.completed_at).getTime()) -
+      Math.max(start,new Date(session.started_at).getTime()) >= required))
+    return 'Recording times do not sufficiently overlap this workout. Check the start times and select the matching event.'
+  return null
+}
+
+export function compatiblePair(first: SourceEvidence, second: SourceEvidence, session: {started_at:Date; completed_at:Date}, modalities:string[]) {
+  return pairRejection(first,second,session,modalities) === null
 }
 
 function preferPeloton(field: string, modality: string | null) {

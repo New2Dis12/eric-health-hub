@@ -140,7 +140,9 @@ export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,f
             setPage(null);setSelected([])
             await refresh()
             setReload(n=>n+1)
-            setMessage((batch.index?'First recording saved. ':'')+'Confirmation rejected. Check the current recordings and confirm again.')
+            const detail = response.status===409 ? await response.json().catch(()=>null) : null
+            setMessage((batch.index?'First recording saved. ':'')+'Confirmation rejected. '+
+              (typeof detail?.error==='string' ? detail.error : 'Check the current recordings and confirm again.'))
             return
           }
           throw new Error()
@@ -214,7 +216,8 @@ export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,f
         </label>)}
         {!page.candidates.some(c=>!c.linked) && <p>{page.status==='unavailable'?page.reason:'No additional recordings available.'}</p>}
       </fieldset>}
-      {selected.length>0 && !validSelection && <p>Select a Garmin recording or a verified pair for this workout.</p>}
+      {selected.length>0 && !validSelection && <p>{page?.rejectedPairs?.find(pair=>pair.ids.length===identities.length && pair.ids.every(id=>identities.includes(id)))?.reason ??
+        (identities.length===2 ? 'Unable to verify both FIT recordings. Check sport and start times, then refresh discovery or attach Garmin alone.' : 'Select one Garmin recording or a Garmin and Peloton pair.')}</p>}
       {finish && <>
         {selected.length>0 && <button type="button" disabled={finishing || !validSelection || loading} onClick={()=>void finishWith(selected)}>Complete workout and attach selected recordings</button>}
         <button type="button" disabled={finishing} onClick={()=>void finishWith([])}>Complete workout without recordings</button>

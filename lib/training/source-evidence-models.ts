@@ -6,6 +6,7 @@ export type RecordingOrigin = 'garmin_device' | 'peloton_import' | 'unknown'
 export type SourceEvidence = {
   version: 1; provider: string; sourceId: string; format: string; retrievedAt: string; contentSha256: string
   recording?: { origin: RecordingOrigin; fitManufacturer: string | number | null; listManufacturer: string | number | null }
+  recordBounds?: {firstUtc: string; lastUtc: string}
   startField?: 'session.startTime' | 'record.timestamp' | null
   modality: string | null; startUtc: string | null; endUtc: string | null
   summary: SourceMeasurement[]
@@ -39,4 +40,4 @@ export const sourceLinkInput = z.strictObject({
 export const sourceLinkReceipt = z.strictObject({evidenceId:z.uuid(),evidenceRevision:z.number().int().min(1).max(2147483647),actualSessionId:z.uuid()})
 export type SourceLinkInput = z.infer<typeof sourceLinkInput>
 export type GarminCandidate = { activityId: number; name: string; modality: string | null; startUtc: string | null; durationSeconds: number | null; distanceMeters: number | null; compatible: boolean; linked: boolean; origin?: RecordingOrigin; manufacturer?: string | number | null; evidenceRevision?: number; linkedElsewhere?: boolean }
-export type CandidateResult = { status: 'matched' | 'needs_confirmation' | 'unavailable'; candidates: GarminCandidate[]; reason: string; sessionRevision: number; evidenceRevision: number; verifiedPairs?: number[][]; suggestedPair?: number[]; pairAnchor?: { evidenceId: string; sourceId: string } }
+export type CandidateResult = { status: 'matched' | 'needs_confirmation' | 'unavailable'; candidates: GarminCandidate[]; reason: string; sessionRevision: number; evidenceRevision: number; verifiedPairs?: number[][]; rejectedPairs?: {ids:number[]; reason:string}[]; suggestedPair?: number[]; pairAnchor?: { evidenceId: string; sourceId: string } }
