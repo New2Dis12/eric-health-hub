@@ -205,3 +205,7 @@ full/partial lap distances, and stride/step cadence conventions before rollout.
 - [Vercel branch deployment configuration](https://vercel.com/docs/project-configuration/git-configuration)
 
 - [Garmin SDK native field profile and scales](https://github.com/garmin/fit-javascript-sdk/blob/main/src/profile.js)
+
+### Paired workout timing
+
+Pairing first compares the native single-session start and end against total elapsed time. Timer time can exclude pauses and never supplies an end. If the end is materially later than elapsed time implies, the matcher can compare start through start plus elapsed only when the complete, ordered FIT record stream has measured endpoints near both boundaries (within one percent of elapsed time, capped at five seconds). This check precedes sample pagination. Short spans, contradictory timer values on the recovery path and missing corroboration cannot justify shortening a recording. The cause of a delayed session timestamp is unknown. Native measurements, lap times and source timestamps remain available as recorded. Older saved anchors can supply missing bounds through a read of identical FIT content. Both recording windows still need 90% overlap with each other and the workout, complementary verified origins and a matching sport. Selection alone cannot establish a pair.

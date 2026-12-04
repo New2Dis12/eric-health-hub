@@ -9,6 +9,7 @@ on:
       - work/issue-66
       - work/issue-68
       - work/issue-70
+      - work/issue-73
 
 permissions:
   contents: read

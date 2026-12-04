@@ -259,3 +259,18 @@ for (const modality of ['run','bike','row'] as const) for (const status of ['in_
     })
   }
 }
+
+test('selected pair shows its verification failure and allows recovery to Garmin only',async()=>{
+  const original=globalThis.fetch
+  let tree!:ReactTestRenderer
+  const reason='FIT timing is missing or inconsistent. Check recorded duration and sensor coverage, or attach Garmin alone.'
+  globalThis.fetch=async()=>Response.json({...page,rejectedPairs:[{ids:[102,101],reason}]})
+  try {
+    await act(async()=>{tree=create(<WorkoutSourceResults sessionId={sessionId} sessionRevision={2} refresh={async()=>readback()}/>)})
+    await select(tree,'101');await select(tree,'102')
+    assert.ok(text(tree).includes(reason))
+    assert.equal(button(tree,'Confirm selected').props.disabled,true)
+    await select(tree,'102')
+    assert.equal(button(tree,'Confirm selected').props.disabled,false)
+  } finally {globalThis.fetch=original;await act(async()=>tree?.unmount())}
+})

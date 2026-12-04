@@ -1,3 +1,4 @@
+import { comparisonWindow } from './paired-evidence'
 import 'server-only'
 import { ApiError } from '../private-api'
 import type { getGarminActivityFit } from '../garmin'
@@ -63,6 +64,7 @@ export function normalizeGarminFit(fit: Awaited<ReturnType<typeof getGarminActiv
   const indices=columns.map(c=>fit.columns.indexOf(c))
   const evidence: SourceEvidence = {
     version:1,provider:'garmin',sourceId:String(id),format:'FIT',retrievedAt:retrievedAt.toISOString(),contentSha256:fit.contentSha256,
+    ...(fit.recordBounds && {recordBounds:fit.recordBounds}),
     startField:summary?.startTimestampUtc?'session.startTime':fit.startTimestamp?'record.timestamp':null,
     recording:{origin:recordingOrigin,fitManufacturer,listManufacturer},
     modality:garminModality(summary?.sport),startUtc:summary?.startTimestampUtc??fit.startTimestamp,
@@ -78,6 +80,9 @@ export function normalizeGarminFit(fit: Awaited<ReturnType<typeof getGarminActiv
       ]},
     match:{method:'confirmed',actor,confirmedActivityId:String(id)},
   }
+  const window = comparisonWindow(evidence)
+  if (window && window.end !== Date.parse(evidence.endUtc ?? ''))
+    evidence.coverage.warnings.push('Pair comparison uses native elapsed duration corroborated by FIT record endpoints. The later native session end is retained; the cause of the delay is unknown.')
   // Keep the summary and both kinds of detail within the existing evidence budget.
   // Remove whole trailing records so timestamps, units and provenance stay aligned.
   const size=()=>Buffer.byteLength(JSON.stringify(evidence))

@@ -28,13 +28,14 @@ const database:TrainingDatabase={transaction:(s,work)=>db.transaction(async tx=>
   return work(tx as Queryable)
 })}
 const start='2026-10-27T18:52:01.000Z',end='2026-10-27T19:22:01.000Z'
-function syntheticFit(sport='running',missing=false,manufacturer='garmin',heartRate=150) {
+function syntheticFit(sport='running',missing=false,manufacturer='garmin',heartRate=150,delay=0,recordEnd=0) {
   const encoder=new Encoder()
   encoder.onMesg(Profile.MesgNum.FILE_ID,{type:'activity',manufacturer} as FileIdMesg)
-  encoder.onMesg(Profile.MesgNum.SESSION,{sport,startTime:new Date(start),timestamp:new Date(end),
+  encoder.onMesg(Profile.MesgNum.SESSION,{sport,startTime:new Date(start),timestamp:new Date(Date.parse(end)+delay*1000),
     totalElapsedTime:1800,totalTimerTime:1750,totalDistance:manufacturer==='peloton'?9000:0,...(missing?{}:{avgHeartRate:heartRate,avgPower:manufacturer==='peloton'?210:199,avgCadence:80,avgSpeed:2.5,enhancedAvgSpeed:manufacturer==='peloton'?5.0:4.0})} as SessionMesg)
   encoder.onMesg(Profile.MesgNum.LAP,{startTime:new Date(start),timestamp:new Date(end),totalElapsedTime:1800,totalDistance:0} as LapMesg)
   encoder.onMesg(Profile.MesgNum.RECORD,{timestamp:new Date(start),distance:0,...(missing?{}:{heartRate,cadence:80,speed:0})} as RecordMesg)
+  if(recordEnd) encoder.onMesg(Profile.MesgNum.RECORD,{timestamp:new Date(Date.parse(start)+recordEnd*1000),heartRate} as RecordMesg)
   return Buffer.from(encoder.close())
 }
 const metadata=(id:number,typeKey='running')=>({activityId:id,activityName:'Synthetic activity',activityType:{typeKey},startTimeGMT:'2026-10-27 18:52:01',duration:1800,distance:0})
@@ -43,7 +44,7 @@ let refreshHr=150
 let unavailable=false,malformed=false,fitCalls=0,listCalls=0
 const client:GarminClient={list:async limit=>{listCalls++;assert.equal(limit,20);if(unavailable) throw new Error('synthetic outage');return raw},fit:async id=>{
   fitCalls++;if(unavailable) throw new Error('synthetic outage')
-  return {activityId:id,...decodeGarminFitArchive(malformed?Buffer.alloc(10):syntheticFit(id%100===2?'cycling':id%100===3?'rowing':'running',id===103,id>=200?'peloton':'garmin',id>=200?140:refreshHr),30,120,0,0,20,true)}
+  return {activityId:id,...decodeGarminFitArchive(malformed?Buffer.alloc(10):syntheticFit(id%100===2?'cycling':id%100===3?'rowing':'running',id===103,id>=200?'peloton':'garmin',id>=200?140:refreshHr,id>=200?420:0,id>=200?1800:0),30,120,0,0,20,true)}
 }}
 const service=createTrainingService(database,()=>new Date('2026-10-28T00:00:00Z'),client)
 let athlete:string,run:string,bike:string,row:string,discoverySession:string,second:string,inProgress:string,activeBike:string,activeRun:string,activeRow:string
@@ -373,4 +374,44 @@ test('active discovery is read-only and limited to owned standalone cardio brows
     assert.ok(page.candidates.some(c=>c.compatible && c.modality===modality))
   }
   assert.equal((await service.results(browser,activeBike)).sourceResult?.evidence.length,0)
+})
+
+test('delayed native end needs full-record corroboration across sports, even with paginated samples',()=>{
+  for(const [sport,modality] of [['running','run'],['cycling','bike'],['rowing','row']]) {
+    const decode=(id:number,delay:number,recordEnd:number)=>normalizeGarminFit({activityId:id,...decodeGarminFitArchive(
+      syntheticFit(sport,false,id===1?'garmin':'peloton',150,delay,recordEnd),30,1,0,0,20,true)},id,subject,new Date())
+    const session={started_at:new Date(start),completed_at:new Date(end)}
+    const normal=decode(1,0,1800), delayed=decode(2,420,1800)
+    assert.equal(delayed.endUtc,new Date(Date.parse(end)+420000).toISOString())
+    assert.ok(compatiblePair(normal,delayed,session,[modality]))
+    for(const last of [0,900,2100]) assert.equal(compatiblePair(normal,decode(2,420,last),session,[modality]),false)
+  }
+})
+
+test('legacy delayed anchor recovers bounds only from identical bytes without rewriting history',async()=>{
+  const list=async()=>[metadata(801),metadata(802)]
+  let historical=true,changed=false
+  const fit=async(id:number)=>{
+    const bytes=syntheticFit('running',false,id===801?'garmin':'peloton',changed && id===801?160:150,id===801?420:0,1800)
+    const decoded=decodeGarminFitArchive(bytes,30,120,0,0,20,true)
+    return {activityId:id,...decoded,...(historical && {recordBounds:undefined})}
+  }
+  const sources=createTrainingService(database,()=>new Date(end),{list,fit}).sources
+  const browser:TrainingPrincipal={...principal,source:'browser'}
+  assert.deepEqual((await sources.candidates(browser,activeRun,true)).verifiedPairs,[])
+  historical=false
+  assert.deepEqual((await sources.candidates(browser,activeRun,true)).suggestedPair,[801,802])
+  await assert.rejects(sources.link(browser,command(activeRun,801)),reject(409))
+  historical=true
+  const anchor=await sources.link(principal,command(discoverySession,801))
+  const before=(await service.results(principal,discoverySession)).sourceResult!.evidence[0]
+  historical=false
+  const pair={...command(discoverySession,802),pairedWithEvidenceId:anchor.evidenceId}
+  changed=true
+  assert.deepEqual((await sources.candidates(principal,discoverySession,true)).verifiedPairs,[])
+  await assert.rejects(sources.link(principal,pair),reject(409))
+  changed=false
+  assert.deepEqual((await sources.candidates(principal,discoverySession,true)).suggestedPair,[801,802])
+  await sources.link(principal,pair)
+  assert.deepEqual((await service.results(principal,discoverySession)).sourceResult!.evidence[0],before)
 })
