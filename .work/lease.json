@@ -2,17 +2,23 @@
   "issue": 82,
   "owner": "codex-f6d3c34b-c60e-46cf-ae8d-77427015c739",
   "epoch": 1,
-  "state": "review",
+  "state": "in-progress",
   "spec": "565e40e833005896d44069765d309cb8906131e0b9f891df41b52a97f997f80f",
-  "attempts": 1,
-  "heartbeat": "2026-12-05T22:44:59.338Z",
-  "expires": "2026-12-05T23:39:59.339Z",
-  "checkpoint": "Four contradictory clock metadata examples now remain stored. Focused tests and typecheck passed.",
+  "attempts": 2,
+  "heartbeat": "2026-12-05T22:48:53.459Z",
+  "expires": "2026-12-05T23:43:53.459Z",
+  "checkpoint": "Reserve second correction for duration prose.",
   "corrections": [
     {
       "reviewedHead": "a5d9fa2af0acdfe4bab9c69bddc09509faf933e0",
       "findings": [
         "legacy-clock-uncertainty-discarded"
+      ]
+    },
+    {
+      "reviewedHead": "baac217cd7068b5abcd608204db3000f9e078803",
+      "findings": [
+        "legacy-workout-duration-overrides-start"
       ]
     }
   ]
