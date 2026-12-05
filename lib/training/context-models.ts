@@ -146,7 +146,7 @@ export function moveTrainingDate(date: string, days: number) {
   return instant.toISOString().slice(0, 10)
 }
 
-export function trainingWeek(date: string) {
-  const mondayOffset = (new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7
-  return Array.from({ length: 7 }, (_, i) => moveTrainingDate(date, i - mondayOffset))
+export function trainingWeek(date: string, firstDay: 0 | 1 = 1) {
+  const offset = (new Date(date + 'T12:00:00Z').getUTCDay() + 7 - firstDay) % 7
+  return Array.from({ length: 7 }, (_, i) => moveTrainingDate(date, i - offset))
 }

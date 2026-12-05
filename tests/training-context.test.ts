@@ -201,3 +201,30 @@ test('prescription incline and resistance retain explicit bounded units and matc
   ] }).success, true)
   assert.equal(parse('row', level), false)
 })
+
+test('Sunday display queries local scheduled and date-only markers without changing planning weeks',async()=>{
+  await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source)
+    SELECT gen_random_uuid(),athlete_id,id,'2026-11-01','America/Chicago','bike','Synthetic Sunday','manual' FROM stunna.training_blocks
+    WHERE athlete_id=(SELECT id FROM stunna.athletes WHERE auth0_sub=$1) LIMIT 1`,[subject])
+  await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,scheduled_at,time_zone,kind,purpose,source)
+    SELECT gen_random_uuid(),athlete_id,id,'2026-11-02T05:30:00Z','America/Chicago','bike','Synthetic DST Sunday','manual' FROM stunna.training_blocks
+    WHERE athlete_id=(SELECT id FROM stunna.athletes WHERE auth0_sub=$1) LIMIT 1`,[subject])
+  const sunday=await read(principal,{date:'2026-11-01'},0)
+  assert.ok(sunday.workouts.length && sunday.dateOnlyWorkouts.length)
+  for (const date of ['2026-11-01','2026-11-07']){
+    const display=await read(principal,{date},0)
+    assert.equal(display.calendar[0].date,'2026-11-01')
+    assert.equal(display.calendar[6].date,'2026-11-07')
+    for (const marker of display.calendar){
+      const day=await read(principal,{date:marker.date})
+      assert.equal(marker.workoutCount,day.workouts.length+day.dateOnlyWorkouts.length)
+    }
+  }
+  for(const [date,first,last] of [['2024-02-29','2024-02-25','2024-03-02'],['2027-01-01','2026-12-27','2027-01-02']]){
+    const display=await read(principal,{date},0)
+    assert.deepEqual([display.calendar[0].date,display.calendar[6].date],[first,last])
+  }
+  const today=await read(principal,{},0)
+  assert.equal(today.date,'2026-11-04')
+  assert.equal((await read({...principal,source:'api'},{})).calendar[0].date,'2026-11-02')
+})

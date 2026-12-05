@@ -2,10 +2,10 @@
   "issue": 76,
   "owner": "codex-01b2a3f0-32f7-42af-94e8-28c36e417e77",
   "epoch": 1,
-  "state": "in-progress",
+  "state": "review",
   "attempts": 0,
   "spec": "7b65c636818f981cfef4278f2513705d290290231b8688f78b4b04316126238c",
-  "heartbeat": "2026-12-05T03:39:42.968Z",
+  "heartbeat": "2026-12-05T03:46:50.617Z",
   "expires": "2026-12-05T04:34:42.968Z",
-  "checkpoint": "Reserve Sunday calendar and cycling phase display; disable deployment."
+  "checkpoint": "Sunday-first display and cycling phases validated locally with synthetic mobile measurements."
 }

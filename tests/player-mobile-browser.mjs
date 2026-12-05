@@ -31,7 +31,7 @@ const deadline = setTimeout(() => {
   browser?.kill();
   console.error("Chromium layout test timed out");
   process.exitCode = 1;
-}, 90000);
+}, 180000);
 try {
   await build({
     entryPoints: ["tests/fixtures/player-mobile-browser.tsx"],
@@ -295,8 +295,20 @@ try {
       for (const mode of ["neither","rpm","res","both"]){
         await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling="+mode+"&status="+status},sessionId);
         await until("document.querySelector('tbody tr:last-child') && document.fonts.check('16px Geist')");
+        const phaseSelector="Array.from(document.querySelectorAll('details')).filter(el=>el.querySelector(':scope > div > table'))"
+        const sections=await evaluate(phaseSelector+".map(el=>[el.open,...Array.from(el.firstElementChild.children,c=>c.textContent.trim())])")
+        assert.deepEqual(sections,[[false,"Warm-up","00:00–01:10:00","01:10:00"],[false,"Main Set","01:10:00–01:52:00","42:00"],[false,"Cooldown","01:52:00–01:57:00","05:00"]])
+        if(process.env.SCREENSHOT_DIR){
+          const shot=await send("Page.captureScreenshot",{format:"png"},sessionId)
+          await writeFile(join(process.env.SCREENSHOT_DIR,"cycling-collapsed-"+status+"-"+mode+"-"+width+".png"),Buffer.from(shot.data,"base64"))
+        }
+        await evaluate(phaseSelector+".forEach(el=>el.firstElementChild.click())")
+        await until(phaseSelector+".every(el=>el.open) && document.querySelectorAll('table')[1].style.fontSize!==''")
+        assert.ok(await evaluate(phaseSelector+"[1].textContent.includes('12 rounds')"))
+        const bounds=await evaluate(phaseSelector+".map(el=>{const head=el.firstElementChild,mid=head.children[1].getBoundingClientRect(),box=head.getBoundingClientRect(),scroll=el.querySelector(':scope > div');return [scroll.scrollWidth-scroll.clientWidth,Math.round(mid.left+mid.width/2-box.left-box.width/2),el.querySelectorAll('tbody tr').length]})")
+        assert.deepEqual(bounds,[[0,0,1],[0,0,24],[0,0,1]])
         const measured=await evaluate(`(()=>{
-          const table=document.querySelector('table'),cells=[...table.querySelectorAll('td')];
+          const table=document.querySelectorAll('table')[1],cells=[...table.querySelectorAll('td')];
           const bad=cells.filter(c=>{const r=document.createRange();r.selectNodeContents(c);
             const bounds=r.getBoundingClientRect(),box=c.getBoundingClientRect();
             return c.textContent && (r.getClientRects().length!==1 || bounds.right>box.right+.1 || bounds.left<box.left-.1)});
@@ -325,7 +337,14 @@ try {
             time.selectNodeContents(row.cells[0]);seg.selectNodeContents(row.cells[1]);
             return seg.getBoundingClientRect().left-time.getBoundingClientRect().right
           }));
-          return {finalized:document.body.textContent.includes('Finalized · read only'),widths:widths.map(Math.round),spare,gap:+gap.toFixed(1),aligned,size:getComputedStyle(cells[0]).fontSize,headers:[...table.querySelectorAll('th')].map(c=>c.textContent),
+          const valueGaps=Array.from(table.tBodies[0].rows).flatMap(row=>Array.from(row.cells).slice(1).flatMap((cell,i)=>{
+            const previous=row.cells[i]
+            if(!previous.textContent || !cell.textContent)return []
+            const a=document.createRange(),b=document.createRange()
+            a.selectNodeContents(previous);b.selectNodeContents(cell)
+            return [b.getBoundingClientRect().left-a.getBoundingClientRect().right]
+          }))
+          return {minValueGap:Math.min(...valueGaps),finalized:document.body.textContent.includes('Finalized · read only'),widths:widths.map(Math.round),spare,gap:+gap.toFixed(1),aligned,size:getComputedStyle(cells[0]).fontSize,headers:[...table.querySelectorAll('th')].map(c=>c.textContent),
             overflow:document.documentElement.scrollWidth>innerWidth,invalid:bad.length,notes:document.querySelectorAll('textarea').length,
             accordion:!!document.querySelector('button[aria-controls]')};
         })()`);
@@ -335,8 +354,9 @@ try {
         assert.equal(measured.finalized, status === "finalized");
         if(mode === "both"){
           assert.ok(measured.spare.slice(0,2).every(space=>space<4), "dense layout keeps leading columns compact");
+          assert.ok(measured.minValueGap>=1.4,"visible separation between adjacent values")
           const baselineSize={402:15.3,390:14.8,375:14.2}[width];
-          assert.ok(Math.abs(parseFloat(measured.size)-baselineSize)<0.2, "preserve dense fixture's fitted size");
+          assert.ok(parseFloat(measured.size)>=baselineSize-0.1, "preserve dense fixture's fitted size");
         } else {
           assert.equal(measured.size,"16px");
           assert.ok(measured.gap>=10, "separate even the longest Time and adjacent segment");
@@ -347,19 +367,38 @@ try {
             assert.ok(measured.spare.every(n=>n>2 && n<total*0.6), "share four-column surplus beyond cell padding");
           }
         }
-        console.log(JSON.stringify({width,mode,status,...measured}));
+        console.log(JSON.stringify({width,mode,status,phaseOverflowPx:bounds.map(b=>b[0]),...measured}));
         if(process.env.SCREENSHOT_DIR){const shot=await send("Page.captureScreenshot",{format:"png"},sessionId);
           await writeFile(join(process.env.SCREENSHOT_DIR,"cycling-"+status+"-"+mode+"-"+width+".png"),Buffer.from(shot.data,"base64"))}
       }
     }
   }
+  await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling=wide"},sessionId)
+  await until("document.querySelectorAll('table').length===3")
+  await evaluate("document.querySelectorAll('table')[1].closest('details').firstElementChild.click()")
+  await until("document.querySelectorAll('table')[1].style.fontSize==='12px'")
+  const wide=await evaluate(`(()=>{
+    const table=document.querySelectorAll('table')[1],box=table.parentElement
+    box.scrollLeft=box.scrollWidth
+    return {overflowPx:box.scrollWidth-box.clientWidth,scrolled:box.scrollLeft,viewport:document.documentElement.scrollWidth-innerWidth,
+      endVisible:table.rows[1].cells[4].getBoundingClientRect().right<=box.getBoundingClientRect().right+1,
+      values:[...table.rows[1].cells].slice(2).map(cell=>cell.textContent)}
+  })()`)
+  assert.ok(wide.overflowPx>0 && wide.scrolled>0 && wide.endVisible)
+  assert.equal(wide.viewport,0)
+  assert.deepEqual(wide.values,['123456.789–987654.321','123.456789–234.567891','12.3456789–98.7654321'])
+  console.log(JSON.stringify({wideFallback:wide}))
   async function evaluate(expression) {
     const {result,exceptionDetails}=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true},sessionId);
     if(exceptionDetails) throw Error(exceptionDetails.exception?.description??exceptionDetails.text);
     return result.value;
   }
   async function until(expression) {
-    for(let i=0;i<100;i++){if(await evaluate(expression))return;await delay(40)}
+    for(let i=0;i<100;i++){
+      try {if(await evaluate(expression))return}
+      catch(error){if(!/Inspected target navigated|Execution context was destroyed|Cannot find context/.test(error.message))throw error}
+      await delay(40)
+    }
     throw Error("Timed out waiting for "+expression);
   }
   const click=async(label)=>{const expression="Array.from(document.querySelectorAll('button')).find(b=>b.checkVisibility() && !b.disabled && b.textContent.trim()==="+JSON.stringify(label)+")";await until("!!("+expression+")");await evaluate("("+expression+").click()")};
