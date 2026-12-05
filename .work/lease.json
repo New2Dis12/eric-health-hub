@@ -2,12 +2,12 @@
   "issue": 82,
   "owner": "codex-f6d3c34b-c60e-46cf-ae8d-77427015c739",
   "epoch": 1,
-  "state": "in-progress",
+  "state": "review",
   "spec": "565e40e833005896d44069765d309cb8906131e0b9f891df41b52a97f997f80f",
   "attempts": 2,
-  "heartbeat": "2026-12-05T22:48:53.459Z",
-  "expires": "2026-12-05T23:43:53.459Z",
-  "checkpoint": "Reserve second correction for duration prose.",
+  "heartbeat": "2026-12-05T22:49:08.462Z",
+  "expires": "2026-12-05T23:44:08.462Z",
+  "checkpoint": "Duration uncertainty leaves start precision intact; contradictory clock/start declarations remain uncertain. Focused tests and typecheck passed.",
   "corrections": [
     {
       "reviewedHead": "a5d9fa2af0acdfe4bab9c69bddc09509faf933e0",

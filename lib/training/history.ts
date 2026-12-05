@@ -99,7 +99,6 @@ function workoutProvenance(row: WorkoutRow) {
   const timeStatements = legacy ? clauses.filter(field=>
     /\b(?:noon|observed workout start|actual start|source start|start time|standardized|convention|date anchor|recorded start|recorded time|start recorded|time precision|timestamp|unknown start|source time|start unknown|clock time (?:unknown|not recorded))\b/i.test(field) ||
     /^(?:the\s+)?(?:(?:actual|observed|recorded|source|workout)\s+)*(?:clock(?: time)?|start(?: time)?|time)\s*(?:[:=]|\b(?:is|was|unknown|unconfirmed|uncertain|not|unavailable|missing|disputed)\b)/i.test(field) ||
-    (/\b(?:clock|start|time)\b/i.test(field) && /\b(?:unknown|unconfirmed|uncertain|not (?:recorded|observed|known|confirmed))\b/i.test(field)) ||
     /^(?:(?:it|this|that) (?:is |was )?)?(?:unconfirmed|not confirmed|not used|not applied)$/i.test(field)) : clauses.filter(part=>
     !/^source(?: reference| ref| row|Reference)?\s*[:=]/i.test(part) &&
     (/\b(?:noon|convention|anchor|clock|time|timestamp|actual start|source start|start recorded)\b/i.test(part) ||

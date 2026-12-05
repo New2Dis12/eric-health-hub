@@ -238,6 +238,8 @@ test('legacy retrospective headers preserve source identity, explicit timing and
   const cases=[
     [anchor,summer,'standardized_noon'],[anchor,winter,'standardized_noon'],
     [observed+' Used the clock to time four intervals.',summer,'recorded'],
+    ...[observed,anchor].flatMap(header=>['Rest time was not recorded.','Interval time is unknown.'].map(prose=>
+      [header+' '+prose,summer,header===anchor?'standardized_noon':'recorded'])),
     [observed,'2025-01-12T15:20:00Z','recorded'],[anchor,'2025-07-12T18:00:00Z','stored'],
     [anchor+' Observed workout start.',summer,'stored'],[observed+' Actual start unknown.',winter,'stored'],
     [anchor.replace('standardized;', 'standardized but unconfirmed;'),summer,'stored'],
