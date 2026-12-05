@@ -11,6 +11,7 @@ on:
       - work/issue-70
       - work/issue-73
       - work/issue-72
+      - work/issue-76
 
 permissions:
   contents: read

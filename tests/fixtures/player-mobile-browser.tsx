@@ -150,6 +150,11 @@ example.intervalBlocks=[{repeat:12,segments:[{...bike,durationSeconds:150,target
   ...(["rpm","both"].includes(mode??"")?[target("cycling_cadence","rpm",95,105)]:[]),
   ...(["res","both"].includes(mode??"")?[target("resistance","%",52.5,57.5)]:[])]},
   {...bike,phase:"recovery",durationSeconds:60,targets:mode==="both"?[target("resistance","%",0)]:[]}]}];
+if(mode==="wide"){
+  example.intervalBlocks[0].segments[0].targets=[target("power","W",123456.789,987654.321),
+    target("cycling_cadence","rpm",123.456789,234.567891),target("resistance","%",12.3456789,98.7654321)]
+}
+example.intervalBlocks.push({repeat:1,segments:[{...bike,phase:"cooldown",label:"Gradually ease off",durationSeconds:300,targets:[]}]});
 createRoot(document.querySelector("#root")!).render(
   mode?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={sample} data={result(sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout}>
     {query.has("player")?<WorkoutPlayer workout={flow} returnHref={"?flow="+query.get("flow")}/>:<SessionStart workoutId={flow.id} prescriptionRevision={1}/>}

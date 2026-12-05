@@ -175,7 +175,7 @@ export default async function StunnaPage({ searchParams }: { searchParams: Promi
 
   let context: TrainingContext
   try {
-    context = await getTrainingContext({ subject, scopes: ['training.read'], source: 'browser' }, { date: input.data.date })
+    context = await getTrainingContext({ subject, scopes: ['training.read'], source: 'browser' }, { date: input.data.date }, 0)
   } catch {
     return <Notice title="Training plan unavailable">
       <p>The saved plan could not be loaded.</p><a className={styles.button} href={dateLink(input.data.date)}>Retry</a>

@@ -1,3 +1,4 @@
+import { CyclingTable } from "../app/app/cycling-table";
 import React from "react";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -1106,4 +1107,26 @@ test('prescribed duration prose and routine clocks preserve units and precision'
   assert.equal(durationClock(3600),'01:00:00')
   assert.equal(durationClock(150.25,true),'02:30.25')
   assert.equal(durationClock(150,true),'02:30')
+})
+
+test("cycling groups contiguous native phases, retaining unknown clocks, instructions and mixed resistance units", async()=>{
+  const snapshot=structuredClone(workout.snapshot!)
+  snapshot.kind='bike'
+  const segment=(phase:'work'|'recovery'|'transition'|'cooldown',label:string,durationSeconds:number|null,unit:'%'|'level')=>({
+    modality:'bike' as const,phase,label,durationSeconds,rpe:{min:3,max:4},
+    targets:[{metric:'resistance' as const,unit,range:{min:0,max:0}}]})
+  snapshot.exercises=[{key:'ride',name:'Synthetic ride',sets:null,reps:null,durationSeconds:null,target:null,restSeconds:null,notes:null,
+    targets:[{metric:'cycling_cadence',unit:'rpm',range:{min:75,max:86}}],
+    intervalBlocks:[{repeat:2,segments:[segment('work','First cue',30,'%'),segment('recovery','Ease back',10,'level')]},
+      {repeat:1,segments:[segment('transition','Transition cue',null,'%'),segment('work','Second cue',60,'level'),segment('cooldown','Finish',20,'%')]}]}]
+  let tree!:ReactTestRenderer
+  await act(async()=>{tree=create(<CyclingTable snapshot={snapshot}/>)})
+  const phases=tree.root.findAllByType('summary').filter(node=>node.findAllByType('strong').length)
+  const header=(n:typeof phases[number])=>n.findAllByType('span').map(span=>span.children.filter(c=>typeof c==='string').join('').trim())
+  assert.deepEqual(phases.map(n=>n.findByType('strong').children[0]),['Main Set','Transition','Main Set','Cooldown'])
+  assert.deepEqual(phases.map(header),[['00:00–01:20','01:20'],['01:20–—','—'],['—–—','01:00'],['—–—','00:20']])
+  assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').map(r=>r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','T','W3','CD'])
+  assert.match(text(tree),/75–86/);assert.match(text(tree),/RPM/);
+  assert.match(text(tree),/Second cue/);assert.match(text(tree),/0 level/);assert.match(text(tree),/0 %/)
+  await act(async()=>tree.unmount())
 })

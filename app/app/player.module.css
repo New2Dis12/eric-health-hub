@@ -261,3 +261,13 @@
 @media (max-width:480px) {
   .bikeGrid { width:min(calc(100vw - 8px), calc(100% + 24px)); justify-self:center }
 }
+
+.bikePhase { min-width:0; border-bottom:1px solid #405048 }
+.bikePhase > summary { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:.25rem; min-height:44px; cursor:pointer; font-variant-numeric:tabular-nums }
+.bikePhase > summary::-webkit-details-marker { display:none }
+.bikePhase > summary span:last-child { justify-self:end; white-space:nowrap }
+.bikePhase > summary i { display:inline-block; width:.45em; height:.45em; margin:0 .3em; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg) }
+.bikePhase[open] > summary i { transform:rotate(225deg) }
+.bikeScroll { width:100%; overflow-x:auto }
+.bikeGrid [data-columns="5"] :is(th,td) { padding:.25em 1.5px .25em 0 }
+.bikeGrid [data-columns="5"] :is(th,td):last-child { padding-right:0 }
