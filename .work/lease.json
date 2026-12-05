@@ -1,11 +1,32 @@
 {
-  "issue": 78,
-  "owner": "codex-193e475a-1198-46d7-93a3-fa332445f484",
+  "issue": 80,
+  "owner": "codex-6bbce476-310a-4eb5-891d-e638d15dcbaf",
   "epoch": 1,
   "state": "review",
-  "attempts": 0,
-  "spec": "9649f6c964b5f3c3225e3345a9948ec84182fb6d0a252bf9f68f6ebe551cb94a",
-  "heartbeat": "2026-12-05T11:30:21.258Z",
-  "expires": "2026-12-05T12:25:21.259Z",
-  "checkpoint": "Cycling phase cards and in-table cues validated with synthetic browser geometry and screenshots at 402, 390 and 375px; regression tests, typecheck and optimized build passed."
+  "spec": "d2ba4eca42eba0bd3124a584abe43857d79c0c84cc064cff77f70027236ecaec",
+  "attempts": 2,
+  "heartbeat": "2026-12-05T20:41:24.397Z",
+  "expires": "2026-12-05T21:36:24.398Z",
+  "checkpoint": "Contradictory multi-clause time evidence withheld in both orders; original notes and timestamp preserved. History regressions, typecheck and optimized build passed.",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "eeba12597340e7cda5691e102eb1a0ee131d15c6",
+      "findings": [
+        "unconfirmed-noon-promoted",
+        "unknown-source-reference-overcapture"
+      ],
+      "reviewComment": 7444929490,
+      "state": "published-for-review"
+    },
+    {
+      "attempt": 2,
+      "reviewedHead": "fe5c70b5b2c9df5694155e2b505726d084787bb7",
+      "findings": [
+        "unconfirmed-noon-promoted"
+      ],
+      "reviewComment": 7444929490,
+      "state": "published-for-review"
+    }
+  ]
 }

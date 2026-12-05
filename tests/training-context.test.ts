@@ -1,3 +1,5 @@
+import { reviewStrengthObservation } from "../scripts/review-strength-observation"
+import { createTrainingHistoryReader } from "../lib/training/history"
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { readFile } from 'node:fs/promises'
@@ -227,4 +229,48 @@ test('Sunday display queries local scheduled and date-only markers without chang
   const today=await read(principal,{},0)
   assert.equal(today.date,'2026-11-04')
   assert.equal((await read({...principal,source:'api'},{})).calendar[0].date,'2026-11-02')
+})
+
+test('legacy narratives cannot break the approved workout or mask an older exact typed comparison',async()=>{
+  const date='2026-11-10'
+  const {rows:[athlete]}=await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[subject])
+  const {rows:[plan]}=await db.query<{id:string}>(`INSERT INTO stunna.planned_sessions
+    (id,athlete_id,block_id,scheduled_at,time_zone,kind,purpose,source)
+    SELECT gen_random_uuid(),athlete_id,id,'2026-11-10T14:00Z','America/Chicago','strength','Synthetic comparison','manual'
+    FROM stunna.training_blocks WHERE athlete_id=$1 LIMIT 1 RETURNING id`,[athlete.id])
+  const exercise={key:'synthetic-press',name:'Synthetic press',sets:2,reps:5,durationSeconds:null,target:{value:22,unit:'lb'},
+    restSeconds:60,notes:null,equipment:'Demo dumbbells',loadBasis:'per_hand',comparisonContext:'Bench A; dumbbells per hand'}
+  await db.query(`INSERT INTO stunna.prescription_revisions
+    (athlete_id,planned_session_id,revision,title,exercises,change_reason,source)
+    VALUES ($1,$2,1,'Synthetic strength',$3,'Fixture','synthetic')`,[athlete.id,plan.id,JSON.stringify([exercise])])
+  const getPress=async()=>(await read(principal,{date})).workouts.find(w=>w.id===plan.id)!.prescription!.exercises[0]
+  const press=await getPress()
+  const insert=(performance:unknown,context:string,reference:string,status:string,when:string)=>db.query<{id:string}>(
+    "INSERT INTO stunna.exercise_benchmarks(id,athlete_id,exercise_key,performed_at,performance,source,verification_status,comparison_context,source_reference) VALUES(gen_random_uuid(),$1,$2,$3,$4,'reviewed_import',$5,$6,$7) RETURNING id",
+    [athlete.id,press.key,when,JSON.stringify(performance),status,context,reference])
+  const comparison={exerciseKey:press.key,comparisonContext:press.comparisonContext!,equipment:press.equipment!,loadBasis:press.loadBasis!,unit:'lb'}
+  const obs={...comparison,date:'2026-11-01',sets:2,reps:5,load:15}
+  const original='synthetic:original'
+  const narrative={notes:'Synthetic historical narrative; prescription was not confirmed.'}
+  const {rows:[row]}=await insert(narrative,comparison.comparisonContext,original,'unverified','2026-11-01')
+  // More than a page at a tied instant exercises the exact timestamp/ID cursor.
+  await db.query(`INSERT INTO stunna.exercise_benchmarks
+    (id,athlete_id,exercise_key,performed_at,performance,source,verification_status,comparison_context,source_reference)
+    SELECT gen_random_uuid(),$1,$2,'2026-11-04',$3,'reviewed_import','verified',$4,'synthetic:malformed'
+    FROM generate_series(1,65)`,[athlete.id,press.key,JSON.stringify(narrative),comparison.comparisonContext])
+  assert.equal((await getPress()).previous,null)
+  assert.ok(exerciseSummary(await getPress()))
+  const candidate=reviewStrengthObservation({originalId:row.id,originalSourceReference:original,exposureReference:'synthetic:confirmed-exposure',
+    observation:obs,comparablePrescription:comparison,corroboration:{...obs,status:'completed',exposureReference:'synthetic:confirmed-exposure',independentSourceReference:'synthetic:separate-record'}})
+  assert.equal(candidate.status,'candidate')
+  await insert(candidate.performance,'incompatible equipment','synthetic:other','verified','2026-11-03')
+  assert.equal((await getPress()).previous,null)
+  await insert(candidate.performance,candidate.comparisonContext,candidate.sourceReference,'verified',candidate.date+'T18:00:00Z')
+  const previous=(await getPress()).previous!
+  assert.deepEqual(previous.performance,candidate.performance)
+  assert.equal(previous.sourceReference,candidate.sourceReference)
+  const history=await createTrainingHistoryReader(()=>database)(principal,{category:'benchmarks',query:original})
+  assert.equal(history.records.length,1)
+  assert.deepEqual(history.records[0].details.performance,narrative)
+  assert.equal(history.records[0].details.verificationStatus,'unverified')
 })

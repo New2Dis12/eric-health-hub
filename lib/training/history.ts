@@ -40,7 +40,7 @@ type BenchmarkRow = {
 type WorkoutRow = {
   id: string; started_at: Date | string; completed_at: Date | string | null
   status: string; notes: string | null; rpe: number | null; source: string
-  kind: string; purpose: string
+  kind: string; purpose: string; plan_source: string; plan_id: string; pinned: boolean
 }
 type MeasurementRow = {
   id: string; kind: string; value: number; unit: string
@@ -53,6 +53,60 @@ type BlockRow = {
 const instant = (value: Date | string) => new Date(value).toISOString()
 function itemDate(value: Date | string, timeZone: string) {
   return localTrainingDate(new Date(value), timeZone)
+}
+
+const chicagoClock = new Intl.DateTimeFormat('en-GB', {
+  timeZone:'America/Chicago',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23',
+})
+
+// Import decisions come from the retrospective link and its written evidence.
+// A live session on a reviewed plan, or a clock that happens to read noon, is insufficient.
+function workoutProvenance(row: WorkoutRow) {
+  const notes = row.notes ?? ''
+  const retrospectivePlan = /\bretrospective\b/i.test(row.purpose)
+  const importNote = /\b(?:historical import|imported from|standardized (?:Chicago )?noon)\b/i.test(notes)
+  const retrospective = !row.pinned && (row.plan_source === 'reviewed_import'
+    ? retrospectivePlan || importNote : retrospectivePlan && importNote)
+  if (!retrospective) return {source: row.source, sourceReference: null, timePrecision: 'recorded' as const}
+  // Sentence-ending periods delimit fields; a period inside a source ID does not.
+  const splitFields = (text:string) => text.split(/[;|\n]|\.(?=\s|$)/).map(part=>part.trim())
+  const clauses = splitFields(notes)
+  const references:string[] = []
+  for (const field of [...clauses,...splitFields(row.purpose)]) {
+    const explicit = /^(?:source reference|source row|source ref|sourceReference)\s*[:=]\s*(.*)$/i.exec(field)
+    const citedRow = /^source:\s*(.+?\brow\s+#?[a-z0-9_.-]+)$/i.exec(field)
+    if (explicit || citedRow) references.push((explicit ?? citedRow)![1].trim())
+  }
+  const unique = [...new Set(references)]
+  const sourceReference = unique.length===1 && unique[0] && !/^(?:unknown|none|unspecified|unverified|n\/a)\b/i.test(unique[0])
+    ? unique[0] : null
+  // Match a complete affirmative declaration. Qualifications or unfamiliar
+  // wording are retained in the notes and do not establish observed precision.
+  const timeStatements = clauses.filter(part=>
+    !/^source(?: reference| ref| row|Reference)?\s*[:=]/i.test(part) &&
+    (/\b(?:noon|convention|anchor|clock|time|timestamp|actual start|source start|start recorded)\b/i.test(part) ||
+     /^(?:(?:it|this|that) (?:is |was )?)?(?:unconfirmed|not (?:confirmed|used|applied))$/i.test(part)))
+  const affirmativeNoon = /^(?:(?:start time|time precision|timestamp)\s*(?:[:=]\s*|(?:was )?))?(?:standardized (?:to )?(?:Chicago )?noon(?: (?:Chicago|America\/Chicago))?|noon (?:Chicago )?(?:anchor|convention))$/i
+  // An unknown observed start is compatible with a documented date anchor.
+  // Every other timing statement must agree; a qualified or unfamiliar claim
+  // can never be discarded just because another sentence looks affirmative.
+  const absentStart = /^(?:(?:actual |source )?(?:start(?: time)?|clock time)(?: (?:is|was))? (?:unknown|not recorded)|unknown (?:actual |source )?(?:start(?: time)?|clock time))$/i
+  const anchorStatements = timeStatements.filter(part=>!absentStart.test(part))
+  const stored = new Date(row.started_at)
+  const clock = chicagoClock.format(stored)
+  let timePrecision: TrainingHistoryItem['timePrecision'] = 'stored'
+  if (anchorStatements.length && anchorStatements.every(part=>affirmativeNoon.test(part)) &&
+      clock==='12:00:00' && stored.getUTCMilliseconds()===0) {
+    timePrecision='standardized_noon'
+  } else if (timeStatements.length && timeStatements.every(part=>{
+    const match=/^(?:(?:actual |source )?start(?: time)? (?:was )?recorded|recorded (?:(?:start|source) )?time)(?:\s*[:=]\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/i.exec(part)
+    if (!match) return false
+    const [,hours,minutes,seconds]=match
+    return !hours || (clock.startsWith(hours.padStart(2,'0')+':'+minutes+':') && (!seconds || clock.endsWith(':'+seconds)))
+  })) {
+    timePrecision='recorded'
+  }
+  return {source:'reviewed_import', sourceReference, timePrecision}
 }
 
 export function createTrainingHistoryReader(database: () => TrainingDatabase = getTrainingDatabase) {
@@ -103,7 +157,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       }
       if (filters.category === 'all' || filters.category === 'workouts') {
         const { rows } = await tx.query<WorkoutRow>([
-          'SELECT a.id,a.started_at,a.completed_at,a.status,a.notes,a.rpe,a.source,p.kind,p.purpose',
+          'SELECT a.id,a.started_at,a.completed_at,a.status,a.notes,a.rpe,a.source,p.kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned',
           'FROM stunna.actual_sessions a JOIN stunna.planned_sessions p',
           'ON p.id=a.planned_session_id AND p.athlete_id=a.athlete_id',
           'WHERE a.athlete_id=$1',
@@ -114,9 +168,8 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
         ].join(' '), params)
         for (const r of rows) output.push({
           id: r.id, category: 'workout', date: itemDate(r.started_at, athlete.time_zone),
-          timestamp: instant(r.started_at), timePrecision: 'recorded',
-          label: r.kind, source: r.source, sourceReference: null,
-          details: { status: r.status, purpose: r.purpose, notes: r.notes, rpe: r.rpe,
+          timestamp: instant(r.started_at), label: r.kind, ...workoutProvenance(r),
+          details: { actualSource:r.source, planSource:r.plan_source, plannedSessionId:r.plan_id, status: r.status, purpose: r.purpose, notes: r.notes, rpe: r.rpe,
             completedAt: r.completed_at ? instant(r.completed_at) : null,
             resultsTool: 'get_saved_workout_results', sessionId: r.id },
         })
