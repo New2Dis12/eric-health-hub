@@ -81,25 +81,47 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
             AND p.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE $3)))
         ORDER BY p.scheduled_at NULLS LAST, p.id LIMIT $4`, [athlete.id, date, timeZone, maxWorkoutsPerDay]) : { rows: [] }
       const exerciseLists = rows.map(row => row.revision === null ? [] : prescriptionExercisesFor(row.kind).parse(row.exercises))
-      const keys = [...new Set(exerciseLists.flatMap(list => list.map(item => item.key)))]
-      const { rows: history } = athlete && preferences.showPrevious && keys.length > 0
-        ? await tx.query<{ exercise_key: string; performed_at: Date | string; performance: unknown; source: string; comparison_context: string; source_reference: string | null }>(`
-          SELECT DISTINCT ON (exercise_key, comparison_context) exercise_key, performed_at, performance, source, comparison_context, source_reference
-          FROM stunna.exercise_benchmarks
-          WHERE athlete_id=$1 AND exercise_key=ANY($2::text[])
-            AND verification_status='verified'
-            AND performed_at < ($3::date::timestamp AT TIME ZONE $4)
-            AND verification_status='verified'
-            AND performed_at <= transaction_timestamp()
-          ORDER BY exercise_key, comparison_context, performed_at DESC, id DESC`, [athlete.id, keys, date, timeZone])
-        : { rows: [] }
-      const previous = new Map(history.map(row => [JSON.stringify([row.exercise_key, row.comparison_context]), {
-        date: localTrainingDate(new Date(row.performed_at), timeZone),
-        performance: benchmarkPerformance.parse(row.performance),
-        source: row.source,
-        sourceReference: row.source_reference,
-        verification: 'verified' as const,
-      }]))
+      // Read newest first for each exact prescription context. A legacy narrative
+      // can carry a verified flag without satisfying the typed performance contract.
+      type Previous = {date:string; performance:ReturnType<typeof benchmarkPerformance.parse>;
+        source:string; sourceReference:string|null; verification:'verified'}
+      const previous = new Map<string, Previous>()
+      const comparisons = new Map(exerciseLists.flat().map(e => {
+        const pair = [e.key, e.comparisonContext ?? '']
+        return [JSON.stringify(pair), pair]
+      }))
+      if (athlete && preferences.showPrevious) {
+        let cursorTime:string|null = null, cursorId:string|null = null
+        while (comparisons.size) {
+          type Observation = {id:string; exercise_key:string; comparison_context:string; performed_at:string;
+            performance:unknown; source:string; source_reference:string|null}
+          const pairs = [...comparisons.values()]
+          const page: { rows:Observation[] } = await tx.query<Observation>(`
+            SELECT id,exercise_key,comparison_context,performed_at::text,performance,source,source_reference
+            FROM stunna.exercise_benchmarks b
+            WHERE athlete_id=$1 AND verification_status='verified'
+              AND (exercise_key,comparison_context) IN (SELECT * FROM unnest($2::text[],$3::text[]))
+              AND performed_at < ($4::date::timestamp AT TIME ZONE $5) AND performed_at <= transaction_timestamp()
+              AND ($6::timestamptz IS NULL OR (performed_at,id)<($6::timestamptz,$7::uuid))
+            ORDER BY b.performed_at DESC,id DESC LIMIT 64`,
+            [athlete.id,pairs.map(p=>p[0]),pairs.map(p=>p[1]),date,timeZone,cursorTime,cursorId])
+          for (const row of page.rows) {
+            const key = JSON.stringify([row.exercise_key,row.comparison_context])
+            if (!comparisons.has(key)) continue
+            const parsed = benchmarkPerformance.safeParse(row.performance)
+            if (!parsed.success) continue
+            const {sets,reps,durationSeconds,target,targets,rpe} = parsed.data
+            if (!(sets || reps || durationSeconds || target || targets?.some(t=>t.range) || rpe)) continue
+            previous.set(key,{date:localTrainingDate(new Date(row.performed_at),timeZone),
+              performance:parsed.data, source:row.source, sourceReference:row.source_reference, verification:'verified'})
+            comparisons.delete(key)
+          }
+          if (page.rows.length < 64) break
+          const last = page.rows[page.rows.length-1]
+          cursorTime = last.performed_at
+          cursorId = last.id
+        }
+      }
 
       const scheduleWorkouts = rows.map((row, index) => ({
           id: row.id,

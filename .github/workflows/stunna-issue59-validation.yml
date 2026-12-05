@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - work/issue-59
+      - work/issue-80
 
 permissions:
   contents: read

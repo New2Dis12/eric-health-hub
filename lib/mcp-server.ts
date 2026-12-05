@@ -257,7 +257,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     const historyReader = options.historyReader ?? createTrainingHistoryReader()
     server.registerTool('get_training_history', {
       title: 'Search saved Stunna training history',
-      description: 'Search athlete-owned workout, exercise benchmark, weight/waist, and training-block history by date/range, exercise or metric, and category. Returns bounded chronological records with provenance and saved-session IDs for detailed reads. No known workout ID required. Imported :noon timestamps are standardized local-date anchors, not measured start times.',
+      description: 'Search athlete-owned workout, exercise benchmark, weight/waist, and training-block history by date/range, exercise or metric, and category. Returns bounded chronological records with provenance and saved-session IDs for detailed reads. No known workout ID required. The workouts filter also includes benchmarks; use category=workout on returned records when counting sessions. standardized_noon denotes a date anchor. stored means observed time precision is unknown, including for measurements without import metadata.',
       inputSchema: historyFields.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['training.read'] }] },

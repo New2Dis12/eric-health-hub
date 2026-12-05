@@ -175,3 +175,35 @@ test('existing MCP connection exposes read-only history with owner scope and str
     await server.close()
   }
 })
+
+test('retrospective links distinguish a noon convention, recorded import, uncertain metadata and live noon',async()=>{
+  const {rows:[block]}=await db.query<{id:string;athlete_id:string}>('SELECT id,athlete_id FROM stunna.training_blocks LIMIT 1')
+  const add=async (time:string,purpose:string,notes:string,source:string)=>{
+    const plan=randomUUID(),id=randomUUID()
+    await db.query("INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source) VALUES($1,$2,$3,'2026-10-22','America/Chicago','strength',$4,$5)",[plan,block.athlete_id,block.id,purpose,source])
+    await db.query("INSERT INTO stunna.actual_sessions(id,athlete_id,planned_session_id,started_at,completed_at,status,notes,source) VALUES($1,$2,$3,$4,$4::timestamptz+interval '10 minutes','completed',$5,'manual')",[id,block.athlete_id,plan,time,notes])
+    return id
+  }
+  const noon='2026-10-22T17:00:00Z',early='2026-10-22T12:30:00Z'
+  const notes='Source row: synthetic:ledger:alpha; Standardized Chicago noon; actual start unknown. Four reps prescribed; completion unknown.'
+  const anchored=await add(noon,'Retrospective link',notes,'reviewed_import')
+  const prose=await add(noon,'Retrospective link','Source: Synthetic Journal row 5. Start time was standardized to noon Chicago; unknown actual start','reviewed_import')
+  const recorded=await add(early,'Retrospective link','Recorded start time: 07:30; source reference: synthetic:ledger:beta','reviewed_import')
+  const ambiguous=await add(noon,'Retrospective link','Source time unknown','reviewed_import')
+  const conflict=await add(noon,'Retrospective link','Standardized noon; Recorded start time: 12:00; Source row: A; Source row: B','reviewed_import')
+  const live=await add(noon,'Live training',notes,'manual')
+  const page=await read(principal,{category:'workouts',fromDate:'2026-10-22',toDate:'2026-10-22'})
+  assert.equal(page.records.length,6)
+  const byId=(id:string)=>page.records.find(r=>r.id===id)!
+  assert.deepEqual([byId(anchored).source,byId(anchored).sourceReference,byId(anchored).timePrecision],['reviewed_import','synthetic:ledger:alpha','standardized_noon'])
+  assert.deepEqual([byId(prose).timePrecision,byId(prose).sourceReference],['standardized_noon','Synthetic Journal row 5'])
+  assert.equal(byId(anchored).details.notes,notes)
+  assert.equal(byId(anchored).details.actualSource,'manual')
+  assert.equal(byId(anchored).details.sessionId,anchored)
+  assert.deepEqual([byId(recorded).source,byId(recorded).timestamp,byId(recorded).timePrecision],['reviewed_import',new Date(early).toISOString(),'recorded'])
+  assert.deepEqual([byId(ambiguous).timePrecision,byId(ambiguous).sourceReference],['stored',null])
+  assert.deepEqual([byId(conflict).timePrecision,byId(conflict).sourceReference],['stored',null])
+  assert.deepEqual([byId(live).timePrecision,byId(live).source],['recorded','manual'])
+  const [measurement]=(await read(principal,{category:'measurements',limit:1})).records
+  assert.equal(measurement.timePrecision,'stored');assert.equal(measurement.sourceReference,null)
+})
