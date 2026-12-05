@@ -1,32 +1,11 @@
 {
-  "issue": 80,
-  "owner": "codex-6bbce476-310a-4eb5-891d-e638d15dcbaf",
+  "issue": 82,
+  "owner": "codex-f6d3c34b-c60e-46cf-ae8d-77427015c739",
   "epoch": 1,
-  "state": "review",
-  "spec": "d2ba4eca42eba0bd3124a584abe43857d79c0c84cc064cff77f70027236ecaec",
-  "attempts": 2,
-  "heartbeat": "2026-12-05T20:41:24.397Z",
-  "expires": "2026-12-05T21:36:24.398Z",
-  "checkpoint": "Contradictory multi-clause time evidence withheld in both orders; original notes and timestamp preserved. History regressions, typecheck and optimized build passed.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "eeba12597340e7cda5691e102eb1a0ee131d15c6",
-      "findings": [
-        "unconfirmed-noon-promoted",
-        "unknown-source-reference-overcapture"
-      ],
-      "reviewComment": 7444929490,
-      "state": "published-for-review"
-    },
-    {
-      "attempt": 2,
-      "reviewedHead": "fe5c70b5b2c9df5694155e2b505726d084787bb7",
-      "findings": [
-        "unconfirmed-noon-promoted"
-      ],
-      "reviewComment": 7444929490,
-      "state": "published-for-review"
-    }
-  ]
+  "state": "in-progress",
+  "spec": "565e40e833005896d44069765d309cb8906131e0b9f891df41b52a97f997f80f",
+  "attempts": 0,
+  "heartbeat": "2026-12-05T22:39:56.258162+00:00",
+  "expires": "2026-12-05T23:34:56.258162+00:00",
+  "checkpoint": "Approved legacy import header compatibility"
 }
