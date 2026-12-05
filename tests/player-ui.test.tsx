@@ -1125,8 +1125,38 @@ test("cycling groups contiguous native phases, retaining unknown clocks, instruc
   const header=(n:typeof phases[number])=>n.findAllByType('span').map(span=>span.children.filter(c=>typeof c==='string').join('').trim())
   assert.deepEqual(phases.map(n=>n.findByType('strong').children[0]),['Main Set','Transition','Main Set','Cooldown'])
   assert.deepEqual(phases.map(header),[['00:00–01:20','01:20'],['01:20–—','—'],['—–—','01:00'],['—–—','00:20']])
-  assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').map(r=>r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','T','W3','CD'])
+  assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').filter(r=>r.findAllByType('td').length>1).map(r=>r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','Transition cue','W3','Finish'])
   assert.match(text(tree),/75–86/);assert.match(text(tree),/RPM/);
   assert.match(text(tree),/Second cue/);assert.match(text(tree),/0 level/);assert.match(text(tree),/0 %/)
+  await act(async()=>tree.unmount())
+})
+
+test("cycling codes count prescribed work and recovery independently across blocks and keep each cue in its table", async()=>{
+  const snapshot=structuredClone(workout.snapshot!)
+  const exercise=snapshot.exercises[0]
+  const label='Hard or moderate depending on comfort; stay seated through the transition'
+  const step=(phase:'work'|'recovery',label:string)=>({
+    modality:'bike' as const,phase,label,durationSeconds:60,rpe:null,
+    targets:[{metric:'power' as const,unit:'W' as const,range:{min:123,max:123}}]})
+  snapshot.exercises=[{...exercise,warmups:[],targets:[],intervalBlocks:[
+    {repeat:1,segments:[step('work','Hard'),step('recovery','Recovery')]},
+    {repeat:1,segments:[step('work','Moderate'),step('recovery','Recovery'),step('work',label)]},
+  ]}]
+  const last=snapshot.exercises[0].intervalBlocks![1].segments[2]
+  last.rpe={min:0,max:2}
+  last.targets.push({metric:'speed',unit:'km/h',range:{min:17,max:19}},{metric:'cycling_cadence',unit:'rpm',range:null})
+  const original=structuredClone(snapshot)
+  let tree!:ReactTestRenderer
+  await act(async()=>{tree=create(<CyclingTable snapshot={snapshot}/>)})
+  const tbody=tree.root.findByType('tbody')
+  const dataRows=tbody.findAllByType('tr').map(tr=>tr.findAllByType('td')).filter(cells=>cells.length>1)
+  assert.deepEqual(dataRows.map(cells=>cells[1].children[0]),['H1','R1','M2','R2','W3'])
+  assert.equal(dataRows[4][1].props['aria-label'],'W3 · '+label)
+  const cue=tbody.findByProps({id:dataRows[4][1].props['aria-describedby']})
+  assert.equal(cue.children.join(''),label+' · speed 17–19 km/h · cycling cadence Unspecified rpm · RPE 0–2')
+  assert.equal(tbody.findAllByType('td').filter(td=>td.children.join('')==='123').length,5)
+  assert.match(text(tree),/H = Hard · R = Recovery · M = Moderate · W = Work/)
+  assert.doesNotMatch(text(tree),/Segment instructions/)
+  assert.deepEqual(snapshot,original)
   await act(async()=>tree.unmount())
 })

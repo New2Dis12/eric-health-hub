@@ -1,16 +1,21 @@
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { Fragment, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import type { SessionSnapshot } from '@/lib/training/session'
 import type { MetricTarget, Segment } from '@/lib/training/context-models'
 import { durationClock } from '@/lib/training/duration'
 import styles from './player.module.css'
 
 const phaseNames = {warmup:'Warm-up', work:'Main Set', recovery:'Main Set', cooldown:'Cooldown', transition:'Transition'}
-const abbreviations = {warmup:'WU', work:'W', recovery:'R', cooldown:'CD', transition:'T'}
+const codeNames = {W:'Work', R:'Recovery', H:'Hard', M:'Moderate'} as const
+type Prefix = keyof typeof codeNames
+function explicitIntensity(label:string) {
+  const match=/^(hard|moderate)(?: (?:work|effort|interval))?$/i.exec(label.trim())
+  return match ? (match[1].toLowerCase()==='hard'?'H':'M') : null
+}
 const metricOrder = ['power','cycling_cadence','resistance'] as const
 type Metric = typeof metricOrder[number]
 type Step = Pick<Segment,'phase'|'label'|'durationSeconds'|'targets'|'rpe'>
 type Block = NonNullable<SessionSnapshot['exercises'][number]['intervalBlocks']>[number]
-type Row = Step & {block?:Block; code:string; start:number|null; end:number|null}
+type Row = Step & {block?:Block; ordinal:number; start:number|null; end:number|null}
 type Section = {name:string; rows:Row[]; duration:number|null}
 
 function sectionsOf(snapshot:SessionSnapshot) {
@@ -38,10 +43,9 @@ function sectionsOf(snapshot:SessionSnapshot) {
       }
       const ordinal=(counts[step.phase] ?? 0)+1
       counts[step.phase]=ordinal
-      const code=abbreviations[step.phase]+(step.phase==='work'||step.phase==='recovery'?ordinal:'')
       const start:number|null=clock
       clock=start!==null && step.durationSeconds!==null ? start+step.durationSeconds : null
-      section.rows.push({...step,block,code,start,end:clock})
+      section.rows.push({...step,block,ordinal,start,end:clock})
       section.duration=section.duration!==null && step.durationSeconds!==null ? section.duration+step.durationSeconds : null
     }
   }
@@ -59,7 +63,8 @@ function clockRange(start:number|null,end:number|null) {
   return [start,end].map(value=>value===null?'—':durationClock(value)).join('–')
 }
 
-function PhaseTable({section,metrics,resUnit}:{section:Section;metrics:Metric[];resUnit:string|null}) {
+function PhaseTable({section,metrics,resUnit,mixedIntensity}:{mixedIntensity:boolean;section:Section;metrics:Metric[];resUnit:string|null}) {
+  const tableId=useId()
   const ref=useRef<HTMLDivElement>(null)
   useLayoutEffect(()=>{
     const box=ref.current
@@ -83,27 +88,48 @@ function PhaseTable({section,metrics,resUnit}:{section:Section;metrics:Metric[];
   const block=section.rows[0].block
   const wholeRepeat=section.name==='Main Set' && block && block.repeat>1 &&
     section.rows.length===block.repeat*block.segments.length && section.rows.every(row=>row.block===block)
+  const rows=section.rows.map(row=>{
+    const label=row.label.trim()
+    let prefix:Prefix|null=null
+    if(section.name==='Main Set' && row.block){
+      if(row.phase==='recovery') prefix='R'
+      if(row.phase==='work') prefix=(mixedIntensity && explicitIntensity(label)) || 'W'
+    }
+    const segment=prefix ? prefix+row.ordinal : label || phaseNames[row.phase]+' '+row.ordinal
+    const details:string[]=[]
+    if(prefix && label && label.toLowerCase()!==codeNames[prefix].toLowerCase()) details.push(label)
+    for(const target of row.targets){
+      if(!target.range || !metrics.some(metric=>metric===target.metric))
+        details.push(target.metric.replaceAll('_',' ')+' '+rangeText(target)+' '+target.unit)
+    }
+    if(row.rpe) details.push('RPE '+(row.rpe.min===row.rpe.max?row.rpe.min:row.rpe.min+'–'+row.rpe.max))
+    return {row,label,prefix,segment,details}
+  })
+  const legend=[...new Set(rows.map(r=>r.prefix))].filter(p=>p!==null).map(p=>p+' = '+codeNames[p])
   return <details className={styles.bikePhase}>
     <summary><strong>{section.name}</strong><span>{clockRange(section.rows[0].start,section.rows[section.rows.length-1].end)}</span>
       <span>{section.duration!==null?durationClock(section.duration):'—'} <i aria-hidden="true"/></span></summary>
-    {wholeRepeat && <small>{block.repeat} rounds</small>}
+    {(wholeRepeat || legend.length>0) && <small className={styles.bikeLegend}>
+      {[...(wholeRepeat?[block.repeat+' rounds']:[]),...legend].join(' · ')}
+    </small>}
     <div className={styles.bikeScroll} ref={ref}><table aria-label="Prescribed cycling" data-columns={2+metrics.length}>
       <thead><tr><th>Time</th><th>Seg.</th>{metrics.map(m=><th key={m}>{m==='power'?'Output':m==='resistance'?'Res.':'RPM'}
         {m==='power'||(m==='resistance'&&resUnit)?<small>({m==='power'?'W':resUnit})</small>:null}</th>)}</tr></thead>
-      <tbody>{section.rows.map((r,i)=><tr key={i}>
+      <tbody>{rows.map(({row:r,label,prefix,segment,details},i)=><Fragment key={i}><tr>
         <td>{r.start!==null && r.end!==null ? clockRange(r.start,r.end) : r.durationSeconds!==null ? durationClock(r.durationSeconds) : '—'}</td>
-        <td aria-label={r.phase+': '+r.label}>{r.code}</td>
+        <td className={prefix?undefined:styles.segmentLabel} aria-describedby={details.length?tableId+'-cue-'+i:undefined}
+          aria-label={prefix?segment+' · '+(label || codeNames[prefix]):undefined}>{segment}</td>
         {metrics.map(m=><td key={m}>{r.targets.filter(t=>t.metric===m && t.range).map(t=>
           rangeText(t)+(m==='resistance'&&!resUnit?' '+t.unit:'')).join(' / ')}</td>)}
-      </tr>)}</tbody></table></div>
-    <details><summary>Segment instructions</summary><ol>{section.rows.map((row,i)=><li key={i}>{row.code} · {row.label}
-      {row.targets.map((t,j)=><span key={j}> · {t.metric.replaceAll('_',' ')} {rangeText(t)} {t.unit}</span>)}
-      {row.rpe && <> · RPE {row.rpe.min}–{row.rpe.max}</>}</li>)}</ol></details>
+      </tr>{details.length>0 && <tr><td colSpan={2+metrics.length} className={styles.segmentDetails}
+        id={tableId+'-cue-'+i}>{details.join(' · ')}</td></tr>}</Fragment>)}</tbody></table></div>
   </details>
 }
 
 export function CyclingTable({snapshot}:{snapshot:SessionSnapshot}) {
   const sections=useMemo(()=>sectionsOf(snapshot),[snapshot])
+  const intensities=new Set(sections.flatMap(section=>section.rows.filter(row=>row.phase==='work' && row.block).map(row=>explicitIntensity(row.label))))
+  const mixedIntensity=intensities.has('H') && intensities.has('M')
   // An interval prescription may also carry exercise-wide targets. Keep their
   // scope explicit instead of silently assigning them to every segment.
   const exerciseTargets=snapshot.exercises.filter(e=>e.intervalBlocks?.length && (e.targets?.length || e.target))
@@ -117,5 +143,5 @@ export function CyclingTable({snapshot}:{snapshot:SessionSnapshot}) {
         {e.targets?.map((t,j)=><li key={j}>{t.metric.replaceAll('_',' ')} {rangeText(t)} {t.unit}</li>)}</ul>
     </details>)}
     {sections.map((section,i)=>
-    <PhaseTable key={i} section={section} metrics={metrics} resUnit={units.size===1?[...units][0]:null}/>)}</div>
+    <PhaseTable mixedIntensity={mixedIntensity} key={i} section={section} metrics={metrics} resUnit={units.size===1?[...units][0]:null}/>)}</div>
 }

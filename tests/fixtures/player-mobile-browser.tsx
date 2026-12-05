@@ -145,11 +145,20 @@ if(query.has("flow")) {
 const mode=query.get("cycling");
 const sample=session("Cycling intervals",bike,query.get("status")==="finalized");
 const example=sample.snapshot!.exercises[0];
-example.warmups=[{...bike,phase:"warmup",label:"Easy spin",durationSeconds:4200,targets:[]}];
+example.warmups=["Easy spin","Build","Pickup"].map(label=>({...bike,phase:"warmup",label,durationSeconds:1400,targets:[]}));
 example.intervalBlocks=[{repeat:12,segments:[{...bike,durationSeconds:150,targets:[target("power","W",225.5,250.5),
   ...(["rpm","both"].includes(mode??"")?[target("cycling_cadence","rpm",95,105)]:[]),
   ...(["res","both"].includes(mode??"")?[target("resistance","%",52.5,57.5)]:[])]},
-  {...bike,phase:"recovery",durationSeconds:60,targets:mode==="both"?[target("resistance","%",0)]:[]}]}];
+  {...bike,phase:"recovery",label:"Recovery",durationSeconds:60,targets:mode==="both"?[target("resistance","%",0)]:[]}]}];
+if(mode==="both"){
+  const [work,recovery]=example.intervalBlocks[0].segments
+  example.intervalBlocks[0]={repeat:6,segments:[{...work,label:"Hard"},recovery,{...work,label:"Moderate"},recovery]}
+}
+if(mode==="cues"){
+  example.warmups[0].label="Easy spin with relaxed shoulders and a light grip on the handlebars"
+  example.intervalBlocks[0].segments[0].label="Stay seated and gradually build cadence during the final ten seconds"
+  example.intervalBlocks[0].segments[0].rpe={min:4,max:6}
+}
 if(mode==="wide"){
   example.intervalBlocks[0].segments[0].targets=[target("power","W",123456.789,987654.321),
     target("cycling_cadence","rpm",123.456789,234.567891),target("resistance","%",12.3456789,98.7654321)]

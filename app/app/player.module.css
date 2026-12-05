@@ -262,12 +262,18 @@
   .bikeGrid { width:min(calc(100vw - 8px), calc(100% + 24px)); justify-self:center }
 }
 
-.bikePhase { min-width:0; border-bottom:1px solid #405048 }
-.bikePhase > summary { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:.25rem; min-height:44px; cursor:pointer; font-variant-numeric:tabular-nums }
+.bikePhase { min-width:0; border:1px solid #496451; border-radius:14px; background:#192b21; color:#f4f7f4 }
+.bikePhase + .bikePhase { margin-top:10px }
+.bikePhase > summary { padding:4px 10px; border-radius:13px; background:#293f31; display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:center; gap:.25rem; min-height:44px; cursor:pointer; font-variant-numeric:tabular-nums }
 .bikePhase > summary::-webkit-details-marker { display:none }
-.bikePhase > summary span:last-child { justify-self:end; white-space:nowrap }
+.bikePhase[open] > summary { border-radius:13px 13px 0 0 }
+.bikePhase > summary span:nth-child(2) { color:#c9f779; font-weight:650 }
+.bikePhase > summary span:last-child { font-size:.875rem; justify-self:end; white-space:nowrap }
 .bikePhase > summary i { display:inline-block; width:.45em; height:.45em; margin:0 .3em; border:solid currentColor; border-width:0 2px 2px 0; transform:rotate(45deg) }
 .bikePhase[open] > summary i { transform:rotate(225deg) }
-.bikeScroll { width:100%; overflow-x:auto }
+.bikeScroll { width:100%; overflow-x:auto; padding-bottom:6px }
+.bikeLegend { display:block; padding:5px 8px; color:#c9d9ce }
+.bikeGrid td.segmentLabel { white-space:normal; overflow-wrap:anywhere; min-width:4em }
+.bikeGrid td.segmentDetails { white-space:normal; overflow-wrap:anywhere; color:#d4e1d7; padding-inline:6px }
 .bikeGrid [data-columns="5"] :is(th,td) { padding:.25em 1.5px .25em 0 }
 .bikeGrid [data-columns="5"] :is(th,td):last-child { padding-right:0 }

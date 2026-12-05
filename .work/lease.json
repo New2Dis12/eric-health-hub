@@ -2,10 +2,10 @@
   "issue": 78,
   "owner": "codex-193e475a-1198-46d7-93a3-fa332445f484",
   "epoch": 1,
-  "state": "in-progress",
+  "state": "review",
   "attempts": 0,
   "spec": "9649f6c964b5f3c3225e3345a9948ec84182fb6d0a252bf9f68f6ebe551cb94a",
-  "heartbeat": "2026-12-05T11:26:06.714Z",
-  "expires": "2026-12-05T12:21:06.716Z",
-  "checkpoint": "Verified approved scope and main; branch deployment excluded."
+  "heartbeat": "2026-12-05T11:30:21.258Z",
+  "expires": "2026-12-05T12:25:21.259Z",
+  "checkpoint": "Cycling phase cards and in-table cues validated with synthetic browser geometry and screenshots at 402, 390 and 375px; regression tests, typecheck and optimized build passed."
 }
