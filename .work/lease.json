@@ -1,11 +1,11 @@
 {
-  "issue": 76,
-  "owner": "codex-01b2a3f0-32f7-42af-94e8-28c36e417e77",
+  "issue": 78,
+  "owner": "codex-193e475a-1198-46d7-93a3-fa332445f484",
   "epoch": 1,
-  "state": "review",
+  "state": "in-progress",
   "attempts": 0,
-  "spec": "7b65c636818f981cfef4278f2513705d290290231b8688f78b4b04316126238c",
-  "heartbeat": "2026-12-05T03:46:50.617Z",
-  "expires": "2026-12-05T04:34:42.968Z",
-  "checkpoint": "Sunday-first display and cycling phases validated locally with synthetic mobile measurements."
+  "spec": "9649f6c964b5f3c3225e3345a9948ec84182fb6d0a252bf9f68f6ebe551cb94a",
+  "heartbeat": "2026-12-05T11:26:06.714Z",
+  "expires": "2026-12-05T12:21:06.716Z",
+  "checkpoint": "Verified approved scope and main; branch deployment excluded."
 }
