@@ -1,11 +1,11 @@
 {
   "issue": 72,
-  "owner": "codex-b3281389-b141-4e08-b668-df351b448807",
-  "epoch": 1,
+  "owner": "codex-5b38a34e-bf2e-4c60-901f-223a285deaf0",
+  "epoch": 2,
   "state": "in-progress",
   "attempts": 0,
   "spec": "079287c5de9cdbd352945c2a32dc8f36bb80d439ab6ffaf1208abf7d588622c2",
-  "heartbeat": "2026-12-05T00:22:04.514Z",
-  "expires": "2026-12-05T01:17:04.517Z",
-  "checkpoint": "Reserve variable set prescriptions; disable branch deployment"
+  "heartbeat": "2026-12-05T02:35:37.265Z",
+  "expires": "2026-12-05T03:30:37.266Z",
+  "checkpoint": "Resume existing tested implementation after expired worker lease; finish MCP wire test and review."
 }
