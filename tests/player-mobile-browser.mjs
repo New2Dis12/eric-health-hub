@@ -298,15 +298,26 @@ try {
         const phaseSelector="Array.from(document.querySelectorAll('details')).filter(el=>el.querySelector(':scope > div > table'))"
         const sections=await evaluate(phaseSelector+".map(el=>[el.open,...Array.from(el.firstElementChild.children,c=>c.textContent.trim())])")
         assert.deepEqual(sections,[[false,"Warm-up","00:00–01:10:00","01:10:00"],[false,"Main Set","01:10:00–01:52:00","42:00"],[false,"Cooldown","01:52:00–01:57:00","05:00"]])
+        const cardStyle=await evaluate(phaseSelector+`.map((card,i,cards)=>{
+          const header=card.firstElementChild,style=getComputedStyle(card),box=header.getBoundingClientRect()
+          return {radius:parseFloat(style.borderTopLeftRadius),border:style.borderTopWidth,height:box.height,
+            gap:i?card.getBoundingClientRect().top-cards[i-1].getBoundingClientRect().bottom:0,
+            contrast:getComputedStyle(header).backgroundColor!==style.backgroundColor,clock:getComputedStyle(header.children[1]).color}
+        })`)
+        assert.ok(cardStyle.every((card,i)=>card.radius>=12 && card.border==="1px" && card.height>=44 &&
+          (!i || card.gap>=8) && card.contrast && card.clock==="rgb(201, 247, 121)"))
         if(process.env.SCREENSHOT_DIR){
           const shot=await send("Page.captureScreenshot",{format:"png"},sessionId)
           await writeFile(join(process.env.SCREENSHOT_DIR,"cycling-collapsed-"+status+"-"+mode+"-"+width+".png"),Buffer.from(shot.data,"base64"))
         }
         await evaluate(phaseSelector+".forEach(el=>el.firstElementChild.click())")
         await until(phaseSelector+".every(el=>el.open) && document.querySelectorAll('table')[1].style.fontSize!==''")
-        assert.ok(await evaluate(phaseSelector+"[1].textContent.includes('12 rounds')"))
+        assert.ok(await evaluate(phaseSelector+"[1].textContent.includes('"+(mode==="both"?6:12)+" rounds')"))
         const bounds=await evaluate(phaseSelector+".map(el=>{const head=el.firstElementChild,mid=head.children[1].getBoundingClientRect(),box=head.getBoundingClientRect(),scroll=el.querySelector(':scope > div');return [scroll.scrollWidth-scroll.clientWidth,Math.round(mid.left+mid.width/2-box.left-box.width/2),el.querySelectorAll('tbody tr').length]})")
-        assert.deepEqual(bounds,[[0,0,1],[0,0,24],[0,0,1]])
+        assert.deepEqual(bounds,[[0,0,3],[0,0,24],[0,0,1]])
+        assert.deepEqual(await evaluate("Array.from(document.querySelector('tbody').rows,r=>r.cells[1].textContent)"),["Easy spin","Build","Pickup"])
+        assert.deepEqual(await evaluate("Array.from(document.querySelectorAll('tbody')[1].rows,r=>r.cells[1].textContent).slice(0,4)"),mode==="both"?["H1","R1","M2","R2"]:["W1","R1","W2","R2"])
+        assert.equal(await evaluate("document.body.textContent.includes('Segment instructions')"),false)
         const measured=await evaluate(`(()=>{
           const table=document.querySelectorAll('table')[1],cells=[...table.querySelectorAll('td')];
           const bad=cells.filter(c=>{const r=document.createRange();r.selectNodeContents(c);
@@ -373,6 +384,13 @@ try {
       }
     }
   }
+  await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling=cues"},sessionId)
+  await until("document.querySelectorAll('table').length===3")
+  await evaluate("document.querySelectorAll('table').forEach(table=>table.closest('details').firstElementChild.click())")
+  await until("document.querySelector('table').style.fontSize!==''")
+  assert.ok(await evaluate(`[...document.querySelectorAll('table')].every(table=>table.parentElement.scrollWidth===table.parentElement.clientWidth) &&
+    document.querySelectorAll('tbody')[0].textContent.includes('relaxed shoulders') &&
+    document.querySelectorAll('tbody')[1].textContent.includes('during the final ten seconds · RPE 4–6')`))
   await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling=wide"},sessionId)
   await until("document.querySelectorAll('table').length===3")
   await evaluate("document.querySelectorAll('table')[1].closest('details').firstElementChild.click()")
