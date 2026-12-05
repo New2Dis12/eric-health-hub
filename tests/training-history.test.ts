@@ -185,11 +185,20 @@ test('retrospective links distinguish a noon convention, recorded import, uncert
     return id
   }
   const noon='2026-10-22T17:00:00Z',early='2026-10-22T12:30:00Z'
-  const notes='Source row: synthetic:ledger:alpha; Standardized Chicago noon; actual start unknown. Four reps prescribed; completion unknown.'
+  const notes='Source row: synthetic:ledger:alpha; Standardized Chicago noon; actual start unknown. Four reps prescribed; actual reps not recorded or confirmed.'
   const anchored=await add(noon,'Retrospective link',notes,'reviewed_import')
   const prose=await add(noon,'Retrospective link','Source: Synthetic Journal row 5. Start time was standardized to noon Chicago; unknown actual start','reviewed_import')
   const recorded=await add(early,'Retrospective link','Recorded start time: 07:30; source reference: synthetic:ledger:beta','reviewed_import')
   const ambiguous=await add(noon,'Retrospective link','Source time unknown','reviewed_import')
+  const disputedNotes=[
+    'Standardized Chicago noon; Standardized Chicago noon was not used',
+    'Standardized Chicago noon; Noon convention is not confirmed; actual start unknown',
+    'Noon convention is not confirmed; actual start unknown; Standardized Chicago noon',
+    'Standardized noon; recorded start time is uncertain',
+    'Recorded start time: 12:00; actual start unknown',
+  ]
+  const disputed=[]
+  for (const note of disputedNotes) disputed.push(await add(noon,'Retrospective link',note,'reviewed_import'))
   const conflict=await add(noon,'Retrospective link','Standardized noon; Recorded start time: 12:00; Source row: A; Source row: B','reviewed_import')
   const uncertain=await add(noon,'Retrospective link','Source row: synthetic:one; Standardized Chicago noon is not confirmed; actual start unknown','reviewed_import')
   const qualified=await add(noon,'Retrospective link','Standardized noon was proposed but never confirmed','reviewed_import')
@@ -197,7 +206,7 @@ test('retrospective links distinguish a noon convention, recorded import, uncert
   const dottedRef=await add(noon,'Retrospective link','Source row: synthetic:journal.v2#A-1. Standardized Chicago noon. actual start unknown','reviewed_import')
   const live=await add(noon,'Live training',notes,'manual')
   const page=await read(principal,{category:'workouts',fromDate:'2026-10-22',toDate:'2026-10-22'})
-  assert.equal(page.records.length,10)
+  assert.equal(page.records.length,10+disputedNotes.length)
   const byId=(id:string)=>page.records.find(r=>r.id===id)!
   assert.deepEqual([byId(anchored).source,byId(anchored).sourceReference,byId(anchored).timePrecision],['reviewed_import','synthetic:ledger:alpha','standardized_noon'])
   assert.deepEqual([byId(prose).timePrecision,byId(prose).sourceReference],['standardized_noon','Synthetic Journal row 5'])
@@ -207,6 +216,11 @@ test('retrospective links distinguish a noon convention, recorded import, uncert
   assert.deepEqual([byId(recorded).source,byId(recorded).timestamp,byId(recorded).timePrecision],['reviewed_import',new Date(early).toISOString(),'recorded'])
   assert.deepEqual([byId(ambiguous).timePrecision,byId(ambiguous).sourceReference],['stored',null])
   assert.deepEqual([byId(conflict).timePrecision,byId(conflict).sourceReference],['stored',null])
+  for (const [i,id] of disputed.entries()) {
+    assert.equal(byId(id).timePrecision,'stored',disputedNotes[i])
+    assert.equal(byId(id).details.notes,disputedNotes[i])
+    assert.equal(byId(id).timestamp,new Date(noon).toISOString())
+  }
   assert.equal(byId(uncertain).timePrecision,'stored')
   assert.equal(byId(qualified).timePrecision,'stored')
   assert.deepEqual([byId(missingRef).sourceReference,byId(missingRef).timePrecision],[null,'standardized_noon'])

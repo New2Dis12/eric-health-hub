@@ -82,21 +82,30 @@ function workoutProvenance(row: WorkoutRow) {
     ? unique[0] : null
   // Match a complete affirmative declaration. Qualifications or unfamiliar
   // wording are retained in the notes and do not establish observed precision.
-  const noon = clauses.some(part=>
-    /^(?:(?:start time|time precision|timestamp)\s*(?:[:=]\s*|(?:was )?))?(?:standardized (?:to )?(?:Chicago )?noon(?: (?:Chicago|America\/Chicago))?|noon (?:Chicago )?(?:anchor|convention))$/i.test(part))
-  const recorded = clauses.flatMap(part=>{
-    const match=/^(?:(?:actual |source )?start(?: time)? (?:was )?recorded|recorded (?:(?:start|source) )?time)(?:\s*[:=]\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/i.exec(part)
-    return match ? [match] : []
-  })
+  const timeStatements = clauses.filter(part=>
+    !/^source(?: reference| ref| row|Reference)?\s*[:=]/i.test(part) &&
+    (/\b(?:noon|convention|anchor|clock|time|timestamp|actual start|source start|start recorded)\b/i.test(part) ||
+     /^(?:(?:it|this|that) (?:is |was )?)?(?:unconfirmed|not (?:confirmed|used|applied))$/i.test(part)))
+  const affirmativeNoon = /^(?:(?:start time|time precision|timestamp)\s*(?:[:=]\s*|(?:was )?))?(?:standardized (?:to )?(?:Chicago )?noon(?: (?:Chicago|America\/Chicago))?|noon (?:Chicago )?(?:anchor|convention))$/i
+  // An unknown observed start is compatible with a documented date anchor.
+  // Every other timing statement must agree; a qualified or unfamiliar claim
+  // can never be discarded just because another sentence looks affirmative.
+  const absentStart = /^(?:(?:actual |source )?(?:start(?: time)?|clock time)(?: (?:is|was))? (?:unknown|not recorded)|unknown (?:actual |source )?(?:start(?: time)?|clock time))$/i
+  const anchorStatements = timeStatements.filter(part=>!absentStart.test(part))
   const stored = new Date(row.started_at)
   const clock = chicagoClock.format(stored)
-  const unknownStart = /\b(?:actual start(?: time)? unknown|unknown (?:actual )?start(?: time)?)\b/i.test(notes)
   let timePrecision: TrainingHistoryItem['timePrecision'] = 'stored'
-  if (noon && !recorded.length && clock==='12:00:00' && stored.getUTCMilliseconds()===0)
+  if (anchorStatements.length && anchorStatements.every(part=>affirmativeNoon.test(part)) &&
+      clock==='12:00:00' && stored.getUTCMilliseconds()===0) {
     timePrecision='standardized_noon'
-  if (!noon && !unknownStart && recorded.length && recorded.every(([,hours,minutes,seconds])=>
-    !hours || (clock.startsWith(hours.padStart(2,'0')+':'+minutes+':') && (!seconds || clock.endsWith(':'+seconds)))))
+  } else if (timeStatements.length && timeStatements.every(part=>{
+    const match=/^(?:(?:actual |source )?start(?: time)? (?:was )?recorded|recorded (?:(?:start|source) )?time)(?:\s*[:=]\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/i.exec(part)
+    if (!match) return false
+    const [,hours,minutes,seconds]=match
+    return !hours || (clock.startsWith(hours.padStart(2,'0')+':'+minutes+':') && (!seconds || clock.endsWith(':'+seconds)))
+  })) {
     timePrecision='recorded'
+  }
   return {source:'reviewed_import', sourceReference, timePrecision}
 }
 
