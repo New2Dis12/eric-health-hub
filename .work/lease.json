@@ -2,10 +2,18 @@
   "issue": 82,
   "owner": "codex-f6d3c34b-c60e-46cf-ae8d-77427015c739",
   "epoch": 1,
-  "state": "review",
+  "state": "in-progress",
   "spec": "565e40e833005896d44069765d309cb8906131e0b9f891df41b52a97f997f80f",
-  "attempts": 0,
-  "heartbeat": "2026-12-05T22:41:21.957Z",
-  "expires": "2026-12-05T23:36:21.957Z",
-  "checkpoint": "Both synthetic literal header shapes, shared references, pinned sessions and timing conflicts exercised; full validation initiated."
+  "attempts": 1,
+  "heartbeat": "2026-12-05T22:44:34.194Z",
+  "expires": "2026-12-05T23:39:34.195Z",
+  "checkpoint": "Reserved bounded correction for explicit clock uncertainty.",
+  "corrections": [
+    {
+      "reviewedHead": "a5d9fa2af0acdfe4bab9c69bddc09509faf933e0",
+      "findings": [
+        "legacy-clock-uncertainty-discarded"
+      ]
+    }
+  ]
 }
