@@ -1,6 +1,6 @@
 import { durationWords } from './duration'
 import type { TrainingContext } from './context'
-import type { Segment } from './context-models'
+import type { Segment, WorkingSet } from './context-models'
 
 export type Workout = TrainingContext['workouts'][number] | TrainingContext['dateOnlyWorkouts'][number]
 type Exercise = NonNullable<Workout['prescription']>['exercises'][number]
@@ -40,4 +40,14 @@ export function exerciseSummary(exercise: Exercise) {
     exercise.durationSeconds === null ? '' : durationWords(exercise.durationSeconds),
   ]
   return parts.filter(Boolean).join(' · ') || 'Dose not specified'
+}
+
+export function workingSetLabel(row:WorkingSet) {
+  return [
+    row.repsRange ? row.repsRange.min+'–'+row.repsRange.max+' reps' : row.reps != null ? row.reps+' reps' : '',
+    row.durationSeconds != null ? durationWords(row.durationSeconds) : '',
+    row.target ? row.target.value+' '+row.target.unit : '',
+    row.rpe ? 'RPE '+(row.rpe.min===row.rpe.max ? row.rpe.min : row.rpe.min+'–'+row.rpe.max) : '',
+    row.restSeconds != null ? 'Rest '+durationWords(row.restSeconds) : '',
+  ].filter(Boolean).join(' · ') || 'Targets unspecified'
 }

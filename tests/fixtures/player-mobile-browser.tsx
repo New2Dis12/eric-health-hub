@@ -98,9 +98,16 @@ snapshot.exercises[0]={...snapshot.exercises[0],name:"Single-arm half-kneeling o
 snapshot.exercises.push({...snapshot.exercises[0],key:"hold",name:"Side plank hold",sets:2,repsRange:undefined,durationSeconds:45,rpe:undefined,warmups:[]},
   {...steady.snapshot!.exercises[0],key:"ride",name:"Bike cooldown",durationSeconds:180});
 snapshot.occurrences.push({id:"hold",key:"hold",exercise:1,type:"exercise"},{id:"ride",key:"ride",exercise:2,type:"exercise"});
+if(query.get("flow")?.startsWith("sets-")){
+  snapshot.exercises=[{...snapshot.exercises[0],sets:3,repsRange:undefined,rpe:undefined,restSeconds:null,durationSeconds:null,
+    workingSets:[{ordinal:1,reps:12,target:{value:0,unit:"lb"},restSeconds:0},
+      {ordinal:2,reps:10,target:{value:15,unit:"lb"},rpe:{min:6,max:7}},
+      {ordinal:3,repsRange:{min:7,max:8},target:{value:10,unit:"kg"},rpe:{min:7,max:8}}]}];
+  snapshot.occurrences=snapshot.occurrences.filter(o=>o.exercise===0);
+}
 if(query.has("flow")) {
   const key="synthetic-61-"+query.get("flow");
-  const state=JSON.parse(sessionStorage.getItem(key)??"null")??{started:false,data:result(flow),receipts:{},keys:[],loseSet:true,staleNote:true};
+  const state=JSON.parse(sessionStorage.getItem(key)??"null")??{started:false,data:result(flow),receipts:{},keys:[],loseSet:!query.get("flow")?.startsWith("sets-"),staleNote:true};
   const persist=()=>sessionStorage.setItem(key,JSON.stringify(state));
   globalThis.fetch=async(url,init)=>{
     const current:SessionResults=state.data;

@@ -96,3 +96,7 @@ A successful minimal end-to-end demo:
 Each independent training event has its own prescription, start, elapsed time, notes, results, recordings and completion. The daily overview lists standalone cardio before strength and preserves the order within each group. Athletes can start or finish either workout first.
 
 Standalone running, cycling and rowing share a direct prescription view, one editable Workout Notes field and optional recording selection before completion. Saved exercise notes remain available as historical notes. Each sport retains its own target table. Athletes can finish before device synchronization and attach recordings later. Strength retains exercise disclosures, set logging and exercise notes.
+
+### Strength exercise identity
+
+A contiguous movement and variation in one intended execution block has one stable exercise key, one accordion, one Exercise Notes field and an ordered list of independently logged working sets. Differences in load, reps, RPE, duration or rest belong to the sets. Warm-ups stay with the exercise. Preserve distinct variations and intentionally separate blocks in their prescribed order. Historical split exercises retain their original identities, notes and results.

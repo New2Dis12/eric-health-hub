@@ -1,4 +1,5 @@
 "use client";
+import { workingSetLabel } from "@/lib/training/workout-summary";
 import { CyclingTable } from "./cycling-table";
 import { standaloneCardio } from "@/lib/training/standalone-cardio";
 import { WorkoutSourceResults } from "./workout-source-results";
@@ -15,6 +16,7 @@ import {
   savePlayerItem,
   PlayerError,
   proposedReps,
+  strengthExercise,
   rpeOptions,
   validateStrengthDraft,
   completionSummary,
@@ -49,6 +51,7 @@ function SetRow({
   occurrence,
   exerciseName,
   ordinal,
+  prescriptionLabel,
   reps,
   target,
   basis,
@@ -65,6 +68,7 @@ function SetRow({
   occurrence: string;
   exerciseName: string;
   ordinal: number;
+  prescriptionLabel?: string;
   reps: number | null;
   target: { value: number; unit: string } | null;
   basis?: string;
@@ -243,6 +247,7 @@ function SetRow({
           <button type="button" className={styles.editSet} aria-expanded={expanded} onClick={onExpand}>Edit</button>
         )}
       </div>
+      {prescriptionLabel && <small>Prescribed · {prescriptionLabel}</small>}
       {saved && actual?.rpe != null && <small>Actual RPE {actual.rpe}</small>}
       {expanded && !disabled && (
         <div className={styles.editor}>
@@ -531,11 +536,6 @@ function CardioRows({ rows, clockStart, intervals, layout }: {
 function segmentRow(segment: Segment, label = segment.label): CardioRow {
   return { label, duration: segment.durationSeconds, targets: segment.targets };
 }
-function strengthExercise(kind: string, exercise: NonNullable<WorkoutSession["snapshot"]>["exercises"][number]) {
-  return exercise.sets !== null &&
-    (exercise.reps !== null || !!exercise.repsRange ||
-      (kind === "strength" && !exercise.intervalBlocks?.length));
-}
 // Only explicit pinned cardio modalities/targets imply pending device evidence.
 // Duration, warmups and interval structure alone also describe strength work.
 export function hasCardioExercise(workout: WorkoutSession): boolean {
@@ -660,8 +660,10 @@ export function PlayerView({
         const complete=strength ? !!exercise.sets && Array.from({length:exercise.sets},(_,i)=>logged.some(e=>e.set_ordinal===i+1)).every(Boolean) : segmentsSaved
         const reps=exercise.repsRange ? showRange(exercise.repsRange) : exercise.reps
         const dose=reps!=null ? String(reps) : exercise.durationSeconds!=null ? elapsed(exercise.durationSeconds) : null
-        const work=exercise.sets!=null ? exercise.sets+" × "+(dose??"—") : dose ??
+        const work=exercise.workingSets ? exercise.workingSets.length+" sets" : exercise.sets!=null ? exercise.sets+" × "+(dose??"—") : dose ??
           (blocks.length ? blocks.reduce((sum,b)=>sum+b.repeat,0)+" rounds" : "—")
+        const rpeLabels = exercise.workingSets?.map(row=>row.rpe ? showRange(row.rpe) : "—")
+        const rpeLabel = rpeLabels ? (new Set(rpeLabels).size===1 ? rpeLabels[0] : "Varies") : exercise.rpe ? showRange(exercise.rpe) : "—"
         const focusField=(key:string)=>{reveal(index); if(typeof requestAnimationFrame!=="undefined") requestAnimationFrame(()=>{
           document.getElementById("field-"+key)?.querySelector<HTMLElement>("input,textarea,button")?.focus()
         })}
@@ -670,13 +672,13 @@ export function PlayerView({
             {sport ? <h4>{exercise.name}</h4> : <button type="button" className={styles.exerciseRow} aria-expanded={open.has(index)}
               aria-controls={"detail-"+occurrence.id} disabled={busy} onClick={()=>void toggle(index,occurrence.id)}>
               <span>{exercise.name}{exercise.optional ? " · Optional" : ""}</span>
-              <span>{work}</span><span>{exercise.rpe ? showRange(exercise.rpe) : "—"}</span>
+              <span>{work}</span><span>{rpeLabel}</span>
               <span className={complete?styles.checked:undefined} aria-label={complete?"All working sets saved":"Unfinished"}>{complete?"✓":"○"}</span>
               <span aria-hidden="true">{open.has(index)?"▴":"▾"}</span>
             </button>}
             <div id={"detail-"+occurrence.id} hidden={!sport && !open.has(index)}>
             <div className={styles.plan}>
-              {strength && <p>
+              {strength && !exercise.workingSets && <p>
                 {exercise.sets ?? "Unspecified"} sets ·{" "}
                 {exercise.repsRange
                   ? `${exercise.repsRange.min}–${exercise.repsRange.max}`
@@ -733,14 +735,16 @@ export function PlayerView({
                 <div className={styles.strengthRow}>
                   <span className={styles.completionHeading}>Completion</span><span>Set</span><span>Load (lb)</span><span>Reps</span><span>Edit</span>
                 </div>
-                {Array.from({ length: exercise.sets! }, (_, i) => (
-                  <SetRow
+                {Array.from({ length: exercise.sets! }, (_, i) => {
+                  const row=exercise.workingSets?.[i];
+                  return <SetRow
                     key={i}
                     occurrence={occurrence.id}
                     exerciseName={exercise.name}
                     ordinal={i + 1}
-                    reps={proposedReps(exercise)}
-                    target={exercise.target}
+                    prescriptionLabel={row && workingSetLabel(row)}
+                    reps={proposedReps(row ?? exercise)}
+                    target={row ? row.target ?? null : exercise.target}
                     basis={exercise.loadBasis}
                     expanded={expandedSet === `${occurrence.id}:${i + 1}`}
                     onExpand={() => {reveal(index);setExpandedSet(`${occurrence.id}:${i + 1}`);}}
@@ -757,7 +761,7 @@ export function PlayerView({
                     save={save}
                     changed={changed}
                   />
-                ))}
+                })}
               </div>
             )}
             {sport ? note && "notes" in note.value && note.value.notes && (

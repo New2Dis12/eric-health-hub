@@ -13,7 +13,7 @@ export function standaloneCardio(prescription:Prescription|null): Sport|null {
   if (!supported(kind) && kind !== 'other') return null
   let sport = supported(kind) ? kind : null
   for (const exercise of exercises) {
-    if (exercise.sets != null || exercise.reps != null || exercise.repsRange ||
+    if (exercise.workingSets || exercise.sets != null || exercise.reps != null || exercise.repsRange ||
         (exercise.loadBasis != null && exercise.loadBasis !== 'unverified') ||
         exercise.target?.unit === 'kg' || exercise.target?.unit === 'lb') return null
     const blocks = exercise.intervalBlocks ?? []

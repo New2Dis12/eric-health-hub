@@ -79,14 +79,27 @@ export const benchmarkPerformance = dose.extend({
   targets: z.array(benchmarkMetricTarget).max(8).optional(),
   rpe: rpe.optional(),
 }).refine(value => Object.values(value).some(part => part !== null && part !== undefined))
+const repRange = z.strictObject({ min: z.number().int().min(1).max(500), max: z.number().int().min(1).max(500) })
+    .refine(value => value.min <= value.max)
+const workingSet = z.strictObject({
+  ordinal: z.number().int().min(1).max(50),
+  reps: dose.shape.reps.optional(),
+  repsRange: repRange.optional(),
+  target: z.strictObject({value:z.number().min(0).max(2000),unit:z.enum(['lb','kg'])}).optional(),
+  rpe: rpe.optional(),
+  restSeconds: z.number().int().min(0).max(3600).optional(),
+  durationSeconds: dose.shape.durationSeconds.optional(),
+}).refine(row => !(row.reps != null && row.repsRange), 'Supply exact reps or a range')
+export type WorkingSet = z.infer<typeof workingSet>
+
 export const prescriptionExercises = z.array(dose.extend({
   key: exerciseKey,
   name: z.string().trim().min(1).max(100),
   restSeconds: z.number().int().min(0).max(3600).nullable(),
   notes: text.nullable(),
   rpe: rpe.optional(),
-  repsRange: z.strictObject({ min: z.number().int().min(1).max(500), max: z.number().int().min(1).max(500) })
-    .refine(value => value.min <= value.max).optional(),
+  repsRange: repRange.optional(),
+  workingSets: z.array(workingSet).min(1).max(50).optional(),
   loadBasis: z.enum(['total', 'per_hand', 'added', 'bodyweight', 'unverified']).optional(),
   optional: z.boolean().optional(),
   equipment: text.optional(),
@@ -103,7 +116,12 @@ export const prescriptionExercises = z.array(dose.extend({
     action: text,
     substitution: z.strictObject({ exerciseKey, name: text, equipment: text }).optional(),
   })).max(8).optional(),
-})).min(1).max(24)
+}).refine(exercise => !exercise.workingSets || (
+  exercise.sets === exercise.workingSets.length && exercise.workingSets.every((row,i)=>row.ordinal === i+1) &&
+  exercise.reps == null && !exercise.repsRange && !exercise.target && !exercise.rpe &&
+  exercise.restSeconds == null && exercise.durationSeconds == null && !exercise.intervalBlocks?.length &&
+  !exercise.targets?.length && exercise.workingSets.every(row=>!row.target || !!exercise.loadBasis)
+), 'workingSets must match sets in ordinal order. Specify doses on rows only and a common loadBasis for loads.')).min(1).max(24)
 
 export function prescriptionExercisesFor(kind: string) {
   return prescriptionExercises.refine(exercises => exercises.every(exercise =>

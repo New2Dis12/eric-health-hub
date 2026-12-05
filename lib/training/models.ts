@@ -55,7 +55,8 @@ export const approvedWorkoutFields = z.strictObject({
   expectedPrescriptionRevision: z.number().int().min(0).max(2147483646),
   title: z.string().trim().min(1).max(120),
   overview: workoutOverview.nullable(),
-  exercises: prescriptionExercises,
+  exercises: prescriptionExercises.refine(rows=>new Set(rows.map(row=>row.key)).size===rows.length,
+    'Use a unique key for each exercise'),
   approvalNote: z.string().trim().min(10).max(500),
 }).refine(value => (value.plannedSessionId === undefined) !== (value.newPlan === undefined),
   'Supply exactly one existing planned session or a new date-only plan')
