@@ -242,6 +242,8 @@ test('legacy retrospective headers preserve source identity, explicit timing and
     [anchor+' Observed workout start.',summer,'stored'],[observed+' Actual start unknown.',winter,'stored'],
     [anchor.replace('standardized;', 'standardized but unconfirmed;'),summer,'stored'],
     [header+'1); unknown.',summer,'stored'],
+    ...['Clock time was not recorded.','Clock time is unknown.','The recorded clock time is unconfirmed.',
+      'Start was not recorded.'].map(clause=>[observed+' '+clause,summer,'stored']),
   ]
   for(const [index,[notes,started_at,expected]] of cases.entries()){
     for(const pinned of [false,true]){
