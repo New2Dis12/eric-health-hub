@@ -2,10 +2,21 @@
   "issue": 80,
   "owner": "codex-6bbce476-310a-4eb5-891d-e638d15dcbaf",
   "epoch": 1,
-  "state": "review",
+  "state": "in-progress",
   "spec": "d2ba4eca42eba0bd3124a584abe43857d79c0c84cc064cff77f70027236ecaec",
-  "attempts": 0,
-  "heartbeat": "2026-12-05T20:30:14.230Z",
-  "expires": "2026-12-05T21:25:14.231Z",
-  "checkpoint": "Synthetic retrospective provenance, exact comparable history with malformed fallback, and offline strength reconciliation tested. Baseline defects reproduced. Full local suites, typecheck and optimized build passed."
+  "attempts": 1,
+  "heartbeat": "2026-12-05T20:34:56.089Z",
+  "expires": "2026-12-05T21:29:56.091Z",
+  "checkpoint": "Reserved first bounded correction: affirmative clock evidence and reference field boundaries.",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "eeba12597340e7cda5691e102eb1a0ee131d15c6",
+      "findings": [
+        "unconfirmed-noon-promoted",
+        "unknown-source-reference-overcapture"
+      ],
+      "reviewComment": 7444929490
+    }
+  ]
 }
