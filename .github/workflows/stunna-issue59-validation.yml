@@ -5,6 +5,7 @@ on:
     branches:
       - work/issue-59
       - work/issue-80
+      - work/issue-82
 
 permissions:
   contents: read
