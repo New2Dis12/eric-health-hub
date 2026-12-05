@@ -2,12 +2,12 @@
   "issue": 80,
   "owner": "codex-6bbce476-310a-4eb5-891d-e638d15dcbaf",
   "epoch": 1,
-  "state": "review",
+  "state": "in-progress",
   "spec": "d2ba4eca42eba0bd3124a584abe43857d79c0c84cc064cff77f70027236ecaec",
-  "attempts": 1,
-  "heartbeat": "2026-12-05T20:36:03.626Z",
-  "expires": "2026-12-05T21:31:03.627Z",
-  "checkpoint": "Corrected both current-head P2 findings. Synthetic history regressions (including reviewer cases), standalone typecheck and optimized build passed.",
+  "attempts": 2,
+  "heartbeat": "2026-12-05T20:40:10.058Z",
+  "expires": "2026-12-05T21:35:10.059Z",
+  "checkpoint": "Reserved bounded correction 2 for contradictory timing declarations. Review resolved the source reference finding.",
   "corrections": [
     {
       "attempt": 1,
@@ -18,6 +18,14 @@
       ],
       "reviewComment": 7444929490,
       "state": "published-for-review"
+    },
+    {
+      "attempt": 2,
+      "reviewedHead": "fe5c70b5b2c9df5694155e2b505726d084787bb7",
+      "findings": [
+        "unconfirmed-noon-promoted"
+      ],
+      "reviewComment": 7444929490
     }
   ]
 }
