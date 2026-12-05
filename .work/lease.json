@@ -2,12 +2,12 @@
   "issue": 80,
   "owner": "codex-6bbce476-310a-4eb5-891d-e638d15dcbaf",
   "epoch": 1,
-  "state": "in-progress",
+  "state": "review",
   "spec": "d2ba4eca42eba0bd3124a584abe43857d79c0c84cc064cff77f70027236ecaec",
   "attempts": 1,
-  "heartbeat": "2026-12-05T20:34:56.089Z",
-  "expires": "2026-12-05T21:29:56.091Z",
-  "checkpoint": "Reserved first bounded correction: affirmative clock evidence and reference field boundaries.",
+  "heartbeat": "2026-12-05T20:36:03.626Z",
+  "expires": "2026-12-05T21:31:03.627Z",
+  "checkpoint": "Corrected both current-head P2 findings. Synthetic history regressions (including reviewer cases), standalone typecheck and optimized build passed.",
   "corrections": [
     {
       "attempt": 1,
@@ -16,7 +16,8 @@
         "unconfirmed-noon-promoted",
         "unknown-source-reference-overcapture"
       ],
-      "reviewComment": 7444929490
+      "reviewComment": 7444929490,
+      "state": "published-for-review"
     }
   ]
 }

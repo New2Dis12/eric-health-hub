@@ -68,18 +68,22 @@ function workoutProvenance(row: WorkoutRow) {
   const retrospective = !row.pinned && (row.plan_source === 'reviewed_import'
     ? retrospectivePlan || importNote : retrospectivePlan && importNote)
   if (!retrospective) return {source: row.source, sourceReference: null, timePrecision: 'recorded' as const}
-  const evidence = notes+'\n'+row.purpose
-  const references = [...evidence.matchAll(
-    /(?:^|[;|\n])\s*(?:source reference|source row|source ref|sourceReference)\s*[:=]\s*([^;|\n]+)/gi,
-  )].map(match => match[1].trim())
-  // A document name alone does not identify a source row.
-  for (const match of evidence.matchAll(/(?:^|[;|\n])\s*source:\s*([^;|\n]+?\brow\s+#?[a-z0-9_-]+)(?=[.;|\n]|$)/gi))
-    references.push(match[1].trim())
+  // Sentence-ending periods delimit fields; a period inside a source ID does not.
+  const splitFields = (text:string) => text.split(/[;|\n]|\.(?=\s|$)/).map(part=>part.trim())
+  const clauses = splitFields(notes)
+  const references:string[] = []
+  for (const field of [...clauses,...splitFields(row.purpose)]) {
+    const explicit = /^(?:source reference|source row|source ref|sourceReference)\s*[:=]\s*(.*)$/i.exec(field)
+    const citedRow = /^source:\s*(.+?\brow\s+#?[a-z0-9_.-]+)$/i.exec(field)
+    if (explicit || citedRow) references.push((explicit ?? citedRow)![1].trim())
+  }
   const unique = [...new Set(references)]
-  const sourceReference = unique.length===1 && unique[0] && !/^(?:unknown|none|unspecified|n\/a)$/i.test(unique[0])
+  const sourceReference = unique.length===1 && unique[0] && !/^(?:unknown|none|unspecified|unverified|n\/a)\b/i.test(unique[0])
     ? unique[0] : null
-  const clauses = notes.split(/[.;|\n]/).map(part=>part.trim())
-  const noon = clauses.some(part=>/^(?:(?:start time|time precision|timestamp)\s*(?:[:=]\s*|(?:was )?))?(?:standardized (?:to )?(?:Chicago )?noon|noon (?:Chicago )?(?:anchor|convention))\b/i.test(part) && !/\b(?:not used|not applied|unconfirmed|uncertain)\b/i.test(part))
+  // Match a complete affirmative declaration. Qualifications or unfamiliar
+  // wording are retained in the notes and do not establish observed precision.
+  const noon = clauses.some(part=>
+    /^(?:(?:start time|time precision|timestamp)\s*(?:[:=]\s*|(?:was )?))?(?:standardized (?:to )?(?:Chicago )?noon(?: (?:Chicago|America\/Chicago))?|noon (?:Chicago )?(?:anchor|convention))$/i.test(part))
   const recorded = clauses.flatMap(part=>{
     const match=/^(?:(?:actual |source )?start(?: time)? (?:was )?recorded|recorded (?:(?:start|source) )?time)(?:\s*[:=]\s*(\d{1,2}):(\d{2})(?::(\d{2}))?)?$/i.exec(part)
     return match ? [match] : []
