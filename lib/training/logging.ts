@@ -7,7 +7,7 @@ import type { SessionSnapshot } from './session'
 import type { LogEntry, LogInput, LogValue, SessionResults } from './logging-models'
 
 export async function readResults(tx: Queryable, athlete: string, session: string, history: boolean, limit: number, offset: number): Promise<SessionResults> {
-  const { rows } = await tx.query('SELECT id,revision,status,notes FROM stunna.actual_sessions WHERE athlete_id=$1 AND id=$2 FOR SHARE', [athlete, session])
+  const { rows } = await tx.query('SELECT id,revision,status,notes,prescription_snapshot FROM stunna.actual_sessions WHERE athlete_id=$1 AND id=$2 FOR SHARE', [athlete, session])
   if (!rows[0]) throw new ApiError(404, 'Session not found')
   // Stable ordering: current items ordered by first item key, history by session revision.
   const entries = (await tx.query<LogEntry>(`SELECT id,item_key,kind,occurrence_id,set_ordinal,revision,session_revision,value,before_value,actor_sub,source,reason,recorded_at FROM (
@@ -15,7 +15,14 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
     WHERE athlete_id=$1 AND session_id=$2) e ${history ? '' : "WHERE latest=1 AND kind<>'workout_note'"}
     ORDER BY session_revision,id LIMIT $3 OFFSET $4`, [athlete,session,limit+1,offset])).rows
   const note = (await tx.query<{revision:number}>("SELECT revision FROM stunna.session_entries WHERE athlete_id=$1 AND session_id=$2 AND kind='workout_note' ORDER BY revision DESC LIMIT 1",[athlete,session])).rows[0]
-  return { sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
+  const snapshot = rows[0].prescription_snapshot as SessionSnapshot | null
+  const workingSetPrescriptions = (snapshot?.occurrences ?? []).flatMap(occurrence => {
+    if (occurrence.type !== 'exercise') return []
+    const exercise = snapshot!.exercises[occurrence.exercise]
+    return exercise?.workingSets ? [{occurrenceId:occurrence.id, exerciseKey:exercise.key, name:exercise.name,
+      ...(exercise.loadBasis && {loadBasis:exercise.loadBasis}), workingSets:exercise.workingSets}] : []
+  })
+  return { ...(workingSetPrescriptions.length > 0 && {workingSetPrescriptions}), sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
     entries:entries.slice(0,limit),nextOffset:entries.length>limit && offset+limit<=10000?offset+limit:null }
 }
 

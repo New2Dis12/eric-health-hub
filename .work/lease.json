@@ -2,10 +2,10 @@
   "issue": 72,
   "owner": "codex-5b38a34e-bf2e-4c60-901f-223a285deaf0",
   "epoch": 2,
-  "state": "in-progress",
+  "state": "review",
   "attempts": 0,
   "spec": "079287c5de9cdbd352945c2a32dc8f36bb80d439ab6ffaf1208abf7d588622c2",
-  "heartbeat": "2026-12-05T02:35:37.265Z",
+  "heartbeat": "2026-12-05T02:36:18.129Z",
   "expires": "2026-12-05T03:30:37.266Z",
-  "checkpoint": "Resume existing tested implementation after expired worker lease; finish MCP wire test and review."
+  "checkpoint": "Variable working-set prescriptions implemented and validated, including mobile and MCP round trip."
 }

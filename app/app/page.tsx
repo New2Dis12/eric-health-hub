@@ -5,7 +5,7 @@ import { notFound } from 'next/navigation'
 import { getWebSubject } from '@/lib/web-auth'
 import { getTrainingContext, type TrainingContext } from '@/lib/training/context'
 import { contextInput, moveTrainingDate, type Dose, type MetricTarget, type Segment } from '@/lib/training/context-models'
-import { durationEstimate, effortSummary, exerciseSummary, type Workout } from '@/lib/training/workout-summary'
+import { durationEstimate, effortSummary, exerciseSummary, workingSetLabel, type Workout } from '@/lib/training/workout-summary'
 import styles from './stunna.module.css'
 import { trainingService } from '@/lib/training/service'
 import { workoutId } from '@/lib/training/session'
@@ -59,11 +59,11 @@ function PrescriptionDetails({ workout, showPrevious }: { workout: Workout; show
               <span className={styles.position} aria-hidden="true">{String(exercise.position).padStart(2, '0')}</span>
               <div>
                 <h3>{exercise.name}{exercise.optional && <small> · Optional</small>}</h3>
-                <dl className={styles.targets}>
+                {exercise.workingSets ? <ol>{exercise.workingSets.map(row=><li key={row.ordinal}>{workingSetLabel(row)}</li>)}</ol> : <dl className={styles.targets}>
                   <div><dt>Work</dt><dd>{(exercise.repsRange ? [exercise.sets === null ? '' : exercise.sets + ' sets', exercise.repsRange.min + '–' + exercise.repsRange.max + ' reps'].filter(Boolean).join(' · ') : doseLabel({ ...exercise, target: null })) || 'Unspecified'}</dd></div>
                   <div><dt>Target</dt><dd>{exercise.target ? `${exercise.target.value} ${exercise.target.unit}` : 'Unspecified'}</dd></div>
                   <div><dt>Rest</dt><dd>{exercise.restSeconds === null ? 'Unspecified' : duration(exercise.restSeconds)}</dd></div>
-                </dl>
+                </dl>}
                 {exercise.loadBasis && <p className={styles.cue}>Load convention · {exercise.loadBasis.replaceAll('_', ' ')}</p>}
                 {exercise.rpe && <p className={styles.cue}>Target RPE {exercise.rpe.min}–{exercise.rpe.max}</p>}
                 {exercise.equipment && <p className={styles.cue}>Equipment · {exercise.equipment}</p>}

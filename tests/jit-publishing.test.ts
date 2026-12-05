@@ -1,3 +1,6 @@
+import { Client } from '@modelcontextprotocol/sdk/client/index.js'
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
+import { createEricHealthMcpServer } from '../lib/mcp-server'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
@@ -5,6 +8,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { migrate } from '../scripts/migrations'
 import { createTrainingService } from '../lib/training/service'
 import { createTrainingContextReader } from '../lib/training/context'
+import { createMcpTrainingActuals } from '../lib/training/mcp-actuals'
 import { createMcpTrainingPublisher } from '../lib/training/mcp-publishing'
 import type { TrainingDatabase, Queryable } from '../lib/training/database'
 import type { TrainingPrincipal } from '../lib/training/auth'
@@ -286,4 +290,63 @@ test('date-only PostgreSQL values remain calendar dates on positive-offset Node 
     if (originalTimeZone === undefined) delete process.env.TZ
     else process.env.TZ = originalTimeZone
   }
+})
+
+test('one published movement keeps its pinned set prescriptions and independent actual revisions', async t=>{
+  publishNow=new Date('2026-11-10T15:00:00Z')
+  const workingSets=[
+    {ordinal:1,reps:12,target:{value:0,unit:'lb'},restSeconds:0},
+    {ordinal:2,reps:10,target:{value:15,unit:'lb'},restSeconds:60,rpe:{min:6,max:7}},
+    {ordinal:3,repsRange:{min:7,max:8},target:{value:10,unit:'kg'},rpe:{min:7,max:8}},
+  ]
+  const movement={...strength[0],reps:null,restSeconds:null,target:null,workingSets}
+  const proposal={expectedPrescriptionRevision:0,newPlan:{blockId,date:'2026-11-11',timeZone:'UTC',kind:'strength',purpose:'Synthetic variable sets'},
+    title:'Synthetic variable prescription',overview,exercises:[movement,strength[1]],approvalNote:'Synthetic owner approved these exact ordered sets'}
+  const publish=(changes:Record<string,unknown>)=>publisher.publish(owner,asMcp(request({...proposal,...changes})) as never)
+  for(const bad of [{sets:2},{reps:8},{workingSets:[...workingSets].reverse()},{workingSets:[workingSets[0],workingSets[0],workingSets[2]]},
+    {workingSets:[{...workingSets[0],repsRange:{min:5,max:8}},...workingSets.slice(1)]},
+    {workingSets:[{...workingSets[0],target:{value:1,unit:'mph'}},...workingSets.slice(1)]},
+    {loadBasis:undefined},{workingSets:[{ordinal:1,restSeconds:-1},...workingSets.slice(1)]}])
+    await assert.rejects(publish({exercises:[{...movement,...bad}]}),status(400))
+  await assert.rejects(publish({exercises:[movement,movement]}),status(400))
+  const mcp=createEricHealthMcpServer(false,{canReadOura:false,trainingPrincipal:owner,publishingAdapter:publisher,
+    actualsAdapter:createMcpTrainingActuals(()=>service)})
+  const client=new Client({name:'synthetic-variable-sets',version:'1'})
+  const [local,remote]=InMemoryTransport.createLinkedPair()
+  await mcp.connect(remote);await client.connect(local)
+  t.after(async()=>{await client.close();await mcp.close()})
+  const tool=(await client.listTools()).tools.find(t=>t.name==='publish_approved_workout')!
+  assert.match(JSON.stringify(tool.inputSchema),/workingSets/)
+  const published=await client.callTool({name:tool.name,arguments:request(proposal)})
+  assert.ok(!published.isError)
+  const id=(published.structuredContent as {plannedSessionId:string}).plannedSessionId
+  for(const source of ['api','browser'] as const){
+    const day=await read({...owner,source},{date:'2026-11-11'})
+    assert.deepEqual(day.dateOnlyWorkouts.find(w=>w.id===id)?.prescription?.exercises[0].workingSets,workingSets)
+  }
+  const {workout}=await service.write(owner,request({operation:'start_workout',plannedSessionId:id,expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  const pinned=workout!.snapshot!
+  assert.deepEqual(pinned.exercises[0].workingSets,workingSets)
+  assert.deepEqual(pinned.occurrences.map(o=>o.key),['squat','row'])
+  const split=[{...strength[0],key:'squat-first'},{...strength[0],key:'squat-second'}]
+  await publish({newPlan:undefined,plannedSessionId:id,expectedPrescriptionRevision:1,exercises:split})
+  assert.deepEqual((await service.workout(owner,id))?.snapshot,pinned)
+  assert.deepEqual((await read(owner,{date:'2026-11-11'})).dateOnlyWorkouts.find(w=>w.id===id)?.prescription?.exercises.map(e=>e.key),split.map(e=>e.key))
+  let revision=workout!.revision
+  for(const [ordinal,itemRevision,reps] of [[1,0,11],[2,0,9],[1,1,12]]){
+    const result=await service.write(owner,request({operation:'log_workout',sessionId:workout!.id,
+      expectedSessionRevision:revision,expectedItemRevision:itemRevision,item:{kind:'strength_set',occurrenceId:pinned.occurrences[0].id,
+      setOrdinal:ordinal,actual:{reps,load:null,rpe:null,source:'user_reported'}}}))
+    revision=result.sessionRevision!
+  }
+  await service.write(owner,request({operation:'complete_workout',sessionId:workout!.id,expectedSessionRevision:revision}))
+  const results=await service.results(owner,workout!.id)
+  const history=await createMcpTrainingActuals(()=>service).read(owner,{sessionId:workout!.id,history:true,offset:0,limit:25})
+  assert.deepEqual(history.workingSetPrescriptions,[{occurrenceId:pinned.occurrences[0].id,exerciseKey:movement.key,
+    name:movement.name,loadBasis:movement.loadBasis,workingSets}])
+  assert.deepEqual(history.entries.map(e=>e.set_ordinal),[1,2,1])
+  const wire=await client.callTool({name:'get_saved_workout_results',arguments:{plannedSessionId:id,history:true}})
+  assert.deepEqual((wire.structuredContent as typeof history).workingSetPrescriptions,history.workingSetPrescriptions)
+  assert.deepEqual(results.entries.map(e=>[e.set_ordinal,e.revision]),[[2,1],[1,2]])
+  assert.deepEqual((await service.workout(owner,id))?.snapshot,pinned)
 })

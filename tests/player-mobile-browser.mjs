@@ -229,20 +229,23 @@ try {
       button.click();
       return true;
     };
-    const settle = () => new Promise(resolve => setTimeout(resolve, 80));
+    async function waitForText(value) {
+      for (let attempt=0; attempt<100 && !article.textContent.includes(value); attempt++)
+        await new Promise(resolve=>setTimeout(resolve,30))
+    }
     if (!click("Complete Workout")) return { errors };
-    await settle();
+    await waitForText("Recorded strength sets:");
     if (!article.textContent.includes("Recorded strength sets: 0 of 2") ||
         !article.textContent.includes("Unrecorded: 2") ||
         !article.textContent.includes("Synthetic saved overall notes"))
       errors.push("confirmation missing strength counts or saved notes");
     if (!click("Confirm Complete Workout")) return { errors };
-    await settle();
+    await waitForText("Retry completion / verify");
     if (!article.textContent.includes("Completion unconfirmed") ||
         !article.textContent.includes("Retry completion / verify"))
       errors.push("ambiguous response lacks retry/verification");
     if (!click("Retry completion / verify")) return { errors };
-    await settle();
+    await waitForText("Completed — workout saved");
     if (!article.textContent.includes("Completed — workout saved") ||
         article.querySelector('[aria-label="Device source results"]') ||
         article.querySelector("button")?.textContent === "Complete Workout")
@@ -419,6 +422,35 @@ try {
     assert.equal(Object.keys(state.receipts).length,4);assert.ok(new Set(state.keys).size<state.keys.length);
     assert.ok(await evaluate(headers+"[0].textContent.includes('7.5–8.5') && "+headers+"[0].textContent.includes('✓')"));
     console.log(JSON.stringify({width,accordion:true,autoSave:true,staleRecovery:true,idempotentRetry:true,finalizedReload:true}))
+  }
+  for(const width of [402,390,375]) {
+    const url="http://127.0.0.1:"+server.address().port+"/?flow=sets-"+width
+    await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId)
+    await send("Page.navigate",{url},sessionId);await click("Start Workout")
+    const rows="document.querySelectorAll('fieldset[aria-label^=Set]')"
+    await until(rows+".length===3")
+    assert.equal(await evaluate("document.querySelectorAll('button[aria-controls]').length"),1)
+    assert.equal(await evaluate("document.querySelectorAll('#field-strength-occurrence textarea').length"),1)
+    const summary=await evaluate("document.querySelector('button[aria-controls]').textContent")
+    assert.ok(summary.includes("3 sets") && summary.includes("Varies"))
+    const labels=await evaluate("Array.from("+rows+",r=>r.textContent)")
+    assert.match(labels[0],/12 reps · 0 lb · Rest 0 seconds/)
+    assert.match(labels[1],/10 reps · 15 lb · RPE 6–7/)
+    assert.match(labels[2],/7–8 reps · 10 kg · RPE 7–8/)
+    assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth && document.fonts.check('16px Geist')"))
+    if(process.env.SCREENSHOT_DIR){
+      const shot=await send("Page.captureScreenshot",{format:"png"},sessionId)
+      await writeFile(join(process.env.SCREENSHOT_DIR,"variable-strength-"+width+".png"),Buffer.from(shot.data,"base64"))
+    }
+    await evaluate(rows+"[1].querySelector('button[aria-expanded]').click()")
+    await until(rows+"[1].querySelector('input')?.value==='10'")
+    assert.equal(await evaluate(rows+"[1].querySelectorAll('input')[1].value"),"15")
+    await click("Save")
+    await until(rows+"[1].textContent.includes('Logged')")
+    await evaluate("window.__beforeReload=true");await send("Page.reload",{},sessionId)
+    await until("!window.__beforeReload && "+rows+"[1]?.textContent.includes('Logged')")
+    assert.ok(!(await evaluate(rows+"[0].textContent.includes('Logged')")))
+    console.log(JSON.stringify({width,variableSetTargets:true,independentSavedOrdinal:2}))
   }
 } finally {
   server.close();

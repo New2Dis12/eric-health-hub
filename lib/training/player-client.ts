@@ -76,7 +76,7 @@ export async function savePlayerItem(
   return current;
 }
 export function proposedReps(exercise: {
-  reps: number | null;
+  reps?: number | null;
   repsRange?: { min: number; max: number };
 }) {
   return exercise.repsRange?.max ?? exercise.reps ?? null;
@@ -97,16 +97,18 @@ export function validateStrengthDraft(reps: string, load: string): string | null
 }
 export const rpeOptions = Array.from({ length: 21 }, (_, i) => String(i / 2));
 
+export function strengthExercise(kind:string, exercise:NonNullable<WorkoutSession['snapshot']>['exercises'][number]) {
+  return exercise.sets !== null && (!!exercise.workingSets || exercise.reps !== null || !!exercise.repsRange ||
+    (kind === 'strength' && !exercise.intervalBlocks?.length))
+}
+
 // Count only persisted strength entries. A prescribed but unlogged set is
 // unknown, never performed/skipped/zero by inference.
 export function completionSummary(workout: WorkoutSession, data: SessionResults) {
   const snapshot = workout.snapshot
   let prescribed = 0, recorded = 0
   for (const [index, exercise] of (snapshot?.exercises ?? []).entries()) {
-    const isStrength = exercise.sets !== null &&
-      (exercise.reps !== null || !!exercise.repsRange ||
-        (snapshot?.kind === 'strength' && !exercise.intervalBlocks?.length))
-    if (!isStrength || !exercise.sets) continue
+    if (!strengthExercise(snapshot!.kind,exercise) || !exercise.sets) continue
     const occurrence = snapshot?.occurrences.find(o => o.exercise === index && o.type === 'exercise')
     prescribed += exercise.sets
     if (occurrence) recorded += new Set(data.entries.filter(e =>
