@@ -229,3 +229,32 @@ test('retrospective links distinguish a noon convention, recorded import, uncert
   const [measurement]=(await read(principal,{category:'measurements',limit:1})).records
   assert.equal(measurement.timePrecision,'stored');assert.equal(measurement.sourceReference,null)
 })
+
+test('legacy retrospective headers preserve source identity, explicit timing and raw notes', async()=>{
+  const header='HISTORICAL IMPORT (SYNTHETIC_LOG.md, 2025-01-01 source snapshot, row '
+  const anchor=header+'1); 12:00 noon America/Chicago standardized; actual start unknown.'
+  const observed=header+'2); observed workout start.'
+  const summer='2025-07-12T17:00:00Z',winter='2025-01-12T18:00:00Z'
+  const cases=[
+    [anchor,summer,'standardized_noon'],[anchor,winter,'standardized_noon'],
+    [observed+' Used the clock to time four intervals.',summer,'recorded'],
+    [observed,'2025-01-12T15:20:00Z','recorded'],[anchor,'2025-07-12T18:00:00Z','stored'],
+    [anchor+' Observed workout start.',summer,'stored'],[observed+' Actual start unknown.',winter,'stored'],
+    [anchor.replace('standardized;', 'standardized but unconfirmed;'),summer,'stored'],
+    [header+'1); unknown.',summer,'stored'],
+  ]
+  for(const [index,[notes,started_at,expected]] of cases.entries()){
+    for(const pinned of [false,true]){
+      const id='synthetic-session-'+index
+      const reader=createTrainingHistoryReader(()=>({transaction:async(_subject,work)=>work({
+        query:async<T>(sql:string)=>({rows:(sql.includes('FROM stunna.athletes')?[{id:'owner',time_zone:'America/Chicago'}]:
+          sql.includes('FROM stunna.actual_sessions')?[{id,started_at,pinned,purpose:'Retrospective link',source:'manual',plan_source:'reviewed_import',notes}]:[]) as T[]})
+      })}))
+      const [record]=(await reader(principal,{category:'workouts'})).records
+      assert.equal(record.timePrecision,pinned?'recorded':expected)
+      assert.equal(record.sourceReference,pinned?null:'SYNTHETIC_LOG.md, 2025-01-01 source snapshot, row '+(notes.startsWith(header+'2)')?'2':'1'))
+      assert.equal(record.details.sessionId,id);assert.equal(record.details.notes,notes)
+      assert.equal(record.timestamp,new Date(started_at).toISOString())
+    }
+  }
+})

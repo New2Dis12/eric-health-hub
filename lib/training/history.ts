@@ -70,8 +70,22 @@ function workoutProvenance(row: WorkoutRow) {
   if (!retrospective) return {source: row.source, sourceReference: null, timePrecision: 'recorded' as const}
   // Sentence-ending periods delimit fields; a period inside a source ID does not.
   const splitFields = (text:string) => text.split(/[;|\n]|\.(?=\s|$)/).map(part=>part.trim())
-  const clauses = splitFields(notes)
-  const references:string[] = []
+  const header = /^HISTORICAL IMPORT \(([^,();|\r\n]+), (\d{4}-\d{2}-\d{2}) source snapshot, row ([1-9]\d*)\);\s*/i.exec(notes)
+  const legacy = header && header[1].trim() && contextDate.safeParse(header[2]).success ? header : null
+  if (!legacy && /^HISTORICAL IMPORT\s*\(/i.test(notes))
+    return {source:'reviewed_import',sourceReference:null,timePrecision:'stored' as const}
+  const clauses = splitFields(legacy ? notes.slice(legacy[0].length) : notes)
+  const references:string[] = legacy ? [legacy[1]+', '+legacy[2]+' source snapshot, row '+legacy[3]] : []
+  const legacyTiming = /^(?:12:00 noon America\/Chicago standardized|observed workout start)$/i
+  const declared = legacy && legacyTiming.test(clauses[0])
+  if (legacy) {
+    // Normalize explicit metadata only. Words like "clock" in the workout
+    // narrative describe the workout and do not qualify its start timestamp.
+    for (const [index,field] of clauses.entries()) {
+      if (/^observed workout start$/i.test(field)) clauses[index]='start recorded'
+      else if (/^12:00 noon America\/Chicago standardized$/i.test(field)) clauses[index]='standardized noon'
+    }
+  }
   for (const field of [...clauses,...splitFields(row.purpose)]) {
     const explicit = /^(?:source reference|source row|source ref|sourceReference)\s*[:=]\s*(.*)$/i.exec(field)
     const citedRow = /^source:\s*(.+?\brow\s+#?[a-z0-9_.-]+)$/i.exec(field)
@@ -82,7 +96,10 @@ function workoutProvenance(row: WorkoutRow) {
     ? unique[0] : null
   // Match a complete affirmative declaration. Qualifications or unfamiliar
   // wording are retained in the notes and do not establish observed precision.
-  const timeStatements = clauses.filter(part=>
+  const timeStatements = legacy ? clauses.filter(field=>
+    /\b(?:noon|observed workout start|actual start|source start|start time|standardized|convention|date anchor|recorded start|recorded time|start recorded|time precision|timestamp|unknown start|source time|start unknown|clock time (?:unknown|not recorded))\b/i.test(field) ||
+    /^(?:clock time|time precision|time|clock)\s*[:=]/i.test(field) ||
+    /^(?:(?:it|this|that) (?:is |was )?)?(?:unconfirmed|not confirmed|not used|not applied)$/i.test(field)) : clauses.filter(part=>
     !/^source(?: reference| ref| row|Reference)?\s*[:=]/i.test(part) &&
     (/\b(?:noon|convention|anchor|clock|time|timestamp|actual start|source start|start recorded)\b/i.test(part) ||
      /^(?:(?:it|this|that) (?:is |was )?)?(?:unconfirmed|not (?:confirmed|used|applied))$/i.test(part)))
@@ -106,6 +123,9 @@ function workoutProvenance(row: WorkoutRow) {
   })) {
     timePrecision='recorded'
   }
+  if (legacy && clauses.some(field=>/^HISTORICAL IMPORT\s*\(/i.test(field)))
+    return {source:'reviewed_import',sourceReference:null,timePrecision:'stored' as const}
+  if (legacy && (!declared || !sourceReference)) timePrecision='stored'
   return {source:'reviewed_import', sourceReference, timePrecision}
 }
 
