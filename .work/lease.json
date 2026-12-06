@@ -1,11 +1,11 @@
 {
-  "issue": 89,
-  "owner": "codex-6b692b66-2225-4b84-bfff-917b23b64fb1",
+  "issue": 91,
+  "owner": "codex-c022f2cd-a440-4c1e-9cfa-69727c3372f7",
   "epoch": 1,
-  "state": "review",
-  "spec": "eda9cdf23913c3f31dabc00796e5ac8e585cc77ad9c3ae2d23a5393f3b5ffab9",
+  "state": "in-progress",
+  "spec": "20c2d6929ee23294639dcbbdd98402f24ffcfe4c7533885491ca20546a160b41",
   "attempts": 0,
-  "heartbeat": "2026-12-06T16:23:01.312Z",
-  "expires": "2026-12-06T17:18:01.317Z",
-  "checkpoint": "Sunday default, legacy Monday support, local boundary and transition reuse validated with synthetic fixtures."
+  "heartbeat": "2026-12-06T18:10:06.996099+00:00",
+  "expires": "2026-12-06T19:05:06.996099+00:00",
+  "checkpoint": "Approved Oura dashboard"
 }
