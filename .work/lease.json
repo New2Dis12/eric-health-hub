@@ -1,11 +1,11 @@
 {
-  "issue": 86,
-  "owner": "codex-c49315ff-1582-486f-a13e-58b5ffdb79eb",
+  "issue": 89,
+  "owner": "codex-6b692b66-2225-4b84-bfff-917b23b64fb1",
   "epoch": 1,
-  "state": "review",
-  "spec": "1bcc225cce7a0cde6d12618c5c65c60ea89cb4c1c1b3f9c88eb8bc1f8c846707",
+  "state": "in-progress",
+  "spec": "eda9cdf23913c3f31dabc00796e5ac8e585cc77ad9c3ae2d23a5393f3b5ffab9",
   "attempts": 0,
-  "heartbeat": "2026-12-06T04:25:32.051Z",
-  "expires": "2026-12-06T05:20:32.090Z",
-  "checkpoint": "Synthetic weekly handoff read/write, rest day, replay, authorization and rollback checks passed. Full validation initiated."
+  "heartbeat": "2026-12-06T16:20:25.522437+00:00",
+  "expires": "2026-12-06T17:15:25.522437+00:00",
+  "checkpoint": "Approved Sunday coaching week alignment"
 }
