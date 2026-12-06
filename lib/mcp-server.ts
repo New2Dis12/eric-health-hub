@@ -207,7 +207,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
       const publisher = options.publishingAdapter ?? createMcpTrainingPublisher()
       server.registerTool('save_weekly_training_intent', {
         title: 'Save approved high-level training week',
-        description: 'After the owner approves the high-level weekly focus and intended workout dates/types, save one date-only non-executable placeholder per independently intended workout, including separate events on the same date. Do not invent times or detailed exercises for the week. Show the complete intent and optional methodology.coachingHandoff together and save only after the owner approves that exact proposal. Separate observations, assessment, approved next-exposure decisions, pending ideas and evidence gaps. Pending ideas do not authorize workout publication.',
+        description: 'Use Sunday–Saturday for new intents and reviewed weeks; Monday starts are legacy-compatible. Inspect existing calendar events and planned-session details first. Reuse and omit already-covered events, including a prior block’s Sunday placeholder. Stop for owner decision on conflicts. Skip the write if nothing remains. Read back saved plans and handoff after saving. After the owner approves the high-level weekly focus and intended workout dates/types, save one date-only non-executable placeholder per independently intended workout, including separate events on the same date. Do not invent times or detailed exercises for the week. Show the complete intent and optional methodology.coachingHandoff together and save only after the owner approves that exact proposal. Separate observations, assessment, approved next-exposure decisions, pending ideas and evidence gaps. Pending ideas do not authorize workout publication.',
         inputSchema: weeklyIntentFields.shape,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       }, async input => {
@@ -274,7 +274,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     })
     server.registerTool('get_training_context', {
       title: 'Get training context',
-      description: 'Read the saved approved training prescription and calendar for a date. Defaults to today in the athlete’s training time zone. weeklyHandoffs contains active approved coaching handoffs even on rest days; an empty list means none available for that date. Search block history for earlier weeks. Missing targets or previous performance remain null.',
+      description: 'Read the saved approved training prescription and Sunday–Saturday calendar for a date. Defaults to today in the athlete’s training time zone. weeklyHandoffs contains active approved coaching handoffs even on rest days; an empty list means none available for that date. Search block history for earlier weeks. Missing targets or previous performance remain null.',
       inputSchema: { date: contextDate.optional().describe('Training date in YYYY-MM-DD format') },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async input => {
