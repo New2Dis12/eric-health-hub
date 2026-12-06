@@ -1,11 +1,11 @@
 {
   "issue": 84,
   "owner": "codex-40f8d452-8df6-414b-bf08-beb28ff126a0",
-  "epoch": 1,
+  "epoch": 2,
   "state": "in-progress",
   "spec": "c00cdafaf28d5911ad3c3786fc175c102f7fd393a59a71dfbd1af6ed4d05e8b0",
   "attempts": 0,
-  "heartbeat": "2026-12-05T23:39:57.956401+00:00",
-  "expires": "2026-12-06T00:34:57.956401+00:00",
-  "checkpoint": "Approved reduced saved-results scope"
+  "heartbeat": "2026-12-06T04:05:50.658Z",
+  "expires": "2026-12-06T05:00:50.660Z",
+  "checkpoint": "Recovered expired epoch 1 with unchanged canonical head and no open PR; preserved local tested implementation."
 }
