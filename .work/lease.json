@@ -2,10 +2,10 @@
   "issue": 86,
   "owner": "codex-c49315ff-1582-486f-a13e-58b5ffdb79eb",
   "epoch": 1,
-  "state": "in-progress",
+  "state": "review",
   "spec": "1bcc225cce7a0cde6d12618c5c65c60ea89cb4c1c1b3f9c88eb8bc1f8c846707",
   "attempts": 0,
-  "heartbeat": "2026-12-06T04:22:42.537004+00:00",
-  "expires": "2026-12-06T05:17:42.537004+00:00",
-  "checkpoint": "Approved bounded weekly handoff"
+  "heartbeat": "2026-12-06T04:25:32.051Z",
+  "expires": "2026-12-06T05:20:32.090Z",
+  "checkpoint": "Synthetic weekly handoff read/write, rest day, replay, authorization and rollback checks passed. Full validation initiated."
 }

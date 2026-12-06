@@ -3,7 +3,7 @@ import { ApiError } from '../private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { getTrainingDatabase, type TrainingDatabase } from './database'
 import {
-  benchmarkPerformance, blockMethodology, workoutOverview, contextInput, localTrainingDate, moveTrainingDate, prescriptionExercisesFor, trainingWeek,
+  type CoachingHandoff, benchmarkPerformance, blockMethodology, workoutOverview, contextInput, localTrainingDate, moveTrainingDate, prescriptionExercisesFor, trainingWeek,
 } from './context-models'
 
 type ScheduleRow = {
@@ -123,6 +123,17 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
         }
       }
 
+      // Weekly context is recoverable even on rest days. Inspect each block's
+      // latest approved revision before testing whether it contains a handoff.
+      const {rows:weeklyHandoffs} = athlete ? await tx.query<{blockId:string; weekStartsOn:string; revision:number; coachingHandoff:CoachingHandoff}>(`
+        SELECT b.id AS "blockId", b.starts_on::text AS "weekStartsOn", r.revision, r.context->'coachingHandoff' AS "coachingHandoff"
+        FROM stunna.training_blocks b JOIN LATERAL (
+          SELECT revision,context FROM stunna.block_context_revisions
+          WHERE athlete_id=b.athlete_id AND block_id=b.id AND approved_at<=transaction_timestamp()
+          ORDER BY revision DESC LIMIT 1
+        ) r ON true
+        WHERE b.athlete_id=$1 AND $2::date BETWEEN b.starts_on AND b.ends_on AND r.context ? 'coachingHandoff'
+        ORDER BY b.starts_on DESC,b.id LIMIT 8`,[athlete.id,date]) : {rows:[]}
       const scheduleWorkouts = rows.map((row, index) => ({
           id: row.id,
           kind: row.kind,
@@ -146,7 +157,7 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
       // Keep the legacy workouts[].scheduledAt ISO-string contract unchanged.
       // Date-only intent has no scheduled time and is exposed additively.
       return {
-        date, today, timeZone, calendar, preferences,
+        date, today, timeZone, calendar, preferences, weeklyHandoffs,
         hasMoreWorkouts: (calendar.find(day => day.date === date)?.workoutCount ?? 0) > maxWorkoutsPerDay,
         workouts: scheduleWorkouts.filter((row): row is typeof row & { scheduledAt: string } => row.scheduledAt !== null),
         dateOnlyWorkouts: scheduleWorkouts.filter((row): row is typeof row & { scheduledAt: null } => row.scheduledAt === null),

@@ -137,6 +137,11 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     }
     const parsedMethodology = blockMethodology.safeParse(methodology)
     if (!parsedMethodology.success) throw new ApiError(400, 'Invalid weekly training structure')
+    if (parsedMethodology.data.coachingHandoff) {
+      // Use PostgreSQL's serialized JSONB size, including multibyte text and separators.
+      const {rows} = await tx.query('SELECT octet_length($1::jsonb::text) <= 12000 AS fits',[JSON.stringify(parsedMethodology.data)])
+      if (!rows[0].fits) throw new ApiError(400,'Weekly methodology exceeds the saved context size limit')
+    }
     await tx.query(`INSERT INTO stunna.block_context_revisions
       (athlete_id,block_id,revision,context,change_reason)
       VALUES($1,$2,1,$3,$4)`,

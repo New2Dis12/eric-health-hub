@@ -67,7 +67,24 @@ const segment = z.strictObject({
   strength: dose.extend({ loadBasis: z.enum(['total', 'per_hand', 'added', 'bodyweight', 'unverified']) }).optional(),
 }).refine(({ modality, targets }) => targetsMatchModality(targets, modality),
   'Incline requires running and resistance requires cycling')
+const handoffNote = z.string().trim().min(1).max(240)
+const coachingHandoff = z.strictObject({
+  reviewedWeekStartsOn: contextDate.refine(date => new Date(date+'T12:00:00Z').getUTCDay()===1, 'Reviewed week starts on Monday'),
+  observations: z.array(handoffNote).max(4),
+  assessment: handoffNote,
+  constraintsAndIntent: z.array(handoffNote).max(4),
+  approvedDecisions: z.array(z.strictObject({
+    nextExposure: handoffNote,
+    action: z.enum(['progress','hold','regress','calibrate']),
+    rationale: handoffNote,
+  })).max(5),
+  pendingIdeas: z.array(handoffNote).max(3),
+  questionsOrEvidenceGaps: z.array(handoffNote).max(4),
+  evidenceReferences: z.array(z.string().trim().min(1).max(120)).max(8),
+})
+export type CoachingHandoff = z.infer<typeof coachingHandoff>
 export const blockMethodology = z.strictObject({
+  coachingHandoff: coachingHandoff.optional(),
   weeklyStructure: z.array(z.strictObject({
     weekday: z.number().int().min(1).max(7),
     slots: z.array(text).min(1).max(8),

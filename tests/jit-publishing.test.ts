@@ -1,3 +1,4 @@
+import { createTrainingHistoryReader } from "../lib/training/history"
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createEricHealthMcpServer } from '../lib/mcp-server'
@@ -353,4 +354,38 @@ test('one published movement keeps its pinned set prescriptions and independent 
   assert.deepEqual((wire.structuredContent as typeof history).workingSetPrescriptions,history.workingSetPrescriptions)
   assert.deepEqual(results.entries.map(e=>[e.set_ordinal,e.revision]),[[2,1],[1,2]])
   assert.deepEqual((await service.workout(owner,id))?.snapshot,pinned)
+})
+
+test('approved handoff survives a fresh rest-day and history read; replay and rejection are atomic',async()=>{
+  const handoff={reviewedWeekStartsOn:'2026-11-16',observations:['Synthetic session completed'],assessment:'Technique is consistent',
+    constraintsAndIntent:['Use available equipment'],approvedDecisions:[{nextExposure:'Synthetic press',action:'hold',rationale:'Verify repeatability'}],
+    pendingIdeas:['Consider a different assistance movement'],questionsOrEvidenceGaps:['No follow-up rating'],
+    evidenceReferences:['session:synthetic-review-1']}
+  const methodology={weeklyStructure:[],progressionRules:[],sourceReferences:[],coachingHandoff:handoff}
+  const intent=request({weekStartsOn:'2026-11-23',timeZone:'America/Chicago',title:'Synthetic handoff week',focus:'Repeatability',
+    days:[{date:'2026-11-24',kind:'strength',purpose:'High level only'}],methodology})
+  const saved=await publisher.week(owner,intent as never)
+  assert.deepEqual(await publisher.week(owner,intent as never),saved)
+  const fresh=createTrainingContextReader(()=>database)
+  const rest=await fresh(readOnly,{date:'2026-11-23'})
+  assert.equal(rest.workouts.length+rest.dateOnlyWorkouts.length,0)
+  assert.deepEqual(rest.weeklyHandoffs,[{blockId:saved.blockId,weekStartsOn:'2026-11-23',revision:1,coachingHandoff:handoff}])
+  const scheduled=await fresh(readOnly,{date:'2026-11-24'})
+  assert.deepEqual(scheduled.dateOnlyWorkouts[0].block.methodology?.coachingHandoff,handoff)
+  const history=createTrainingHistoryReader(()=>database)
+  const blocks=await history(readOnly,{category:'blocks',fromDate:'2026-11-23',toDate:'2026-11-29'})
+  assert.equal(blocks.records.length,1)
+  assert.equal(blocks.records[0].details.hasCoachingHandoff,true)
+  assert.deepEqual(blocks.records[0].details.methodology,methodology)
+  const olderBlocks=await history(readOnly,{category:'blocks',fromDate:'2026-11-09',toDate:'2026-11-09'})
+  assert.ok(olderBlocks.records.every(record=>record.details.hasCoachingHandoff===false))
+  assert.deepEqual((await fresh(readOnly,{date:'2026-11-09'})).weeklyHandoffs,[])
+  await assert.rejects(publisher.week(readOnly,intent as never),status(403))
+  await assert.rejects(fresh(other,{date:'2026-11-23'}),status(403))
+  const invalid={...methodology,coachingHandoff:{...handoff,reviewedWeekStartsOn:'2026-11-23'}}
+  await assert.rejects(publisher.week(owner,{...intent,idempotencyKey:randomUUID(),methodology:invalid} as never),status(400))
+  const oversized={...methodology,progressionRules:Array(12).fill('界'.repeat(400))}
+  await assert.rejects(publisher.week(owner,{...intent,idempotencyKey:randomUUID(),methodology:oversized} as never),status(400))
+  assert.deepEqual(await history(readOnly,{category:'blocks',fromDate:'2026-11-23',toDate:'2026-11-29'}),blocks)
+  assert.equal((await fresh(readOnly,{date:'2026-11-24'})).dateOnlyWorkouts.length,1)
 })

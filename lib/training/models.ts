@@ -41,6 +41,9 @@ export const weeklyIntentFields = z.strictObject({
 }).superRefine((value, ctx) => {
   if (new Date(value.weekStartsOn + 'T12:00:00Z').getUTCDay() !== 1)
     ctx.addIssue({code:'custom',message:'Week must start on Monday'})
+  const reviewedWeek = value.methodology?.coachingHandoff?.reviewedWeekStartsOn
+  if (reviewedWeek && reviewedWeek >= value.weekStartsOn)
+    ctx.addIssue({code:'custom',message:'Reviewed week must precede the approved intent week'})
   const last = moveTrainingDate(value.weekStartsOn, 6)
   if (value.days.some(day => day.date < value.weekStartsOn || day.date > last))
     ctx.addIssue({code:'custom',message:'Workout date outside selected week'})
