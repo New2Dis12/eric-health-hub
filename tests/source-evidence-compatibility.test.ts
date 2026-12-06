@@ -36,6 +36,7 @@ test('migration-008 results, enabled-009 evidence, missing grants and rollback p
         process.env.GARMIN_MCP_ENABLED=flag
         for(const id of sessions) {
           const result=await service.results(principal,id)
+          assert.equal(result.prescriptionRevision,null);assert.equal(result.exercisePrescriptions,null)
           assert.equal(result.notes,'Preserved synthetic notes');assert.equal(result.sessionRevision,1)
           assert.deepEqual(result.sourceResult,{status:'unavailable',evidence:[]})
           assert.deepEqual(await mcp.read({...principal,source:'api'},{sessionId:id,history:false,limit:25,offset:0}),result)

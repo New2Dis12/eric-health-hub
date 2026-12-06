@@ -5,6 +5,7 @@ import {readFile} from 'node:fs/promises'
 import {PGlite} from '@electric-sql/pglite'
 import {generateSessionCookie} from '@auth0/nextjs-auth0/testing'
 import {createTrainingService} from '../lib/training/service'
+import {createMcpTrainingActuals} from '../lib/training/mcp-actuals'
 import {createLoggingHandlers} from '../lib/training/logging-http'
 import {requireTrainingPrincipal,type TrainingPrincipal} from '../lib/training/auth'
 import type {TrainingDatabase,Queryable} from '../lib/training/database'
@@ -39,7 +40,7 @@ before(async()=>{
   const sessions=[]
   for(const exercise of [ex,ex,endurance]){
     const p=await service.write(principal,cmd({operation:'create_planned_session',plan:{blockId:b.blockId,kind:exercise===endurance?'run':'strength',purpose:'Synthetic combined day',scheduledAt:'2026-01-02T12:00:00Z',timeZone:'UTC',source:'manual'}}))
-    await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source) VALUES($1,$2,1,'Synthetic',$3,'Fixture','synthetic')`,[athlete,p.plannedSessionId,JSON.stringify([exercise])])
+    await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source) VALUES($1,$2,1,'Synthetic',$3,'Fixture','synthetic')`,[athlete,p.plannedSessionId,JSON.stringify(exercise===ex?[exercise,{...exercise,reps:9}]:[exercise])])
     const s=await service.write(principal,cmd({operation:'start_workout',plannedSessionId:p.plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}));sessions.push(s.workout!)
   }
   ;[strength,other,intervals]=sessions
@@ -49,6 +50,9 @@ test('strength entries preserve zero/null, typed loads, independent sessions and
   const snapshot=JSON.stringify(strength.snapshot)
   for(const [i,basis] of ['total','per_hand','bodyweight'].entries()) await service.write(principal,await log(strength,{kind:'strength_set',occurrenceId:occ(strength),setOrdinal:i+1,actual:{...actual,reps:i===0?0:null,load:{value:i*10,unit:i===1?'lb':'kg',basis},rpe:i===1?7:null}}))
   const read=await createTrainingService(database).results(principal,strength.id)
+  assert.equal(read.prescriptionRevision,1)
+  assert.deepEqual(read.exercisePrescriptions?.map(e=>[e.occurrenceId,e.position,e.exerciseKey,e.reps]),
+    strength.snapshot!.occurrences.map((o,i)=>[o.id,i+1,ex.key,i===0?5:9]))
   assert.equal(read.entries.length,3);assert.equal((read.entries[0].value as typeof actual).reps,0)
   assert.equal((read.entries[1].value as typeof actual).reps,null)
   assert.equal((await service.results(principal,other.id)).entries.length,0)
@@ -327,4 +331,26 @@ test('synthetic HTTP browser save to authenticated MCP tools/call and MCP correc
   assert.equal(otherRead.structuredContent?.sessionId,other.id)
   assert.equal((await call('get_saved_workout_results',{sessionId:strength.id,plannedSessionId},['training.read'])).isError,true)
   assert.equal((await call('get_saved_workout_results',{plannedSessionId,limit:51},['training.read'])).isError,true)
+})
+
+test('mapping pages preserve the bounded entry page and its cursor near the MCP size limit',async()=>{
+  const saved=await service.results(principal,strength.id)
+  const movement=saved.exercisePrescriptions![0]
+  const exercisePrescriptions=Array.from({length:24},(_,i)=>({...movement,occurrenceId:randomUUID(),position:i+1,
+    notes:'界'.repeat(400),equipment:'界'.repeat(400),comparisonContext:'界'.repeat(400)}))
+  const entries=Array.from({length:20},(_,i)=>({...saved.entries[0],kind:'exercise_note' as const,revision:i+1,
+    value:{notes:'n'.repeat(3600)}}))
+  const mcp=createMcpTrainingActuals(()=>({...service,results:async()=>({...saved,entries,nextOffset:20,exercisePrescriptions})}))
+  const seen:string[]=[]
+  let prescriptionOffset=0
+  do {
+    const page=await mcp.read(principal,{sessionId:strength.id,limit:20,offset:0,history:true,prescriptionOffset})
+    assert.ok(Buffer.byteLength(JSON.stringify(page))<=128*1024)
+    assert.deepEqual(page.entries,entries);assert.equal(page.nextOffset,20)
+    seen.push(...page.exercisePrescriptions!.map(e=>e.occurrenceId))
+    if (!('nextPrescriptionOffset' in page) || typeof page.nextPrescriptionOffset!=='number') break
+    assert.ok(page.nextPrescriptionOffset>prescriptionOffset)
+    prescriptionOffset=page.nextPrescriptionOffset
+  } while (seen.length<24)
+  assert.deepEqual(seen,exercisePrescriptions.map(e=>e.occurrenceId))
 })

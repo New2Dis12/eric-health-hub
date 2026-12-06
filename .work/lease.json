@@ -1,25 +1,11 @@
 {
-  "issue": 82,
-  "owner": "codex-f6d3c34b-c60e-46cf-ae8d-77427015c739",
-  "epoch": 1,
+  "issue": 84,
+  "owner": "codex-40f8d452-8df6-414b-bf08-beb28ff126a0",
+  "epoch": 2,
   "state": "review",
-  "spec": "565e40e833005896d44069765d309cb8906131e0b9f891df41b52a97f997f80f",
-  "attempts": 2,
-  "heartbeat": "2026-12-05T22:49:08.462Z",
-  "expires": "2026-12-05T23:44:08.462Z",
-  "checkpoint": "Duration uncertainty leaves start precision intact; contradictory clock/start declarations remain uncertain. Focused tests and typecheck passed.",
-  "corrections": [
-    {
-      "reviewedHead": "a5d9fa2af0acdfe4bab9c69bddc09509faf933e0",
-      "findings": [
-        "legacy-clock-uncertainty-discarded"
-      ]
-    },
-    {
-      "reviewedHead": "baac217cd7068b5abcd608204db3000f9e078803",
-      "findings": [
-        "legacy-workout-duration-overrides-start"
-      ]
-    }
-  ]
+  "spec": "c00cdafaf28d5911ad3c3786fc175c102f7fd393a59a71dfbd1af6ed4d05e8b0",
+  "attempts": 0,
+  "heartbeat": "2026-12-06T04:05:50.658Z",
+  "expires": "2026-12-06T05:00:50.660Z",
+  "checkpoint": "Pinned exercise mapping, revision, null historical mapping and bounded MCP pages. Local service/UI/workflow suites, typecheck and build passed."
 }
