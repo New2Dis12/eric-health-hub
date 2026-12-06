@@ -344,6 +344,10 @@ test('one published movement keeps its pinned set prescriptions and independent 
   const history=await createMcpTrainingActuals(()=>service).read(owner,{sessionId:workout!.id,history:true,offset:0,limit:25})
   assert.deepEqual(history.workingSetPrescriptions,[{occurrenceId:pinned.occurrences[0].id,exerciseKey:movement.key,
     name:movement.name,loadBasis:movement.loadBasis,workingSets}])
+  assert.equal(history.prescriptionRevision,1)
+  assert.deepEqual(history.exercisePrescriptions?.map(e=>e.exerciseKey),['squat','row'])
+  assert.equal(history.exercisePrescriptions?.[0].occurrenceId,history.workingSetPrescriptions![0].occurrenceId)
+  assert.ok(Buffer.byteLength(JSON.stringify(history))<128*1024)
   assert.deepEqual(history.entries.map(e=>e.set_ordinal),[1,2,1])
   const wire=await client.callTool({name:'get_saved_workout_results',arguments:{plannedSessionId:id,history:true}})
   assert.deepEqual((wire.structuredContent as typeof history).workingSetPrescriptions,history.workingSetPrescriptions)

@@ -9,6 +9,7 @@ import { trainingService, type createTrainingService } from './service'
 export const actualsPage = z.strictObject({
   sessionId: z.uuid().optional(),
   plannedSessionId: z.uuid().optional(),
+  prescriptionOffset: z.number().int().min(0).max(24).optional(),
   sourceEvidenceId: z.uuid().optional(),
   history: z.boolean().default(false),
   limit: z.number().int().min(1).max(50).default(25),
@@ -45,7 +46,7 @@ export function createMcpTrainingActuals(service: () => Service = trainingServic
         ? (await service().workout(principal, page.plannedSessionId))?.id
         : page.sessionId
       if (!sessionId) throw new ApiError(404, 'Saved session not found')
-      const result=await service().results(principal,sessionId,page.history,page.limit,page.offset)
+      let result=await service().results(principal,sessionId,page.history,page.limit,page.offset)
       const sources=result.sourceResult
       if (page.sourceEvidenceId && !sources?.evidence.some(source=>source.id===page.sourceEvidenceId))
         throw new ApiError(404,'Evidence revision is not current for this workout')
@@ -58,7 +59,21 @@ export function createMcpTrainingActuals(service: () => Service = trainingServic
           return {...source,detailOmitted:true,evidence:{...source.evidence,laps:[],sensors:{...sensors,samples:[],sampleFields:[]},
             coverage:{...coverage,warnings:[...coverage.warnings,'Saved lap and sensor detail omitted from this response. Request sourceEvidenceId equal to this evidence revision ID.']}}}
         })
-        return {...result,sourceResult:{...sources,evidence}}
+        result={...result,sourceResult:{...sources,evidence}}
+      }
+      // The entry cursor and legacy working-set list retain their existing
+      // meanings. Page only the additive mapping if it would exceed the wire cap.
+      if (result.exercisePrescriptions) {
+        const start=page.prescriptionOffset ?? 0
+        const available=result.exercisePrescriptions.slice(start)
+        for (let count=available.length; count>=Math.min(1,available.length); count--) {
+          const next=start+count
+          const response={...result,exercisePrescriptions:available.slice(0,count),
+            ...(count<available.length && {nextPrescriptionOffset:next})}
+          if (Buffer.byteLength(JSON.stringify(response))<=128*1024) {
+            return response
+          }
+        }
       }
       return result
     },

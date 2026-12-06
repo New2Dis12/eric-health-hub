@@ -170,7 +170,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     const actuals = options.actualsAdapter ?? createMcpTrainingActuals()
     server.registerTool('get_saved_workout_results', {
       title: 'Read saved workout actuals and history',
-      description: 'Read bounded saved workout results by actual session UUID or planned workout UUID from the training calendar, optionally including chronological corrections and notes. Compare variable strength targets from workingSetPrescriptions to saved actuals by occurrenceId and set ordinal. Supply one workout identifier. Paired recordings share one reconciled summary. For a large pair, request sourceEvidenceId from either saved evidence entry to inspect its lap and sensor detail.',
+      description: 'Read bounded saved workout results by actual session UUID or planned workout UUID from the training calendar, optionally including chronological corrections and notes. Use prescriptionRevision and exercisePrescriptions for the pinned exercise occurrence ID, one-based position and fixed dose. A null mapping means unknown. If nextPrescriptionOffset is returned, pass it as prescriptionOffset; reduce the entry limit if no mapping fits. Compare variable strength targets from workingSetPrescriptions to saved actuals by occurrenceId and set ordinal. Supply one workout identifier. Paired recordings share one reconciled summary. For a large pair, request sourceEvidenceId from either saved evidence entry to inspect its lap and sensor detail.',
       inputSchema: actualsPage.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['training.read'] }] },
