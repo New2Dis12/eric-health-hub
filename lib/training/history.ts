@@ -216,7 +216,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
           'context.context,context.revision AS methodology_revision',
           'FROM stunna.training_blocks b LEFT JOIN LATERAL',
           '(SELECT context, revision FROM stunna.block_context_revisions',
-          'WHERE athlete_id=b.athlete_id AND block_id=b.id ORDER BY revision DESC LIMIT 1) context ON true',
+          'WHERE athlete_id=b.athlete_id AND block_id=b.id AND approved_at<=transaction_timestamp() ORDER BY revision DESC LIMIT 1) context ON true',
           'WHERE b.athlete_id=$1',
           'AND ($2::date IS NULL OR b.ends_on >= $2::date)',
           'AND ($3::date IS NULL OR b.starts_on <= $3::date)',
@@ -228,6 +228,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
           timestamp: null, timePrecision: 'stored',
           label: r.title, source: r.source, sourceReference: null,
           details: { startsOn: r.starts_on, endsOn: r.ends_on, goal: r.goal,
+            hasCoachingHandoff: !!r.context && typeof r.context==='object' && 'coachingHandoff' in r.context,
             methodology: r.context ?? null, methodologyRevision: r.methodology_revision },
         })
       }
