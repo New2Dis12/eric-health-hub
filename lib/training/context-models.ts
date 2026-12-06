@@ -1,6 +1,8 @@
 import { z } from 'zod'
 
 export const contextDate = z.iso.date().refine(date => date >= '1901-01-01' && date <= '9998-12-31')
+export const coachingWeekStart = contextDate.refine(date => new Date(date+'T12:00:00Z').getUTCDay() <= 1,
+  'Use Sunday for coaching weeks; Monday is supported for legacy weeks')
 export const contextInput = z.strictObject({ date: contextDate.optional() })
 const exerciseKey = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const target = z.strictObject({
@@ -69,7 +71,7 @@ const segment = z.strictObject({
   'Incline requires running and resistance requires cycling')
 const handoffNote = z.string().trim().min(1).max(240)
 const coachingHandoff = z.strictObject({
-  reviewedWeekStartsOn: contextDate.refine(date => new Date(date+'T12:00:00Z').getUTCDay()===1, 'Reviewed week starts on Monday'),
+  reviewedWeekStartsOn: coachingWeekStart,
   observations: z.array(handoffNote).max(4),
   assessment: handoffNote,
   constraintsAndIntent: z.array(handoffNote).max(4),
@@ -163,7 +165,7 @@ export function moveTrainingDate(date: string, days: number) {
   return instant.toISOString().slice(0, 10)
 }
 
-export function trainingWeek(date: string, firstDay: 0 | 1 = 1) {
+export function trainingWeek(date: string, firstDay: 0 | 1 = 0) {
   const offset = (new Date(date + 'T12:00:00Z').getUTCDay() + 7 - firstDay) % 7
   return Array.from({ length: 7 }, (_, i) => moveTrainingDate(date, i - offset))
 }

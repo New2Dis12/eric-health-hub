@@ -28,7 +28,7 @@ type ScheduleRow = {
 const maxWorkoutsPerDay = 8
 
 export function createTrainingContextReader(database: () => TrainingDatabase, now = () => new Date()) {
-  return async (principal: TrainingPrincipal, input: unknown, calendarStart: 0 | 1 = 1) => {
+  return async (principal: TrainingPrincipal, input: unknown, calendarStart: 0 | 1 = 0) => {
     if (process.env.STUNNA_ENABLED !== 'true') throw new ApiError(404, 'Not found')
     assertTrainingAccess(principal, 'training.read')
     const parsed = contextInput.safeParse(input)

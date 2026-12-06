@@ -50,7 +50,7 @@ test('browser and API principals read the same corrected prescription and previo
   const day = await read(principal, {})
   assert.equal(day.date, '2026-11-04')
   assert.equal(day.timeZone, 'America/Chicago')
-  assert.deepEqual(day.calendar.map(entry => entry.date), ['2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-11-07','2026-11-08'])
+  assert.deepEqual(day.calendar.map(entry => entry.date), ['2026-11-01','2026-11-02','2026-11-03','2026-11-04','2026-11-05','2026-11-06','2026-11-07'])
   assert.equal(day.workouts.length, 1)
   assert.equal(day.dateOnlyWorkouts.length, 0)
   assert.match(day.workouts[0].scheduledAt, /^\d{4}-\d{2}-\d{2}T/)
@@ -228,7 +228,7 @@ test('Sunday display queries local scheduled and date-only markers without chang
   }
   const today=await read(principal,{},0)
   assert.equal(today.date,'2026-11-04')
-  assert.equal((await read({...principal,source:'api'},{})).calendar[0].date,'2026-11-02')
+  assert.equal((await read({...principal,source:'api'},{})).calendar[0].date,'2026-11-01')
 })
 
 test('legacy narratives cannot break the approved workout or mask an older exact typed comparison',async()=>{

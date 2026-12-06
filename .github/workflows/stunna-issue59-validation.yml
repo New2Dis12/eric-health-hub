@@ -8,6 +8,7 @@ on:
       - work/issue-82
       - work/issue-84
       - work/issue-86
+      - work/issue-89
 
 permissions:
   contents: read

@@ -389,3 +389,33 @@ test('approved handoff survives a fresh rest-day and history read; replay and re
   assert.deepEqual(await history(readOnly,{category:'blocks',fromDate:'2026-11-23',toDate:'2026-11-29'}),blocks)
   assert.equal((await fresh(readOnly,{date:'2026-11-24'})).dateOnlyWorkouts.length,1)
 })
+
+test('Sunday transition reuses the previous block event and saves the approved remaining week',async()=>{
+  const week={timeZone:'America/Chicago',title:'Synthetic transition',focus:'Consistency'}
+  const sunday={date:'2027-01-03',kind:'run',purpose:'Easy run'}
+  const legacy=request({...week,weekStartsOn:'2026-12-28',days:[sunday]})
+  const prior=await publisher.week(owner,legacy as never)
+  assert.deepEqual(await publisher.week(owner,legacy as never),prior)
+  await db.query("UPDATE stunna.athletes SET time_zone='America/Chicago' WHERE auth0_sub=$1",[subject])
+  const localSaturday=createTrainingContextReader(()=>database,()=>new Date('2027-01-03T05:59:59Z'))
+  assert.deepEqual((await localSaturday(owner,{})).calendar.map(d=>d.date),['2026-12-27','2026-12-28','2026-12-29','2026-12-30','2026-12-31','2027-01-01','2027-01-02'])
+  const before=await read(owner,{date:sunday.date})
+  assert.deepEqual(before.dateOnlyWorkouts[0].block.methodology?.weeklyStructure,[{weekday:7,slots:['Easy run']}])
+  assert.deepEqual(before.dateOnlyWorkouts.map(w=>w.id),prior.plannedSessionIds)
+  const handoff={reviewedWeekStartsOn:'2026-12-27',observations:[],assessment:'Synthetic review',
+    constraintsAndIntent:[],approvedDecisions:[],pendingIdeas:[],questionsOrEvidenceGaps:[],evidenceReferences:[]}
+  const methodology={weeklyStructure:[{weekday:6,slots:['Easy run']}],progressionRules:[],sourceReferences:[],coachingHandoff:handoff}
+  const intent=request({...week,weekStartsOn:sunday.date,days:[{...sunday,date:'2027-01-09'}],methodology})
+  const saved=await publisher.week(owner,intent as never)
+  const saturday=await read(owner,{date:'2027-01-09'})
+  assert.deepEqual(saturday.calendar,(await read(owner,{date:sunday.date})).calendar)
+  assert.equal(saturday.calendar[0].workoutCount,1)
+  assert.deepEqual(saturday.dateOnlyWorkouts.map(w=>w.id),saved.plannedSessionIds)
+  assert.deepEqual((await read(owner,{date:'2027-01-04'})).weeklyHandoffs[0].coachingHandoff,handoff)
+  assert.equal((await read(owner,{date:'2027-01-10'})).calendar[0].date,'2027-01-10')
+  assert.equal((await read(owner,{date:sunday.date},1)).calendar[0].date,'2026-12-28')
+  assert.equal(weeklyIntentFields.safeParse({...intent,weekStartsOn:'invalid'}).success,false)
+  for(const reviewedWeekStartsOn of ['2026-12-29','2026-12-28','invalid'])
+    assert.equal(weeklyIntentFields.safeParse({...intent,methodology:{...methodology,coachingHandoff:{...handoff,reviewedWeekStartsOn}}}).success,false)
+  assert.equal(weeklyIntentFields.safeParse({...intent,days:[{...sunday,date:'2027-01-10'}]}).success,false)
+})

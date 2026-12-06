@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { logFields } from './logging-models'
 import { startWorkoutFields, completeWorkoutFields, type WorkoutSession } from './session'
-import { blockMethodology, prescriptionExercises, workoutOverview, contextDate, moveTrainingDate } from './context-models'
+import { coachingWeekStart, blockMethodology, prescriptionExercises, workoutOverview, contextDate, moveTrainingDate } from './context-models'
 
 const id = z.uuid()
 const instant = z.iso.datetime({ offset: true })
@@ -32,17 +32,17 @@ const intentDay = z.strictObject({
 })
 export const weeklyIntentFields = z.strictObject({
   ...envelope,
-  weekStartsOn: contextDate,
+  weekStartsOn: coachingWeekStart,
   timeZone: zone,
   title: z.string().trim().min(1).max(200),
   focus: z.string().trim().min(1).max(2000),
   days: z.array(intentDay).min(1).max(28),
   methodology: blockMethodology.optional(),
 }).superRefine((value, ctx) => {
-  if (new Date(value.weekStartsOn + 'T12:00:00Z').getUTCDay() !== 1)
-    ctx.addIssue({code:'custom',message:'Week must start on Monday'})
+  // Field validation already reports invalid dates; do calendar arithmetic only on valid inputs.
+  if (!contextDate.safeParse(value.weekStartsOn).success) return
   const reviewedWeek = value.methodology?.coachingHandoff?.reviewedWeekStartsOn
-  if (reviewedWeek && reviewedWeek >= value.weekStartsOn)
+  if (reviewedWeek && reviewedWeek > moveTrainingDate(value.weekStartsOn, -7))
     ctx.addIssue({code:'custom',message:'Reviewed week must precede the approved intent week'})
   const last = moveTrainingDate(value.weekStartsOn, 6)
   if (value.days.some(day => day.date < value.weekStartsOn || day.date > last))
