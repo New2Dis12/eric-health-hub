@@ -135,7 +135,9 @@ export async function completePlayerWorkout(fetcher: PlayerFetch, sessionId: str
   if (receipt.actualSessionId !== sessionId || !Number.isInteger(receipt.sessionRevision))
     throw new PlayerError('failed')
   const current = await loadPlayerResults(fetcher, sessionId)
-  if (current.status !== 'completed' || current.sessionRevision < receipt.sessionRevision!)
+  if (current.status !== 'completed' || current.sessionRevision < receipt.sessionRevision! ||
+      (command && typeof command === 'object' && 'sessionRpe' in command && command.sessionRpe != null &&
+        current.sessionRpe !== command.sessionRpe))
     throw new PlayerError('failed')
   return current
 }
