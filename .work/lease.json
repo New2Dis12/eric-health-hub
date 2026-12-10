@@ -1,11 +1,11 @@
 {
-  "issue": 91,
-  "owner": "codex-c022f2cd-a440-4c1e-9cfa-69727c3372f7",
+  "issue": 95,
+  "owner": "codex-a346f1ac-085e-4988-8646-b81d8bc64cb3",
   "epoch": 1,
-  "state": "review",
-  "spec": "20c2d6929ee23294639dcbbdd98402f24ffcfe4c7533885491ca20546a160b41",
+  "state": "in-progress",
+  "spec": "47f3a0870ecb65c0ddda6096a5d4a1662e5c242a567ea81d22e4ff97252794a9",
   "attempts": 0,
-  "heartbeat": "2026-12-06T18:15:59.481281+00:00",
-  "expires": "2026-12-06T19:10:59.481281+00:00",
-  "checkpoint": "Dashboard implementation, synthetic regression suites, build and 18 browser captures passed. Awaiting independent review."
+  "heartbeat": "2026-12-10T12:17:32.575098+00:00",
+  "expires": "2026-12-10T13:12:32.575098+00:00",
+  "checkpoint": "Session RPE"
 }
