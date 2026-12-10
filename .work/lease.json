@@ -1,11 +1,11 @@
 {
-  "issue": 95,
-  "owner": "codex-a346f1ac-085e-4988-8646-b81d8bc64cb3",
+  "issue": 93,
+  "owner": "codex-003ab537-1d70-4ae7-849c-393ebe66bea1",
   "epoch": 1,
-  "state": "review",
-  "spec": "47f3a0870ecb65c0ddda6096a5d4a1662e5c242a567ea81d22e4ff97252794a9",
+  "state": "in-progress",
+  "spec": "31d5bc4b61097c8e69de6650f27165ec051f024159bbadd195a7faf5dcd0418d",
   "attempts": 0,
-  "heartbeat": "2026-12-10T12:21:05.573855+00:00",
-  "expires": "2026-12-10T13:16:05.573855+00:00",
-  "checkpoint": "Optional session RPE persisted and read back. 151 application, 60 UI and 20 workflow tests, typecheck and optimized build passed. Awaiting independent review."
+  "heartbeat": "2026-12-10T12:44:52.718124+00:00",
+  "expires": "2026-12-10T13:39:52.718124+00:00",
+  "checkpoint": "Historical performance retrieval"
 }
