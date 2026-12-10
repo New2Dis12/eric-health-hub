@@ -16,6 +16,7 @@ export type WorkoutSession = {
 }
 export const workoutId = z.uuid()
 export const completeWorkoutFields = {
+  sessionRpe: z.number().min(0).max(10).multipleOf(0.5).nullish(),
   sessionId: workoutId,
   expectedSessionRevision: z.number().int().min(1).max(2147483646),
 }
@@ -71,10 +72,9 @@ export async function startWorkout(tx: Queryable, athleteId: string, input: z.in
 }
 const startSchema = () => z.object(startWorkoutFields)
 
-// This command deliberately changes only completion state. The pinned plan, original
-// start, all entries and notes remain authoritative and untouched.
+// Record optional overall effort atomically with completion.
 export async function completeWorkout(tx: Queryable, athleteId: string,
-  input: { sessionId: string; expectedSessionRevision: number }) {
+  input: { sessionId: string; expectedSessionRevision: number; sessionRpe?: number | null }) {
   const { rows } = await tx.query<{ id: string; revision: number; status: string; prescription_snapshot: SessionSnapshot | null }>(
     'SELECT id,revision,status,prescription_snapshot FROM stunna.actual_sessions WHERE athlete_id=$1 AND id=$2 FOR UPDATE',
     [athleteId, input.sessionId])
@@ -86,9 +86,9 @@ export async function completeWorkout(tx: Queryable, athleteId: string,
   const completed = await tx.query<{ revision: number; completed_at: Date }>(
     `UPDATE stunna.actual_sessions
       SET status='completed', completed_at=GREATEST(transaction_timestamp(),started_at),
-          revision=revision+1, updated_at=transaction_timestamp()
+          rpe=COALESCE($4, rpe), revision=revision+1, updated_at=transaction_timestamp()
       WHERE athlete_id=$1 AND id=$2 AND revision=$3 AND status='in_progress'
-      RETURNING revision,completed_at`, [athleteId, input.sessionId, input.expectedSessionRevision])
+      RETURNING revision,completed_at`, [athleteId, input.sessionId, input.expectedSessionRevision, input.sessionRpe ?? null])
   if (!completed.rows[0]) throw new ApiError(409, 'Session changed; reload before completion')
   return { actualSessionId: input.sessionId, sessionRevision: completed.rows[0].revision,
     completedAt: new Date(completed.rows[0].completed_at).toISOString() }

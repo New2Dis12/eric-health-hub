@@ -7,6 +7,8 @@ import { createTrainingService } from '../lib/training/service'
 import { createSessionHandlers } from '../lib/training/session-http'
 import { type TrainingPrincipal } from '../lib/training/auth'
 import type { TrainingDatabase, Queryable } from '../lib/training/database'
+import { createMcpTrainingActuals } from '../lib/training/mcp-actuals'
+import { createTrainingHistoryReader } from '../lib/training/history'
 import { ApiError } from '../lib/private-api'
 
 const db = new PGlite()
@@ -27,6 +29,7 @@ let other: typeof strength
 let concurrent: typeof strength
 const ex = { key: 'synthetic-lift', name: 'Synthetic lift', sets: 3, reps: 5, durationSeconds: null, target: null, restSeconds: 30, notes: null }
 before(async () => {
+  process.env.STUNNA_ENABLED = 'true'
   process.env.AUTH0_ALLOWED_SUB = subject
   for (const name of ['001_foundation','002_prescriptions','003_methodology','004_workout_overviews','005_session_start','006_session_entries','007_execution_checks','009_source_evidence']) {
     await db.exec(await readFile(new URL('../db/migrations/'+name+'.up.sql',import.meta.url),'utf8'))
@@ -61,15 +64,23 @@ async function complete(session: typeof strength) {
 test('pinned strength completion preserves start, snapshot, notes and partial sets; exact retry is audited once',async()=>{
   const beforeRow = (await db.query<{started_at:Date;prescription_snapshot:unknown}>('SELECT started_at,prescription_snapshot FROM stunna.actual_sessions WHERE id=$1',[strength.id])).rows[0]
   await log(strength,{kind:'strength_set',occurrenceId:strength.snapshot!.occurrences[0].id,setOrdinal:1,
-    actual:{reps:0,load:null,rpe:null,source:'user_reported'}})
+    actual:{reps:0,load:null,rpe:5,source:'user_reported'}})
   await log(strength,{kind:'workout_note',notes:'Synthetic saved overall note'})
-  const input = await complete(strength)
+  const input = { ...await complete(strength), sessionRpe: 7.5 }
   const receipt = await service.write(principal,input)
   assert.equal(receipt.actualSessionId,strength.id)
   assert.equal(receipt.sessionRevision,4)
   assert.deepEqual(await service.write(principal,input),receipt)
   const current = await service.results(principal,strength.id)
   assert.equal(current.status,'completed')
+  assert.equal(current.sessionRpe,7.5)
+  assert.equal((current.entries[0].value as {rpe:number}).rpe,5)
+  await assert.rejects(service.write(principal,{...input,sessionRpe:5}),reject(409))
+  const saved = await createMcpTrainingActuals(() => service).read(principal,{sessionId:strength.id,history:true,limit:25,offset:0})
+  assert.equal(saved.sessionRpe,7.5)
+  const history = await createTrainingHistoryReader(() => database)(principal,{category:'workouts'})
+  assert.equal(history.records.find(r => r.id === strength.id)?.details.rpe,7.5)
+  assert.equal(history.records.find(r => r.id === cardio.id)?.details.rpe,null)
   assert.equal(current.notes,'Synthetic saved overall note')
   assert.equal(current.entries.length,1)
   assert.equal((current.entries[0].value as {reps:number}).reps,0)
@@ -92,6 +103,7 @@ test('cardio can finish with no telemetry, keep saved exercise notes, and not af
   assert.equal(receipt.actualSessionId,cardio.id)
   const result = await service.results(principal,cardio.id)
   assert.equal(result.status,'completed')
+  assert.equal(result.sessionRpe,null)
   assert.equal(result.entries.length,1)
   assert.equal(result.entries[0].kind,'exercise_note')
   assert.equal((await service.results(principal,other.id)).status,'in_progress')
@@ -99,7 +111,10 @@ test('cardio can finish with no telemetry, keep saved exercise notes, and not af
   assert.equal((await db.query<{count:number}>("SELECT count(*)::int AS count FROM stunna.session_entries WHERE session_id=$1 AND kind='interval'",[cardio.id])).rows[0].count,0)
 })
 test('stale revision, wrong owner, read-only principal, invalid input and no pinned snapshot fail closed',async()=>{
-  const input=await complete(other)
+  const input={...await complete(other),sessionRpe:0}
+  for (const sessionRpe of [-1,10.5,7.25,'5']) {
+    await assert.rejects(service.write(principal,{...input,sessionRpe}),reject(400))
+  }
   await assert.rejects(service.write(principal,{...input,expectedSessionRevision:input.expectedSessionRevision+1}),reject(409))
   await assert.rejects(service.write({...principal,subject:'auth0|synthetic-other'},input),reject(403))
   await assert.rejects(service.write({...principal,scopes:['training.read']},input),reject(403))
@@ -107,7 +122,7 @@ test('stale revision, wrong owner, read-only principal, invalid input and no pin
   assert.equal((await service.results(principal,other.id)).status,'in_progress')
 })
 test('audit failure rolls back completion and idempotency receipt',async()=>{
-  const input=await complete(other)
+  const input={...await complete(other),sessionRpe:0}
   await db.exec("ALTER TABLE stunna.audit_events ADD CONSTRAINT issue34_test_rollback CHECK (operation <> 'complete_workout') NOT VALID")
   try { await assert.rejects(service.write(principal,input)) }
   finally { await db.exec('ALTER TABLE stunna.audit_events DROP CONSTRAINT issue34_test_rollback') }
@@ -115,6 +130,7 @@ test('audit failure rolls back completion and idempotency receipt',async()=>{
   assert.equal((await db.query('SELECT * FROM stunna.write_requests WHERE idempotency_key=$1',[input.idempotencyKey])).rows.length,0)
   const receipt=await service.write(principal,input)
   assert.equal(receipt.actualSessionId,other.id)
+  assert.equal((await service.results(principal,other.id)).sessionRpe,0)
 })
 test('completion HTTP endpoint requires write principal and rejects other operations',async()=>{
   const seen:string[]=[]

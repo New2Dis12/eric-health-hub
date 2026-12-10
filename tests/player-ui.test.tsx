@@ -1050,6 +1050,8 @@ test('ambiguous completion requires exact idempotency retry and verified complet
   assert.equal(readStatus,'in_progress')
   assert.equal((await completePlayerWorkout(fetcher,workout.id,command)).status,'completed')
   assert.deepEqual(commands,[JSON.stringify(command),JSON.stringify(command)])
+  await assert.rejects(completePlayerWorkout(fetcher,workout.id,{...command,sessionRpe:0}),
+    e=>e instanceof PlayerError && e.kind==='failed')
   await assert.rejects(completePlayerWorkout(async()=>Response.json({actualSessionId:workout.id,sessionRevision:2}),
     workout.id,command),e=>e instanceof PlayerError)
 })
@@ -1060,7 +1062,7 @@ test('player completion confirms partial strength and notes, then becomes read-o
   globalThis.fetch=(async(_url:unknown,init?:RequestInit)=>{
     if(init?.method==='POST'){
       postBody=JSON.parse(String(init.body))
-      server={...server,status:'completed',sessionRevision:2}
+      server={...server,status:'completed',sessionRevision:2,sessionRpe:(postBody as {sessionRpe:number}).sessionRpe}
       return Response.json({actualSessionId:workout.id,sessionRevision:2})
     }
     return Response.json(server)
@@ -1068,11 +1070,16 @@ test('player completion confirms partial strength and notes, then becomes read-o
   try{
     await act(async()=>{tree=create(<WorkoutPlayer workout={workout} onBack={()=>{}}/>)})
     const click=(label:string)=>tree.root.findAllByType('button').find(b=>b.props.children===label)!.props.onClick()
+    const effort=tree.root.findAllByType('label').find(l=>l.props.children[0]==='Session RPE')!.findByType('select')
+    assert.equal(effort.props.value,'')
+    assert.deepEqual(effort.findAllByType('option').slice(1).map(o=>o.props.children),Array.from({length:21},(_,i)=>String(i/2)))
+    await act(async()=>effort.props.onChange({target:{value:'7.5'}}))
     await act(async()=>click('Complete Workout'))
     assert.match(text(tree),/Unrecorded: /)
     assert.match(text(tree),/Saved synthetic notes/)
     await act(async()=>click('Confirm Complete Workout'))
     assert.equal((postBody as {operation:string}).operation,'complete_workout')
+    assert.equal((postBody as {sessionRpe:number}).sessionRpe,7.5)
     assert.match(text(tree),/Completed — workout saved/)
     assert.match(text(tree),/Device results not yet attached/)
     assert.equal(tree.root.findAllByType('button').some(b=>b.props.children==='Complete Workout'),false)

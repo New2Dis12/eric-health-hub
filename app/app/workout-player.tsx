@@ -47,6 +47,18 @@ function useDraftAction(key:string, dirty:boolean, action:DraftAction) {
   })
 }
 
+function RpeInput({ label, value, onChange, disabled }: {
+  label: string; value: string; onChange: (value: string) => void; disabled?: boolean;
+}) {
+  return <label>{label}
+    <select value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+      <option value="">Not entered</option>
+      {value && !rpeOptions.includes(value) && <option value={value}>Saved {value}</option>}
+      {rpeOptions.map(option => <option key={option}>{option}</option>)}
+    </select>
+  </label>;
+}
+
 function SetRow({
   occurrence,
   exerciseName,
@@ -276,19 +288,7 @@ function SetRow({
                 onChange={(e) => update("load", e.target.value)}
               />
             </label>
-            <label>
-              Actual RPE (optional)
-              <select
-                value={draft.rpe}
-                onChange={(e) => update("rpe", e.target.value)}
-              >
-                <option value="">Not entered</option>
-                {draft.rpe && !rpeOptions.includes(draft.rpe) && <option value={draft.rpe}>Saved {draft.rpe}</option>}
-                {rpeOptions.map((value) => (
-                  <option key={value}>{value}</option>
-                ))}
-              </select>
-            </label>
+            <RpeInput label="Actual RPE (optional)" value={draft.rpe} onChange={value => update("rpe", value)} />
           </div>
           {conflict && !resultsUnavailable && (
             <DraftConflict
@@ -563,7 +563,9 @@ export function PlayerView({
   resultsUnavailable = false,
   save,
   changed,
+  children,
 }: {
+  children?: React.ReactNode;
   workout: WorkoutSession;
   data: SessionResults;
   busy: boolean;
@@ -796,6 +798,7 @@ export function PlayerView({
         save={save}
         changed={changed}
       />
+      {children}
     </div>
   );
 }
@@ -813,6 +816,7 @@ export function WorkoutPlayer({
     [error, setError] = useState(""),
     [confirming, setConfirming] = useState(false),
     [completionError, setCompletionError] = useState("");
+  const [sessionRpe, setSessionRpe] = useState("");
   const drafts=useRef(new Map<string,DraftAction>());
   const latest=useRef<SessionResults|null>(null);
   const flushing=useRef(false);
@@ -828,14 +832,14 @@ export function WorkoutPlayer({
   };
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
-      if (dirty.current.size || inFlight.current) {
+      if (dirty.current.size || inFlight.current || sessionRpe !== "" && latest.current?.status !== "completed") {
         event.preventDefault();
         event.returnValue = "";
       }
     };
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
-  }, []);
+  }, [sessionRpe]);
   async function refresh() {
     try {
       const current = await loadPlayerResults(fetch, workout.id);
@@ -861,6 +865,7 @@ export function WorkoutPlayer({
   useEffect(() => {
     latest.current=null;
     setData(null);
+    setSessionRpe("");
     setError("");
     setConfirming(false);
     setCompletionError("");
@@ -952,6 +957,7 @@ export function WorkoutPlayer({
       operation: 'complete_workout', idempotencyKey: crypto.randomUUID(),
       reason: 'Athlete confirmed workout completion', sessionId: workout.id,
       expectedSessionRevision: latest.current!.sessionRevision,
+      ...(sessionRpe !== "" && { sessionRpe: Number(sessionRpe) }),
     };
     inFlight.current = true;
     setBusy(true);
@@ -1013,7 +1019,12 @@ export function WorkoutPlayer({
           resultsUnavailable={!!error}
           save={save}
           changed={changed}
-        /></Drafts.Provider>
+        >
+          {currentData.status === "completed" ? (
+            currentData.sessionRpe != null && <p>Session RPE: {currentData.sessionRpe}</p>
+          ) : <RpeInput label="Session RPE" value={sessionRpe} onChange={setSessionRpe}
+            disabled={busy || batchBusy || !!error || !!completionPending.current} />}
+        </PlayerView></Drafts.Provider>
       ) : (
         <p role="status">Loading saved actuals and notes…</p>
       )}
