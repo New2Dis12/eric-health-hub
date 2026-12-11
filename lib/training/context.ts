@@ -1,4 +1,6 @@
+import { z } from 'zod'
 import 'server-only'
+import { readStrategicContinuity } from './strategy'
 import { ApiError } from '../private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { getTrainingDatabase, type TrainingDatabase } from './database'
@@ -140,7 +142,7 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
           purpose: row.purpose,
           scheduledAt: row.scheduled_at ? new Date(row.scheduled_at).toISOString() : null,
           trainingDate: row.planned_on ? row.planned_on : localTrainingDate(new Date(row.scheduled_at!), timeZone),
-          block: { title: row.block_title, goal: row.block_goal, methodology: row.methodology ? { ...blockMethodology.parse(row.methodology), revision: row.methodology_revision! } : null },
+          block: { title: row.block_title, goal: row.block_goal, methodology: row.methodology ? { ...blockMethodology.safeExtend({strategicBlockId:z.uuid().optional()}).parse(row.methodology), revision: row.methodology_revision! } : null },
           prescription: row.revision === null ? null : {
             revision: row.revision,
             title: row.title!,
@@ -158,6 +160,7 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
       // Date-only intent has no scheduled time and is exposed additively.
       return {
         date, today, timeZone, calendar, preferences, weeklyHandoffs,
+        strategicBlocks:athlete ? await readStrategicContinuity(tx,athlete.id,date) : {active:null,priorCloseout:null,weeklyHandoffs:[]},
         hasMoreWorkouts: (calendar.find(day => day.date === date)?.workoutCount ?? 0) > maxWorkoutsPerDay,
         workouts: scheduleWorkouts.filter((row): row is typeof row & { scheduledAt: string } => row.scheduledAt !== null),
         dateOnlyWorkouts: scheduleWorkouts.filter((row): row is typeof row & { scheduledAt: null } => row.scheduledAt === null),

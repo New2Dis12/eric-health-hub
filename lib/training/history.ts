@@ -260,13 +260,13 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       }
       if (filters.category === 'all' || filters.category === 'blocks') {
         const { rows } = await tx.query<BlockRow>([
-          'SELECT b.id,b.title,b.goal,b.starts_on::text AS starts_on,b.ends_on::text AS ends_on,b.source,',
+          "SELECT b.id,COALESCE(context.context#>>'{strategy,plan,title}',b.title) AS title,COALESCE(context.context#>>'{strategy,plan,objectives}',b.goal) AS goal,b.starts_on::text AS starts_on,COALESCE(context.context#>>'{strategy,endsOn}',b.ends_on::text) AS ends_on,b.source,",
           'context.context,context.revision AS methodology_revision',
           'FROM stunna.training_blocks b LEFT JOIN LATERAL',
           '(SELECT context, revision FROM stunna.block_context_revisions',
           'WHERE athlete_id=b.athlete_id AND block_id=b.id AND approved_at<=transaction_timestamp() ORDER BY revision DESC LIMIT 1) context ON true',
           'WHERE b.athlete_id=$1',
-          'AND ($2::date IS NULL OR b.ends_on >= $2::date)',
+          "AND ($2::date IS NULL OR COALESCE((context.context#>>'{strategy,endsOn}')::date,b.ends_on) >= $2::date)",
           'AND ($3::date IS NULL OR b.starts_on <= $3::date)',
           "AND ($4::text IS NULL OR POSITION($4 IN LOWER(b.title || ' ' || b.goal || ' ' || COALESCE(context.context::text,''))) > 0)",
           'ORDER BY b.starts_on DESC,b.id ASC LIMIT $5',

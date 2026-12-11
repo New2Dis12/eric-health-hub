@@ -28,3 +28,11 @@ Open `/app` for Today. All selected-day workout overviews appear directly below 
 Each overview uses the saved objective/rationale, duration range and intended RPE. Major exercises and interval structure appear before adjustment rules. Detailed targets and prior performance remain available in a collapsed read-only section. Start Workout sits at the bottom of each overview and is disabled until Sprint 3. The UI contains no actual-set or interval logging controls.
 
 The read-only `scripts/browser-sprint-2-acceptance.js` checks Today, selected calendar dates, all inline overviews, absent clock times, collapsed details, no data-entry controls and independent disabled Start Workout buttons. Use this version instead of the earlier card-navigation test.
+
+### Strategic blocks
+
+Read `get_training_context` before proposing a block decision. Its `strategicBlocks` field returns the approved active strategy, prior closeout and up to four recent linked weekly handoffs for the requested date. Use block history for other date windows and the existing performance and recovery readers to check evidence. An open strategy can await review past its planned end date.
+
+Show the owner the dates, objectives, baseline, evidence references, methodology, progression, constraints and pending ideas. After approval, use `save_strategic_block` with the approval note, reason and a stable idempotency key. Creation starts at expected revision zero. For assessment, revision or final AAR, supply the current block ID and revision. Assessment preserves the approved plan and dates. A revision supplies the complete revised plan. Closing records the final AAR and end date. Opening the successor requires explicit approval and the closed predecessor ID. Read back the decision. After an uncertain response retry the identical command; after a revision conflict read again before proposing changes.
+
+Weekly intent has its own approval. Use its optional `strategicBlockId` to link a full week within the strategy dates. Use the weekly block or plan ID for detailed JIT publication. Changing strategy never rewrites an existing weekly plan or session. Pending ideas require a subsequent approved decision before implementation.

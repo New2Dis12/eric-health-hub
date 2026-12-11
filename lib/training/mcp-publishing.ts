@@ -1,4 +1,5 @@
 import 'server-only'
+import {strategyFields} from './strategy'
 import { ApiError } from '@/lib/private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { approvedWorkoutFields, weeklyIntentFields } from './models'
@@ -12,6 +13,11 @@ type Service = ReturnType<typeof createTrainingService>
 // prescription and approval note are versioned/audited by the shared service.
 export function createMcpTrainingPublisher(service: () => Service = trainingService) {
   return {
+    async strategy(principal:TrainingPrincipal,input:z.infer<typeof strategyFields>){
+      if(process.env.STUNNA_ENABLED!=='true') throw new ApiError(404,'Not found')
+      assertTrainingAccess(principal,'training.write')
+      return service().write(principal,{...strategyFields.parse(input),operation:'save_strategic_block'})
+    },
     async week(principal: TrainingPrincipal, input: z.infer<typeof weeklyIntentFields>) {
       if (process.env.STUNNA_ENABLED !== 'true') throw new ApiError(404, 'Not found')
       assertTrainingAccess(principal, 'training.write')

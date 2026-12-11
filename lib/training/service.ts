@@ -1,4 +1,5 @@
 import 'server-only'
+import {saveStrategy,strategicContext} from './strategy'
 import { createSourceEvidenceService } from './source-evidence'
 import { getGarminActivities, getGarminActivityFit } from '../garmin'
 import type { GarminClient } from './garmin-evidence'
@@ -121,6 +122,12 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     await audit('actual_session', result.actualSessionId, command.expectedSessionRevision, result.sessionRevision)
     return result
   }
+  if(command.operation==='save_strategic_block'){
+    const result=await saveStrategy(tx,athleteId,command,id)
+    if(command.action==='open') await audit('training_block',result.blockId,null)
+    await audit('block_context_revision',result.blockId,command.expectedRevision||null,result.strategyRevision)
+    return result
+  }
   if (command.operation === 'save_weekly_intent') {
     const week = command
     const blockId = id
@@ -139,6 +146,10 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
       await audit('planned_session', planId, null)
       plannedSessionIds.push(planId)
     }
+    if(week.strategicBlockId){
+      const {active}=await strategicContext(tx,athleteId,week.weekStartsOn)
+      if(active?.id!==week.strategicBlockId || end>active.strategy.endsOn) throw new ApiError(409,'Week outside active strategic block')
+    }
     const methodology = week.methodology ?? {
       weeklyStructure: [...new Set(week.days.map(day => day.date))].map(date => ({
         weekday: ((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7) + 1,
@@ -148,15 +159,16 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     }
     const parsedMethodology = blockMethodology.safeParse(methodology)
     if (!parsedMethodology.success) throw new ApiError(400, 'Invalid weekly training structure')
-    if (parsedMethodology.data.coachingHandoff) {
+    const weeklyContext = {...parsedMethodology.data,...(week.strategicBlockId && {strategicBlockId:week.strategicBlockId})}
+    if (parsedMethodology.data.coachingHandoff || week.strategicBlockId) {
       // Use PostgreSQL's serialized JSONB size, including multibyte text and separators.
-      const {rows} = await tx.query('SELECT octet_length($1::jsonb::text) <= 12000 AS fits',[JSON.stringify(parsedMethodology.data)])
+      const {rows} = await tx.query('SELECT octet_length($1::jsonb::text) <= 12000 AS fits',[JSON.stringify(weeklyContext)])
       if (!rows[0].fits) throw new ApiError(400,'Weekly methodology exceeds the saved context size limit')
     }
     await tx.query(`INSERT INTO stunna.block_context_revisions
       (athlete_id,block_id,revision,context,change_reason)
       VALUES($1,$2,1,$3,$4)`,
-      [athleteId, blockId, JSON.stringify(parsedMethodology.data), week.reason])
+      [athleteId, blockId, JSON.stringify(weeklyContext), week.reason])
     await audit('block_context_revision', blockId, null)
     return { blockId, plannedSessionIds }
   }
@@ -174,7 +186,7 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
         await audit('training_block', blockId, null)
       }
       const { rows: blocks } = await tx.query<{id:string}>(`SELECT id FROM stunna.training_blocks
-        WHERE id=$1 AND athlete_id=$2 AND starts_on <= $3::date AND ends_on >= $3::date`,
+        WHERE id=$1 AND athlete_id=$2 AND starts_on <= $3::date AND ends_on >= $3::date AND NOT EXISTS (SELECT 1 FROM stunna.block_context_revisions r WHERE r.athlete_id=$2 AND r.block_id=$1 AND r.context ? 'strategy')`,
         [blockId, athleteId, plan.date])
       if (!blocks[0]) throw new ApiError(404, 'Training block not found for date')
       plannedSessionId = randomUUID()
@@ -230,7 +242,7 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
   }
   if (command.operation === 'create_planned_session') {
     const p = command.plan
-    const { rows } = await tx.query('SELECT id FROM stunna.training_blocks WHERE id=$1 AND athlete_id=$2 AND $3::timestamptz AT TIME ZONE $4 >= starts_on AND ($3::timestamptz AT TIME ZONE $4)::date <= ends_on', [p.blockId, athleteId, p.scheduledAt, p.timeZone])
+    const { rows } = await tx.query('SELECT id FROM stunna.training_blocks WHERE id=$1 AND athlete_id=$2 AND NOT EXISTS (SELECT 1 FROM stunna.block_context_revisions r WHERE r.athlete_id=$2 AND r.block_id=$1 AND jsonb_exists(r.context,\'strategy\')) AND $3::timestamptz AT TIME ZONE $4 >= starts_on AND ($3::timestamptz AT TIME ZONE $4)::date <= ends_on', [p.blockId, athleteId, p.scheduledAt, p.timeZone])
     if (!rows.length) throw new ApiError(404, 'Training block not found for that date')
     await tx.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,scheduled_at,time_zone,kind,purpose,source)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, athleteId, p.blockId, p.scheduledAt, p.timeZone, p.kind, p.purpose, p.source])
