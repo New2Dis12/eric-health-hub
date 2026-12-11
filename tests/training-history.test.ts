@@ -5,6 +5,8 @@ import { readFile } from 'node:fs/promises'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { PGlite } from '@electric-sql/pglite'
+import { createTrainingService } from '../lib/training/service'
+import { createMcpTrainingActuals } from '../lib/training/mcp-actuals'
 import { createTrainingHistoryReader } from '../lib/training/history'
 import { createEricHealthMcpServer } from '../lib/mcp-server'
 import type { TrainingDatabase, Queryable } from '../lib/training/database'
@@ -261,4 +263,94 @@ test('legacy retrospective headers preserve source identity, explicit timing and
       assert.equal(record.timestamp,new Date(started_at).toISOString())
     }
   }
+})
+
+test('exact keys page latest logged sets and separate keyed benchmarks across dates',async()=>{
+  const service=createTrainingService(database)
+  const writer={...principal,scopes:['training.read','training.write'] as const}
+  const {rows:[block]}=await db.query<{id:string;athlete_id:string}>('SELECT id,athlete_id FROM stunna.training_blocks LIMIT 1')
+  const command=(fields:object)=>({idempotencyKey:randomUUID(),reason:'Synthetic exercise history',...fields})
+  const key='goblet-squat'
+  for(const [day,unit,basis] of [['2026-10-09','kg','per_hand'],['2026-10-10','lb','total']]){
+    const plan=randomUUID()
+    const exercise={key,name:'Goblet squat',equipment:'Kettlebell',sets:2,reps:12,target:null,durationSeconds:null,restSeconds:null,notes:null}
+    await db.query("INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source) VALUES($1,$2,$3,$4,'America/Chicago','strength','goblet-squat','manual')",[plan,block.athlete_id,block.id,day])
+    await db.query("INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source) VALUES($1,$2,1,'Fixture',$3,'Fixture','manual')",
+      [block.athlete_id,plan,JSON.stringify([exercise,{...exercise,key:'paused-goblet-squat'}])])
+    const {workout}=await service.write(writer,command({operation:'start_workout',plannedSessionId:plan,expectedSessionRevision:0,expectedPrescriptionRevision:1}))
+    await db.query('UPDATE stunna.actual_sessions SET started_at=$2 WHERE id=$1',[workout!.id,day+'T18:00:00Z'])
+    let sessionRevision=1
+    for(const [index,rev] of [[0,0],[0,1],[1,0]]){
+      const saved=await service.write(writer,command({operation:'log_workout',sessionId:workout!.id,
+        expectedSessionRevision:sessionRevision,expectedItemRevision:rev,item:{kind:'strength_set',setOrdinal:1,
+          occurrenceId:workout!.snapshot!.occurrences[index].id,actual:{source:'user_reported',reps:rev ? null : 8,
+            rpe:null,load:{value:rev ? 0 : 12,unit,basis}}}}))
+      sessionRevision=saved.sessionRevision!
+    }
+  }
+  const filters={exerciseKey:key,fromDate:'2026-10-01',toDate:'2026-10-31'}
+  const all=await read(principal,filters)
+  assert.deepEqual(all.records.map(r=>r.category),['strength_set','strength_set','benchmark'])
+  assert.deepEqual(all.records.map(r=>r.date),['2026-10-10','2026-10-09','2026-10-06'])
+  for(const [i,r] of all.records.slice(0,2).entries()){
+    assert.equal(r.details.revision,2)
+    assert.deepEqual(r.details.actual,{reps:null,rpe:null,source:'user_reported',load:{value:0,unit:i?'kg':'lb',basis:i?'per_hand':'total'}})
+  }
+  for(let offset=0;offset<3;offset++){
+    const page=await read(principal,{...filters,limit:1,offset})
+    assert.equal(page.records[0].id,all.records[offset].id)
+    assert.equal(page.hasMore,offset<2)
+  }
+  assert.equal((await read(principal,{exerciseKey:'strength'})).records.length,0)
+  assert.equal((await read(principal,{exerciseKey:'deadlift'})).records.length,0)
+  assert.equal((await read(principal,{...filters,category:'benchmarks'})).records.length,1)
+  await assert.rejects(read(principal,{...filters,query:'squat'}),reject(400))
+})
+
+test('confirmed measurement uses existing write, exact stored readback, audit and replay',async()=>{
+  const service=createTrainingService(database)
+  const adapter=createMcpTrainingActuals(()=>service)
+  const writer={...principal,scopes:['training.read','training.write'] as const}
+  const input={ownerConfirmed:true as const,measurement:{kind:'waist' as const,value:33.25,unit:'in' as const,
+    measuredAt:'2026-10-01T21:30:00-05:00',timeZone:'America/Chicago'},reason:'Synthetic explicit confirmation',idempotencyKey:randomUUID()}
+  await assert.rejects(adapter.recordMeasurement(principal,input),reject(403))
+  await assert.rejects(adapter.recordMeasurement({...writer,subject:other},input),reject(403))
+  await assert.rejects(adapter.recordMeasurement(writer,{...input,ownerConfirmed:false as true}))
+  await assert.rejects(adapter.recordMeasurement(writer,{...input,measurement:{...input.measurement,unit:'kg'}}))
+  const client=new Client({name:'synthetic-confirmed-measurement',version:'1'})
+  const server=createEricHealthMcpServer(false,{trainingPrincipal:writer,actualsAdapter:adapter,historyReader:read})
+  const [a,b]=InMemoryTransport.createLinkedPair()
+  await Promise.all([server.connect(a),client.connect(b)])
+  try {
+    const response=await client.callTool({name:'record_body_measurement',arguments:input})
+    assert.notEqual(response.isError,true)
+    assert.equal((response.structuredContent as {value:number}).value,33.25)
+    const page=await client.callTool({name:'get_training_history',arguments:{exerciseKey:'goblet-squat',limit:1}})
+    assert.notEqual(page.isError,true)
+    assert.equal((page.structuredContent as {records:{category:string}[]}).records[0].category,'strength_set')
+  } finally {await client.close();await server.close()}
+  const saved=await adapter.recordMeasurement(writer,input)
+  assert.equal(saved.value,33.25)
+  assert.equal(new Date(saved.measured_at).toISOString(),'2026-10-02T02:30:00.000Z')
+  assert.deepEqual(await adapter.recordMeasurement(writer,input),saved)
+  await assert.rejects(adapter.recordMeasurement(writer,{...input,measurement:{...input.measurement,value:32}}),reject(409))
+  assert.equal((await db.query('SELECT id FROM stunna.audit_events WHERE entity_id=$1',[saved.id])).rows.length,1)
+})
+
+test('read-only imported modality audit binds reviewed source to exact session and plan',async()=>{
+  const sql=await readFile(new URL('../scripts/audit/imported-modality.sql',import.meta.url),'utf8')
+  const {rows:[block]}=await db.query<{id:string;athlete_id:string}>('SELECT id,athlete_id FROM stunna.training_blocks LIMIT 1')
+  const plan=randomUUID(),session=randomUUID()
+  const evidence='Source row: synthetic:ledger:cycle-50; observed cycling'
+  await db.query("INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source) VALUES($1,$2,$3,'2026-10-02','UTC','strength','Retrospective link','reviewed_import')",[plan,block.athlete_id,block.id])
+  await db.query("INSERT INTO stunna.actual_sessions(id,athlete_id,planned_session_id,started_at,status,notes,source) VALUES($1,$2,$3,now(),'in_progress',$4,'manual')",[session,block.athlete_id,plan,evidence])
+  const audit=(sub:string,planId:string,proposed:string)=>database.transaction(sub,tx=>tx.query(sql,[session,planId,'strength',proposed]))
+  const result=await audit(owner,plan,'bike')
+  assert.equal(result.rows.length,1)
+  assert.equal(result.rows[0].original_evidence,evidence)
+  assert.equal(result.rows[0].stored_kind,'strength')
+  assert.equal(result.rows[0].proposed_kind,'bike')
+  assert.equal((await audit(owner,plan,'strength')).rows.length,0)
+  assert.equal((await audit(owner,randomUUID(),'bike')).rows.length,0)
+  assert.equal((await audit(other,plan,'bike')).rows.length,0)
 })

@@ -32,6 +32,17 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
         return readWorkoutSession(tx, rows[0].id, planId as string)
       })
     },
+    async measurement(principal: TrainingPrincipal, id: string) {
+      assertTrainingAccess(principal, 'training.read')
+      return database.transaction(principal.subject, async tx => {
+        const {rows} = await tx.query<Omit<BodyMeasurement,'athlete_id'>>(`
+          SELECT m.id,m.kind,m.value,m.unit,m.measured_at,m.time_zone,m.source,m.revision
+          FROM stunna.body_measurements m JOIN stunna.athletes a ON a.id=m.athlete_id
+          WHERE a.auth0_sub=$1 AND m.id=$2`, [principal.subject,id])
+        if (!rows[0]) throw new ApiError(404,'Measurement unavailable')
+        return rows[0]
+      })
+    },
     async read(principal: TrainingPrincipal, limit = 50, offset = 0): Promise<TrainingHistory> {
       assertTrainingAccess(principal, 'training.read')
       if (!Number.isInteger(limit) || limit < 1 || limit > 100 || !Number.isInteger(offset) || offset < 0 || offset > 10000) {

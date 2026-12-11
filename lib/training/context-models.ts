@@ -4,7 +4,7 @@ export const contextDate = z.iso.date().refine(date => date >= '1901-01-01' && d
 export const coachingWeekStart = contextDate.refine(date => new Date(date+'T12:00:00Z').getUTCDay() <= 1,
   'Use Sunday for coaching weeks; Monday is supported for legacy weeks')
 export const contextInput = z.strictObject({ date: contextDate.optional() })
-const exerciseKey = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
+export const exerciseKey = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)
 const target = z.strictObject({
   value: z.number().positive().max(2000),
   unit: z.enum(['lb', 'kg', 'mph', 'km/h']),

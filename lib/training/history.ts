@@ -2,14 +2,15 @@ import 'server-only'
 import { z } from 'zod'
 import { ApiError } from '../private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
-import { contextDate, localTrainingDate } from './context-models'
-import { getTrainingDatabase, type TrainingDatabase } from './database'
+import { contextDate, exerciseKey, localTrainingDate } from './context-models'
+import { getTrainingDatabase, type TrainingDatabase, type Queryable } from './database'
 
 // Historical lookup shares the existing owner-scoped transaction and RLS boundary.
 // It does not turn retrospective observations into pinned live workout sessions.
 export const historyFields = z.strictObject({
   fromDate: contextDate.optional(),
   toDate: contextDate.optional(),
+  exerciseKey: exerciseKey.optional(),
   query: z.string().trim().min(1).max(80).optional(),
   category: z.enum(['all', 'workouts', 'benchmarks', 'measurements', 'blocks']).default('all'),
   limit: z.number().int().min(1).max(50).default(25),
@@ -18,11 +19,12 @@ export const historyFields = z.strictObject({
 export const historyInput = historyFields.refine(
   v => !v.fromDate || !v.toDate || v.fromDate <= v.toDate,
   { message: 'fromDate must be on or before toDate' },
-)
+).refine(v => !v.exerciseKey || (!v.query && ['all','workouts','benchmarks'].includes(v.category)),
+  'Use exerciseKey with workouts or benchmarks and without a text query')
 
 export type TrainingHistoryItem = {
   id: string
-  category: 'workout' | 'benchmark' | 'measurement' | 'block'
+  category: 'strength_set' | 'workout' | 'benchmark' | 'measurement' | 'block'
   date: string
   timestamp: string | null
   timePrecision: 'recorded' | 'standardized_noon' | 'stored'
@@ -129,6 +131,51 @@ function workoutProvenance(row: WorkoutRow) {
   return {source:'reviewed_import', sourceReference, timePrecision}
 }
 
+// Page the union in PostgreSQL. The stable session/occurrence/ordinal order is
+// independent of correction IDs. Only logged values supply reps, load and effort.
+async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.infer<typeof historyFields>, key: string) {
+  const { rows } = await tx.query<TrainingHistoryItem & { observed: Date }>(`
+    WITH current_sets AS (
+      SELECT DISTINCT ON (e.session_id, e.item_key)
+        e.id, e.session_id, e.occurrence_id, e.set_ordinal, e.revision, e.value, e.source,
+        e.recorded_at, a.started_at, a.status, exercise.value AS movement
+      FROM stunna.actual_sessions a
+      CROSS JOIN LATERAL jsonb_array_elements(a.prescription_snapshot->'occurrences') o
+      CROSS JOIN LATERAL (SELECT a.prescription_snapshot->'exercises'->((o->>'exercise')::int) AS value) exercise
+      JOIN stunna.session_entries e ON e.athlete_id=a.athlete_id AND e.session_id=a.id
+        AND e.occurrence_id::text=o->>'id' AND e.kind='strength_set'
+      WHERE a.athlete_id=$1 AND o->>'type'='exercise' AND exercise.value->>'key'=$2
+        AND $8 <> 'benchmarks'
+        AND ($3::date IS NULL OR (a.started_at AT TIME ZONE $5)::date >= $3)
+        AND ($4::date IS NULL OR (a.started_at AT TIME ZONE $5)::date <= $4)
+      ORDER BY e.session_id,e.item_key,e.revision DESC
+    ), evidence AS (
+      SELECT id, started_at AS observed, 'strength_set' AS category, movement->>'name' AS label,
+        source, NULL::text AS "sourceReference", 'recorded' AS "timePrecision",
+        session_id AS grouping, occurrence_id AS occurrence, set_ordinal AS ordinal,
+        jsonb_build_object('sessionId',session_id,'sessionStatus',status,'occurrenceId',occurrence_id,
+          'exerciseKey',$2::text,'setOrdinal',set_ordinal,'actual',value,'revision',revision,
+          'recordedAt',recorded_at,'comparisonContext',movement->>'comparisonContext',
+          'equipment',movement->>'equipment') AS details
+      FROM current_sets
+      UNION ALL
+      SELECT id, performed_at, 'benchmark', exercise_key, source, source_reference,
+        CASE WHEN source='reviewed_import' AND strpos(source_reference,':noon')>0 THEN 'standardized_noon' ELSE 'stored' END,
+        id,NULL::uuid,0,jsonb_build_object('performance',performance,'verificationStatus',verification_status,
+          'comparisonContext',comparison_context)
+      FROM stunna.exercise_benchmarks WHERE athlete_id=$1 AND exercise_key=$2
+        AND ($3::date IS NULL OR (performed_at AT TIME ZONE $5)::date >= $3)
+        AND ($4::date IS NULL OR (performed_at AT TIME ZONE $5)::date <= $4)
+    )
+    SELECT id,observed,category,label,source,"sourceReference","timePrecision",details FROM evidence
+    ORDER BY observed DESC,category,grouping,occurrence,ordinal,id LIMIT $6 OFFSET $7`,
+    [athlete.id,key,filters.fromDate ?? null,filters.toDate ?? null,athlete.time_zone,filters.limit+1,filters.offset,filters.category])
+  return { records: rows.slice(0,filters.limit).map(({observed,...row}) => ({
+    ...row, date:itemDate(observed,athlete.time_zone), timestamp:instant(observed),
+  })), hasMore:rows.length > filters.limit, limit:filters.limit, offset:filters.offset, timeZone:athlete.time_zone,
+    limitation:'Exact keys cover saved strength sets and keyed benchmarks. Narrative-only sessions have no structured set identity.' }
+}
+
 export function createTrainingHistoryReader(database: () => TrainingDatabase = getTrainingDatabase) {
   return async (principal: TrainingPrincipal, input: unknown) => {
     if (process.env.STUNNA_ENABLED !== 'true') throw new ApiError(404, 'Not found')
@@ -145,6 +192,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       )
       const athlete = athletes[0]
       if (!athlete) return { records: [] as TrainingHistoryItem[], hasMore: false, limit: filters.limit, offset: filters.offset, timeZone: null }
+      if (filters.exerciseKey) return readExerciseHistory(tx, athlete, filters, filters.exerciseKey)
       const params = [
         athlete.id, filters.fromDate ?? null, filters.toDate ?? null,
         athlete.time_zone, filters.query?.toLowerCase() ?? null, cap,
