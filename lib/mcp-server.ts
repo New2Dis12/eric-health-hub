@@ -4,6 +4,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { ApiError } from '@/lib/private-api'
 import { mcpResourceMetadataUrl } from '@/lib/mcp-resource'
+import { readRecoveryRange } from '@/lib/oura-dashboard'
 import { getOuraTestResultFromStore } from '@/lib/oura-data'
 import { garminDateRange, getGarminActivities, getGarminActivityFit } from '@/lib/garmin'
 import { getTrainingContext } from '@/lib/training/context'
@@ -47,9 +48,15 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     {
       title: 'Get Oura summary',
       description:
-        "Returns Eric's latest Oura readiness score, sleep score, activity score, and resting heart rate, with the date of each measurement.",
-      inputSchema: {},
-      outputSchema: summarySchema,
+        "Returns Eric's latest Oura readiness score, sleep score, activity score, and resting heart rate, with the date of each measurement. Supply dateRange for up to 31 inclusive Chicago calendar days. In range mode the summary fields are the latest available observations inside the range. Null means unavailable.",
+      inputSchema: { dateRange:z.strictObject({startDate:z.iso.date(),endDate:z.iso.date()}).optional() },
+      outputSchema: {...summarySchema, history:z.object({
+        status:z.string(), checks:z.array(z.object({name:z.string(),status:z.number()})),
+        fields:z.record(z.string(),z.object({unit:z.string(),source:z.string()})),
+        days:z.array(z.object({day:z.string(), readinessScore:z.number().nullable(),sleepScore:z.number().nullable(),
+          activityScore:z.number().nullable(),restingHeartRate:z.number().nullable(),hrv:z.number().nullable(),
+          sleepDuration:z.number().nullable(),sleepEfficiency:z.number().nullable()})).max(31),
+      }).optional()},
       annotations: {
         title: 'Get Oura summary',
         readOnlyHint: true,
@@ -58,7 +65,28 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
         openWorldHint: true,
       },
     },
-    async () => {
+    async ({dateRange}) => {
+      if (dateRange) {
+        try {
+          const {days,status,checks,checkedAt}=await readRecoveryRange(dateRange.startDate,dateRange.endDate)
+          if (!checkedAt) return errorResult('Oura historical data unavailable. Check the connection and retry.')
+          const latest=(key:'readinessScore'|'sleepScore'|'activityScore'|'restingHeartRate')=>{
+            const row=days.slice().reverse().find(d=>d[key]!==null)
+            return {value:row?.[key]??null,date:row?.day??null}
+          }
+          const fields={
+            readinessScore:{unit:'score/100',source:'daily_readiness.score'},sleepScore:{unit:'score/100',source:'daily_sleep.score'},
+            activityScore:{unit:'score/100',source:'daily_activity.score'},restingHeartRate:{unit:'bpm',source:'sleep.lowest_heart_rate'},
+            hrv:{unit:'ms',source:'sleep.average_hrv'},sleepDuration:{unit:'s',source:'sleep.total_sleep_duration'},
+            sleepEfficiency:{unit:'%',source:'sleep.efficiency'},
+          }
+          const summary={readinessScore:latest('readinessScore'),sleepScore:latest('sleepScore'),activityScore:latest('activityScore'),
+            restingHeartRate:{...latest('restingHeartRate'),unit:'bpm' as const},retrievedAt:checkedAt,history:{days,status,checks,fields}}
+          const text=JSON.stringify(summary)
+          if (Buffer.byteLength(text)>64*1024) return errorResult('Reduce the historical date range.')
+          return {structuredContent:summary,content:[{type:'text' as const,text}]}
+        } catch {return errorResult('Use a valid range of 1 to 31 days ending no later than today, or retry the Oura connection.')}
+      }
       const result = await getOuraTestResultFromStore()
 
       if (result.status === 'not_connected') {

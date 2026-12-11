@@ -2,10 +2,10 @@
   "issue": 94,
   "owner": "codex-d4076c23-176b-4e40-9f2a-fbd286c18712",
   "epoch": 1,
-  "state": "in-progress",
+  "state": "review",
   "spec": "4adf3c8bc6335594766bae4ab7507b270b678bc473a13ac42507d0b9e470014f",
   "attempts": 0,
-  "heartbeat": "2026-12-11T02:59:22.557185+00:00",
-  "expires": "2026-12-11T03:54:22.557185+00:00",
-  "checkpoint": "Historical Oura recovery"
+  "heartbeat": "2026-12-11T03:01:56.046983+00:00",
+  "expires": "2026-12-11T03:56:56.046983+00:00",
+  "checkpoint": "Synthetic tests, typecheck and optimized build passed. Awaiting independent review."
 }
