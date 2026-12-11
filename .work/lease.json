@@ -2,10 +2,10 @@
   "issue": 101,
   "owner": "codex-8121d0b6-653a-4b6e-8aff-5ed8a4ab3e3c",
   "epoch": 1,
-  "state": "in-progress",
+  "state": "review",
   "spec": "0b998088488890f4606d3df30ffb1c6f866091e7670e66bc9e0ff3f0fd72486c",
   "attempts": 0,
-  "heartbeat": "2026-12-11T20:01:30.588933+00:00",
-  "expires": "2026-12-11T20:56:30.588933+00:00",
-  "checkpoint": "Cardio column visibility"
+  "heartbeat": "2026-12-11T20:05:44.174416+00:00",
+  "expires": "2026-12-11T21:00:44.174416+00:00",
+  "checkpoint": "Cardio column implementation and synthetic validation complete"
 }

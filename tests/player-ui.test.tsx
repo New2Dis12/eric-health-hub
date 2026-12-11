@@ -182,7 +182,7 @@ test("mobile component hierarchy has unsaved upper-bound proposed reps, native h
   );
   const cardioRows = tree.root.findAll((node) => node.type === "div" && node.props.className === "cardioRow");
   assert.deepEqual(cells(rows[0]), ["Completion", "Set", "Load (lb)", "Reps", "Edit"]);
-  assert.deepEqual(cells(cardioRows[0]), ["Time", "Segment", "Speed", "Incline"]);
+  assert.deepEqual(cells(cardioRows[0]), ["Time", "Segment"]);
   assert.deepEqual(cardioRows.slice(1).map((row) => row.findAllByType("span")[0].props.children), ["00:00–01:00", "01:00–01:30", "01:30–02:30", "02:30–03:00"]);
   assert.deepEqual(cells(rows[1]).filter((_, i) => i !== 1), ["Log Set 1", "—", 10, "Edit"]);
   assert.equal(tree.root.findAllByType("input").length, 0);
@@ -586,8 +586,8 @@ test("steady rows retain pinned output and unknown interval durations invalidate
   });
   assert.deepEqual(time(), ["Time", "00:00–10:00", "10:00–11:00", "", "01:00", ""]);
   assert.match(text(tree), /500–600 sec\/mi/);
-  assert.match(text(tree), /7–8 mph/);
-  assert.doesNotMatch(text(tree), /\(mph\)/);
+  assert.match(text(tree), /7–8/);
+  assert.match(text(tree), /Speed \(mph\)/);
   assert.doesNotMatch(text(tree), /sec\/500m/);
   assert.equal(rows().flatMap((row) => row.findAllByType("button")).length, 0);
   const steady = structuredClone(planned);
@@ -634,8 +634,8 @@ test("steady cycling keeps its bike columns and cross-modality running warmup ta
       return cell.props.role === "columnheader" ? cell.props["aria-label"] ?? cell.props.children : cell.props.children;
     })));
   assert.deepEqual(tables, [
-    [["Time", "Segment", "Speed (mph)", "Incline"], ["02:00", "Run warm-up", "4–5", ""]],
-    [["Time", "Segment", "Output", "RPM", "Resistance"], ["10:00", "Steady bike", "120–160 W", "75–90", ""]],
+    [["Time", "Segment", "Speed (mph)"], ["02:00", "Run warm-up", "4–5"]],
+    [["Time", "Segment", "Output", "RPM"], ["10:00", "Steady bike", "120–160 W", "75–90"]],
   ]);
   assert.equal(tree.root.findAllByType("textarea").length, 2);
   await act(async () => tree.unmount());
@@ -1133,7 +1133,7 @@ test("cycling groups contiguous native phases, retaining unknown clocks, instruc
   assert.deepEqual(phases.map(n=>n.findByType('strong').children[0]),['Main Set','Transition','Main Set','Cooldown'])
   assert.deepEqual(phases.map(header),[['00:00–01:20','01:20'],['01:20–—','—'],['—–—','01:00'],['—–—','00:20']])
   assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').filter(r=>r.findAllByType('td').length>1).map(r=>r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','Transition cue','W3','Finish'])
-  assert.match(text(tree),/75–86/);assert.match(text(tree),/RPM/);
+  assert.match(text(tree),/75–86/);assert.doesNotMatch(text(tree),/RPM/);
   assert.match(text(tree),/Second cue/);assert.match(text(tree),/0 level/);assert.match(text(tree),/0 %/)
   await act(async()=>tree.unmount())
 })
@@ -1167,3 +1167,53 @@ test("cycling codes count prescribed work and recovery independently across bloc
   assert.deepEqual(snapshot,original)
   await act(async()=>tree.unmount())
 })
+
+test("cardio columns use only finite pinned row targets across modalities and session states", async () => {
+  type Segment = import("../lib/training/context-models").Segment;
+  type Target = Segment["targets"][number];
+  const speed: Target = {metric:"speed", unit:"mph", range:{min:6,max:7}};
+  const pace: Target = {metric:"pace", unit:"sec/mi", range:{min:540,max:540}};
+  const incline: Target = {metric:"incline", unit:"%", range:{min:0,max:0}};
+  const distance: Target = {metric:"distance", unit:"m", range:{min:400,max:400}};
+  const stroke: Target = {metric:"stroke_rate", unit:"spm", range:{min:20,max:22}};
+  const split: Target = {metric:"rowing_split", unit:"sec/500m", range:{min:120,max:125}};
+  const cases: [Segment["modality"] | "swim", Target[], string[], string[]][] = [
+    ["run", [speed], ["Speed (mph)"], ["6–7"]],
+    ["run", [pace], ["Pace"], ["540 sec/mi"]],
+    ["run", [incline], ["Incline"], ["0%"]],
+    ["run", [speed,{...speed,unit:"km/h"},pace,distance], ["Speed","Pace","Target"], ["6–7 mph · 6–7 km/h","540 sec/mi","distance 400 m"]],
+    ["run", [{...speed,range:null}], [], []],
+    ["row", [distance], ["Distance"], ["400 m"]],
+    ["row", [stroke], ["SPM"], ["20–22"]],
+    ["row", [split], ["Split /500m"], ["02:00–02:05"]],
+    ["row", [{...split,range:{min:0,max:Infinity}}], [], []],
+    ["bike", [{metric:"resistance",unit:"level",range:{min:0,max:2}}], ["Resistance"], ["0–2 level"]],
+    ["ski", [distance], ["Target"], ["distance 400 m"]],
+    ["swim", [distance], ["Target"], ["distance 400 m"]],
+    ["other", [], [], []],
+  ];
+  for (const [modality, targets, headers, values] of cases) {
+    for (const status of ["in_progress","completed"] as const) {
+      const pinned = structuredClone(workout);
+      pinned.status = status;
+      const segments = pinned.snapshot!.exercises[1].intervalBlocks![0].segments;
+      const segmentModality = modality === "swim" ? "other" : modality;
+      if (modality === "swim") pinned.snapshot!.kind = "swim";
+      segments[0] = {...segments[0], modality:segmentModality, targets};
+      segments[1] = {...segments[1], modality:segmentModality};
+      const before = structuredClone(pinned);
+      let tree!: ReactTestRenderer;
+      await act(async () => {tree = create(<PlayerView workout={pinned} data={{...data,status}} busy={false}
+        save={async () => assert.fail("prescription display wrote a result")} changed={()=>{}} />)});
+      const table = tree.root.findByProps({"aria-label":"Prescribed cardio"});
+      const rows = table.findAllByProps({role:"row"}).map(row=>row.children.map(cell=>
+        typeof cell === "string" ? cell : cell.props["aria-label"] ?? cell.props.children));
+      assert.deepEqual(rows[0], ["Time","Segment",...headers]);
+      assert.deepEqual(rows[1].slice(2), values);
+      assert.deepEqual(rows[2].slice(2), headers.map(()=>""));
+      assert.equal(rows.length, 5);
+      assert.deepEqual(pinned,before);
+      await act(async()=>tree.unmount());
+    }
+  }
+});

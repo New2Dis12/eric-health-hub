@@ -291,6 +291,29 @@ try {
       await writeFile(join(process.env.SCREENSHOT_DIR, `stunna-cardio-${width}.png`), Buffer.from(data, "base64"));
     }
     console.log(JSON.stringify(evidence));
+    let fullTime;
+    for (const mode of ["both","cadence-only","targetless"]) {
+      await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling="+mode+"&status=finalized"},sessionId);
+      await until("document.querySelector('tbody tr:last-child') && document.fonts.check('16px Geist')");
+      await evaluate("document.querySelectorAll('details:has(table)').forEach(card=>card.open=true)");
+      await until("document.querySelectorAll('table')[1].style.fontSize!==''");
+      const dimensions=await evaluate(`Array.from(document.querySelectorAll('table'), table=>({
+        headers:Array.from(table.tHead.rows[0].cells,c=>c.firstChild.textContent),
+        time:table.tHead.rows[0].cells[0].offsetWidth,
+        overflow:table.parentElement.scrollWidth-table.parentElement.clientWidth
+      }))`);
+      assert.ok(dimensions.every(d=>d.overflow===0));
+      if(mode!=="both"){
+        const expected=mode==="targetless"?["Time","Seg."]:["Time","Seg.","RPM"];
+        assert.ok(dimensions.every(d=>JSON.stringify(d.headers)===JSON.stringify(expected)));
+        assert.ok(dimensions[1].time>fullTime);
+        if(process.env.SCREENSHOT_DIR){
+          const shot=await send("Page.captureScreenshot",{format:"png"},sessionId);
+          await writeFile(join(process.env.SCREENSHOT_DIR,mode+"-"+width+".png"),Buffer.from(shot.data,"base64"));
+        }
+      } else fullTime=dimensions[1].time;
+      console.log(JSON.stringify({width,mode,main:dimensions[1]}));
+    }
     for (const status of ["active","finalized"]) {
       for (const mode of ["neither","rpm","res","both"]){
         await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling="+mode+"&status="+status},sessionId);

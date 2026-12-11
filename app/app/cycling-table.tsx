@@ -1,3 +1,4 @@
+import { hasNumericTarget } from './cardio-target'
 import { Fragment, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import type { SessionSnapshot } from '@/lib/training/session'
 import type { MetricTarget, Segment } from '@/lib/training/context-models'
@@ -119,7 +120,7 @@ function PhaseTable({section,metrics,resUnit,mixedIntensity}:{mixedIntensity:boo
         <td>{r.start!==null && r.end!==null ? clockRange(r.start,r.end) : r.durationSeconds!==null ? durationClock(r.durationSeconds) : '—'}</td>
         <td className={prefix?undefined:styles.segmentLabel} aria-describedby={details.length?tableId+'-cue-'+i:undefined}
           aria-label={prefix?segment+' · '+(label || codeNames[prefix]):undefined}>{segment}</td>
-        {metrics.map(m=><td key={m}>{r.targets.filter(t=>t.metric===m && t.range).map(t=>
+        {metrics.map(m=><td key={m}>{r.targets.filter(t=>t.metric===m && hasNumericTarget(t)).map(t=>
           rangeText(t)+(m==='resistance'&&!resUnit?' '+t.unit:'')).join(' / ')}</td>)}
       </tr>{details.length>0 && <tr><td colSpan={2+metrics.length} className={styles.segmentDetails}
         id={tableId+'-cue-'+i}>{details.join(' · ')}</td></tr>}</Fragment>)}</tbody></table></div>
@@ -133,10 +134,9 @@ export function CyclingTable({snapshot}:{snapshot:SessionSnapshot}) {
   // An interval prescription may also carry exercise-wide targets. Keep their
   // scope explicit instead of silently assigning them to every segment.
   const exerciseTargets=snapshot.exercises.filter(e=>e.intervalBlocks?.length && (e.targets?.length || e.target))
-  const targets=[...sections.flatMap(section=>section.rows.flatMap(row=>row.targets)),
-    ...exerciseTargets.flatMap(e=>e.targets ?? [])]
-  const metrics=metricOrder.filter(m=>m==='power'||targets.some(t=>t.metric===m && t.range))
-  const units=new Set(targets.filter(t=>t.metric==='resistance' && t.range).map(t=>t.unit))
+  const targets=sections.flatMap(section=>section.rows.flatMap(row=>row.targets)).filter(hasNumericTarget)
+  const metrics=metricOrder.filter(m=>targets.some(t=>t.metric===m))
+  const units=new Set(targets.filter(t=>t.metric==='resistance').map(t=>t.unit))
   return <div className={styles.bikeGrid}>
     {exerciseTargets.map((e,i)=><details key={i}><summary>{e.name} · Exercise targets</summary>
       <ul>{e.target && <li>{e.target.value} {e.target.unit}</li>}
