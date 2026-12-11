@@ -1,3 +1,6 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js"
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
+import { createEricHealthMcpServer } from "../lib/mcp-server"
 import assert from 'node:assert/strict'
 import { test, afterEach, mock } from 'node:test'
 import { getValidOuraAccessToken, type StoredOuraTokens } from '../lib/oura-tokens'
@@ -74,4 +77,22 @@ test('upstream Oura 401 forces one refresh and retries summary', async () => {
   const fixture = providerFixture(false, true)
   assert.equal((await getOuraTestResultFromStore()).status, 'success')
   assert.equal(fixture.getRefreshes(), 1)
+})
+
+test('Oura MCP preserves latest summary contract and returns dated historical metrics after refresh', async()=>{
+  const fixture=providerFixture(false,true)
+  const server=createEricHealthMcpServer(), client=new Client({name:'synthetic',version:'1'})
+  const [a,b]=InMemoryTransport.createLinkedPair()
+  await Promise.all([server.connect(a),client.connect(b)])
+  try {
+    const result=await client.callTool({name:'get_oura_summary',arguments:{dateRange:{startDate:'2026-01-01',endDate:'2026-01-02'}}})
+    assert.notEqual(result.isError,true)
+    const data=JSON.parse((result.content as {text:string}[])[0].text)
+    assert.deepEqual(data.history.days.map((d:{restingHeartRate:number|null})=>d.restingHeartRate),[60,null])
+    assert.equal(data.history.fields.restingHeartRate.unit,'bpm')
+    assert.equal(fixture.getRefreshes(),1)
+    const latest=await client.callTool({name:'get_oura_summary',arguments:{}})
+    assert.notEqual(latest.isError,true)
+    assert.deepEqual(Object.keys(latest.structuredContent!).sort(),['activityScore','readinessScore','restingHeartRate','retrievedAt','sleepScore'])
+  } finally {await client.close();await server.close()}
 })

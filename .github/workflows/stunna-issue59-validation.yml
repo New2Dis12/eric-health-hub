@@ -12,6 +12,7 @@ on:
       - work/issue-91
       - work/issue-95
       - work/issue-93
+      - work/issue-94
 
 permissions:
   contents: read

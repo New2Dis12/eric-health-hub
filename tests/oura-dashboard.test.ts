@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, mock, test } from 'node:test'
-import { chicagoDay, dashboardModel, readDashboard, selectDay, shiftDay, type Collections } from '../lib/oura-dashboard'
+import { chicagoDay, dashboardModel, readDashboard, readRecoveryRange, selectDay, shiftDay, type Collections } from '../lib/oura-dashboard'
 
 afterEach(() => mock.restoreAll())
 const day = '2026-01-02'
@@ -69,4 +69,22 @@ test('disconnected reads skip provider, pagination cycles fail closed and all-fa
   assert.equal(failed.status,'partial')
   assert.equal(failed.checkedAt,null)
   assert.equal(fetch.mock.callCount(),8)
+})
+
+test('historical range uses one provider window and preserves missing days and zero after pagination', async () => {
+  let requests=0
+  mock.method(globalThis,'fetch',async (url:URL)=>{
+    requests++
+    assert.equal(url.searchParams.get('start_date'),'2025-12-31')
+    assert.equal(url.searchParams.get('end_date'),'2026-01-03')
+    if(url.pathname.endsWith('/daily_sleep') && !url.searchParams.has('next_token'))
+      return Response.json({data:[{day:'2025-12-31',score:79}],next_token:'next'})
+    return Response.json({data:[{day,score:0}]})
+  })
+  const result=await readRecoveryRange('2025-12-31',day,day,getToken)
+  assert.deepEqual(result.days.map(d=>d.sleepScore),[79,null,0])
+  assert.equal(requests,5)
+  for(const [start,end] of [['2025-12-01',day],[day,'2026-01-03'],[day,'2026-01-01'],['bad',day]])
+    await assert.rejects(readRecoveryRange(start,end,day,getToken))
+  assert.equal(requests,5)
 })

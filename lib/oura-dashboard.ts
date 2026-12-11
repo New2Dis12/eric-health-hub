@@ -22,10 +22,10 @@ export function selectDay(value: unknown, today: string) {
     Number.isFinite(Date.parse(value)) && shiftDay(value, 0) === value ? value : today
 }
 
-async function collection(path: Path, token: string, day: string): Promise<Collection> {
+async function collection(path: Path, token: string, start: string, end: string): Promise<Collection> {
   const url = new URL('https://api.ouraring.com/v2/usercollection/' + path)
-  url.searchParams.set('start_date', shiftDay(day, -6))
-  url.searchParams.set('end_date', shiftDay(day, 1))
+  url.searchParams.set('start_date', start)
+  url.searchParams.set('end_date', shiftDay(end, 1))
   const docs: Doc[] = []
   const seen = new Set<string>()
   for (let page = 0; page < 8; page++) {
@@ -92,24 +92,41 @@ export function dashboardModel(day: string, today: string, data: Collections) {
   }
 }
 
-export async function readDashboard(day: string, today: string, getToken = getValidOuraAccessToken) {
+async function readWindow(start: string, end: string, getToken = getValidOuraAccessToken) {
   const token = await getToken()
   const data = Object.fromEntries(paths.map(p => [p, { docs: [], status: 0 }])) as unknown as Collections
   let status: string = token.status
   if (token.status === 'ok') {
-    await Promise.all(paths.map(async p => { data[p] = await collection(p, token.accessToken, day) }))
+    await Promise.all(paths.map(async p => { data[p] = await collection(p, token.accessToken, start, end) }))
     const denied = paths.filter(p => data[p].status === 401)
     if (denied.length) {
       const refreshed = await getToken({ forceRefresh: true })
       if (refreshed.status === 'ok') {
-        await Promise.all(denied.map(async p => { data[p] = await collection(p, refreshed.accessToken, day) }))
+        await Promise.all(denied.map(async p => { data[p] = await collection(p, refreshed.accessToken, start, end) }))
       }
     }
     if (paths.some(p => [401, 403].includes(data[p].status))) status = 'refresh_failed'
     else if (paths.some(p => data[p].status !== 200)) status = 'partial'
   }
   const checks = paths.map(name => ({ name, status: data[name].status }))
-  return { ...dashboardModel(day, today, data), status, checks,
+  return { data, status, checks,
     checkedAt: checks.some(c => c.status === 200) ? new Date().toISOString() : null }
+}
+export async function readDashboard(day: string, today: string, getToken = getValidOuraAccessToken) {
+  const { data, ...health } = await readWindow(shiftDay(day,-6), day, getToken)
+  return { ...dashboardModel(day,today,data), ...health }
+}
+
+export async function readRecoveryRange(start: string, end: string, today = chicagoDay(new Date()), getToken = getValidOuraAccessToken) {
+  if (selectDay(start,today) !== start || selectDay(end,today) !== end || start > end || shiftDay(start,30) < end)
+    throw new Error('Expected a historical range of 1 to 31 calendar days')
+  const {data,...health} = await readWindow(start,end,getToken)
+  const days = []
+  for (let day=start;day<=end;day=shiftDay(day,1)) {
+    const model = dashboardModel(day,today,data)
+    days.push({day,readinessScore:model.readiness,sleepScore:model.sleep,activityScore:model.week[6].score,
+      restingHeartRate:model.resting,hrv:model.hrv,sleepDuration:model.duration,sleepEfficiency:model.efficiency})
+  }
+  return {...health,days}
 }
 export type DashboardData = Awaited<ReturnType<typeof readDashboard>>
