@@ -1,0 +1,17 @@
+# Historical performance and import integrity
+
+Use `get_training_history` with an exact stable `exerciseKey` and an optional date range. Each strength-set row carries its saved session, occurrence, ordinal, current entry revision, recorded time, exercise context and athlete-entered values. Compare variants, load basis and units before interpreting progression. A missing set has no row. A saved null is unknown. The saved-results reader can show earlier revisions of a particular session. Narrative-only evidence remains available via the existing text search and keyed benchmarks retain their original performance, source reference and verification status.
+
+## Imported modality audit
+
+The history workout label comes from the linked plan’s kind. Legacy imported sessions can have a manual actual-session source. A standardized noon timestamp, a machine name in a note, or a same-day benchmark cannot independently identify the session’s modality. Rowing also lacks a distinct value in the existing planned-session kind enum. Keep such cases unresolved unless a supported classification is justified.
+
+For a private, read-only audit, page workout history over the requested dates, select workout records with reviewed import provenance and reconcile each stable session/plan ID with the original source row. Preserve independent same-day events. Record the raw source reference, stored kind, supported proposed kind, reason and evidence of identity. Run the parameterized SELECT in `scripts/audit/imported-modality.sql` in an owner-scoped read-only transaction for each individually verified discrepancy. It checks the expected kind and both IDs and returns original evidence and revisions. Inspect ambiguous or unlinked records manually. An empty result does not certify the entire import.
+
+Synthetic audit example: the linked import was stored as strength, while its explicitly identified source row records cycling. The candidate is a change of that plan’s kind to bike. The checked SELECT returns one candidate; matching kinds, a wrong session/plan pair and other subjects return none. Any future repair requires separate approval for a specific ID and expected revisions, an authorized audited write, and verification that session ID, linked evidence, notes, source reference and history are preserved. This issue supplies only the read path. Only synthetic classifications and identifiers belong in repository evidence.
+
+## Garmin discovery and measurements
+
+The existing Garmin activity-search route accepts startDate/endDate alongside start/limit. The optional MCP dateRange uses provider-local dates, one page per request, up to 31 inclusive days and at most 50 activities per page. Continue using nextOffset. An out-of-range or undated provider response fails the range check. Default recent listing and known-ID FIT detail retain their existing contracts. Discovery lists recordings; paired evidence totals remain the responsibility of the existing saved-workout reader.
+
+The HTTP training service already records weight and waist observations. The MCP measurement tool requires explicit confirmation of the value, unit, observation time and zone, and both training read/write scopes. A retry must repeat the same payload and idempotency key. The receipt’s ID selects the saved row for readback even when recording an older observation. Training history uses the measurement’s recorded time zone for date filtering.

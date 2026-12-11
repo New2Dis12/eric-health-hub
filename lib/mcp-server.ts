@@ -5,12 +5,12 @@ import { z } from 'zod'
 import { ApiError } from '@/lib/private-api'
 import { mcpResourceMetadataUrl } from '@/lib/mcp-resource'
 import { getOuraTestResultFromStore } from '@/lib/oura-data'
-import { getGarminActivities, getGarminActivityFit } from '@/lib/garmin'
+import { garminDateRange, getGarminActivities, getGarminActivityFit } from '@/lib/garmin'
 import { getTrainingContext } from '@/lib/training/context'
 import { createTrainingHistoryReader, historyFields } from '@/lib/training/history'
 import { contextDate } from '@/lib/training/context-models'
 import type { TrainingPrincipal } from '@/lib/training/auth'
-import { actualsPage, actualsWrite, createMcpTrainingActuals } from '@/lib/training/mcp-actuals'
+import { confirmedMeasurement, actualsPage, actualsWrite, createMcpTrainingActuals } from '@/lib/training/mcp-actuals'
 import { weeklyIntentFields, approvedWorkoutFields } from '@/lib/training/models'
 import { trainingService } from '@/lib/training/service'
 import { sourceLinkInput } from '@/lib/training/source-evidence-models'
@@ -91,9 +91,10 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
       'get_garmin_activities',
       {
         title: 'Get Garmin activities',
-        description: 'List recent Garmin workouts, or supply an activityId from the list to download and decode original FIT telemetry on demand. Returns timestamp, heart rate, speed, pace, cadence, power, distance, running dynamics and native FIT laps when recorded. Sample and lap pages are independently bounded; use nextStartSeconds and nextLapStartIndex to continue.',
+        description: 'List recent Garmin workouts, supply dateRange for a page of up to 31 local calendar days (continue with nextOffset), or supply an activityId from the list to download and decode original FIT telemetry on demand. Returns timestamp, heart rate, speed, pace, cadence, power, distance, running dynamics and native FIT laps when recorded. Sample and lap pages are independently bounded; use nextStartSeconds and nextLapStartIndex to continue.',
         inputSchema: {
           limit: z.number().int().min(1).max(50).default(20),
+          dateRange: garminDateRange.optional(),
           activityId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER).optional()
             .describe('When supplied, retrieve FIT telemetry for this activity instead of listing workouts.'),
           everySeconds: z.number().int().min(1).max(300).default(1)
@@ -113,10 +114,11 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
           openWorldHint: true,
         },
       },
-      async ({ limit, activityId, everySeconds, maxSamples, startSeconds, lapStartIndex, maxLaps }) => {
+      async ({ limit, dateRange, activityId, everySeconds, maxSamples, startSeconds, lapStartIndex, maxLaps }) => {
         try {
+          if (activityId !== undefined && dateRange) return errorResult('Choose date discovery or one FIT activity ID.')
           const activities = activityId === undefined
-            ? await getGarminActivities(limit)
+            ? await getGarminActivities(limit,dateRange)
             : await getGarminActivityFit(activityId, everySeconds, maxSamples, startSeconds, lapStartIndex, maxLaps)
           const text = JSON.stringify(activities)
           if (Buffer.byteLength(text, 'utf8') > 512 * 1024) {
@@ -203,6 +205,19 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
         return { structuredContent: result, content: [{ type: 'text' as const, text: data }] }
       } catch { return errorResult('Saved workout results unavailable or access denied.') }
     })
+    if (principal.scopes.includes('training.read') && principal.scopes.includes('training.write')) {
+      server.registerTool('record_body_measurement', {
+        title:'Record an owner-confirmed weight or waist measurement',
+        description:'Only after explicit owner confirmation of the exact measured value, unit, time and time zone. Reuse the same idempotency key and payload on retry. Returns the saved measurement from storage.',
+        inputSchema:confirmedMeasurement.shape,
+        annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+      },async input => {
+        try {
+          const saved=await actuals.recordMeasurement(principal,input)
+          return {structuredContent:{...saved,measured_at:new Date(saved.measured_at).toISOString()},content:[{type:'text' as const,text:JSON.stringify(saved)}]}
+        } catch {return errorResult('Measurement or readback unconfirmed. Verify approval, scopes and values. Retry the original request and key after an uncertain response.')}
+      })
+    }
     if (principal.scopes.includes('training.write')) {
       const publisher = options.publishingAdapter ?? createMcpTrainingPublisher()
       server.registerTool('save_weekly_training_intent', {
@@ -257,7 +272,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     const historyReader = options.historyReader ?? createTrainingHistoryReader()
     server.registerTool('get_training_history', {
       title: 'Search saved Stunna training history',
-      description: 'Search athlete-owned workout, exercise benchmark, weight/waist, and training-block history by date/range, exercise or metric, and category. Returns bounded chronological records with provenance and saved-session IDs for detailed reads. No known workout ID required. Workout details.rpe is the saved session-level effort. The workouts filter also includes benchmarks; use category=workout on returned records when counting sessions. standardized_noon denotes a date anchor. stored means observed time precision is unknown, including for measurements without import metadata.',
+      description: 'Search athlete-owned workout, exercise benchmark, weight/waist, and training-block history by date/range, exercise or metric, and category. Returns bounded chronological records with provenance and saved-session IDs for detailed reads. Use exerciseKey for exact pinned-key latest logged sets and keyed benchmarks across dates. Preserve load basis, units and comparison context. Legacy narrative evidence is searchable with query but cannot establish individual sets. No known workout ID required. Workout details.rpe is the saved session-level effort. The workouts filter also includes benchmarks; use category=workout on returned records when counting sessions. standardized_noon denotes a date anchor. stored means observed time precision is unknown, including for measurements without import metadata.',
       inputSchema: historyFields.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['training.read'] }] },

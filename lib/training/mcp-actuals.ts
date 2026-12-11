@@ -2,6 +2,7 @@ import 'server-only'
 import { z } from 'zod'
 import { ApiError } from '@/lib/private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
+import { measurementSchema } from './models'
 import { logFields } from './logging-models'
 import { trainingService, type createTrainingService } from './service'
 
@@ -32,9 +33,23 @@ export const actualsWrite = z.strictObject({
     z.strictObject({kind:z.literal('workout_note'),notes:z.string().max(4000)}),
   ]),
 })
+export const confirmedMeasurement = z.strictObject({
+  ownerConfirmed: z.literal(true), measurement: measurementSchema, idempotencyKey: z.uuid(),
+  reason: z.string().trim().min(1).max(500),
+})
 type Service = ReturnType<typeof createTrainingService>
 export function createMcpTrainingActuals(service: () => Service = trainingService) {
   return {
+    async recordMeasurement(principal: TrainingPrincipal, input: z.infer<typeof confirmedMeasurement>) {
+      assertTrainingAccess(principal, 'training.read')
+      assertTrainingAccess(principal, 'training.write')
+      if (process.env.STUNNA_ENABLED !== 'true') throw new ApiError(404,'Not found')
+      const {measurement,reason,idempotencyKey} = confirmedMeasurement.parse(input)
+      const training = service()
+      const receipt = await training.write(principal,{operation:'record_observation',measurement,reason,idempotencyKey})
+      if (!receipt.measurementId) throw new ApiError(409,'Measurement receipt unavailable')
+      return training.measurement(principal,receipt.measurementId)
+    },
     async read(principal: TrainingPrincipal, input: z.infer<typeof actualsPage>) {
       assertTrainingAccess(principal, 'training.read')
       if (process.env.STUNNA_ENABLED !== 'true') throw new ApiError(404,'Not found')

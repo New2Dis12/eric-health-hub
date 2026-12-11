@@ -1,5 +1,6 @@
 
 import 'server-only'
+import { z } from 'zod'
 import { Redis } from '@upstash/redis'
 import { readLimitedResponse } from './limited-response'
 import { decodeGarminFitArchive } from './fit-activity'
@@ -177,16 +178,34 @@ async function garminGet(path: string, binary = false): Promise<unknown> {
   throw new Error('Garmin authorization failed')
 }
 
-export async function getGarminActivities(limit = 20) {
+export const garminDateRange = z.strictObject({
+  startDate: z.iso.date(), endDate: z.iso.date(), offset: z.number().int().min(0).max(10000).default(0),
+}).refine(r => r.startDate <= r.endDate && Date.parse(r.endDate)-Date.parse(r.startDate) <= 30*86400000,
+  'Supply an inclusive range of at most 31 days')
+
+export async function getGarminActivities(limit = 20, range?: z.input<typeof garminDateRange>) {
   const count = Math.max(1, Math.min(50, Math.floor(limit)))
   const params = new URLSearchParams({
     start: '0',
     limit: String(count),
   })
 
-  return garminGet(
+  if (range) {
+    const {startDate,endDate,offset} = garminDateRange.parse(range)
+    params.set('startDate', startDate)
+    params.set('endDate', endDate)
+    params.set('start', String(offset))
+  }
+  const result = await garminGet(
     `/activitylist-service/activities/search/activities?${params}`
   )
+  if (!range) return result
+  if (!Array.isArray(result) || result.length > count || result.some(row => {
+    const day = typeof row?.startTimeLocal === 'string' ? row.startTimeLocal.slice(0,10) : ''
+    return !z.iso.date().safeParse(day).success || day < range.startDate || day > range.endDate
+  })) throw new GarminRequestError('activity_response','Unexpected Garmin date range response')
+  const next = (range.offset ?? 0) + count
+  return { activities:result, nextOffset:result.length === count && next <= 10000 ? next : null }
 }
 
 export async function getGarminActivity(activityId: number) {

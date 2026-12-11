@@ -182,3 +182,17 @@ test('MCP retains Oura and only exposes Garmin with feature flag AND authorized 
     }
   }
 })
+
+test('historical discovery is one bounded local-date page, with no FIT downloads', async()=>{
+  mockGarminFetch(async url=>{
+    const query=new URL(String(url))
+    assert.equal(query.pathname,'/activitylist-service/activities/search/activities')
+    assert.deepEqual(Object.fromEntries(query.searchParams),{start:'2',limit:'1',startDate:'2026-10-01',endDate:'2026-10-31'})
+    return Response.json([{activityId:12,startTimeLocal:'2026-10-31 23:59:59'}])
+  })
+  const range={startDate:'2026-10-01',endDate:'2026-10-31',offset:2}
+  assert.deepEqual(await getGarminActivities(1,range),{activities:[{activityId:12,startTimeLocal:'2026-10-31 23:59:59'}],nextOffset:3})
+  await assert.rejects(getGarminActivities(1,{...range,endDate:'2026-11-01'}))
+  mockGarminFetch(async()=>Response.json([{activityId:13,startTimeLocal:'2026-11-01 00:00:00'}]))
+  await assert.rejects(getGarminActivities(1,range),/Unexpected Garmin date range/)
+})
