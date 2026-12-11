@@ -1,11 +1,11 @@
 {
-  "issue": 94,
-  "owner": "codex-d4076c23-176b-4e40-9f2a-fbd286c18712",
+  "issue": 96,
+  "owner": "codex-3de0c200-9b28-4334-932a-6b6c633b3b85",
   "epoch": 1,
-  "state": "review",
-  "spec": "4adf3c8bc6335594766bae4ab7507b270b678bc473a13ac42507d0b9e470014f",
+  "state": "in-progress",
+  "spec": "186f78222401392d99836b09669d913173550bce77b950d170bb4fd3b3fafde1",
   "attempts": 0,
-  "heartbeat": "2026-12-11T03:01:56.046983+00:00",
-  "expires": "2026-12-11T03:56:56.046983+00:00",
-  "checkpoint": "Synthetic tests, typecheck and optimized build passed. Awaiting independent review."
+  "heartbeat": "2026-12-11T03:17:25.553401+00:00",
+  "expires": "2026-12-11T04:12:25.553401+00:00",
+  "checkpoint": "Strategic block lifecycle"
 }
