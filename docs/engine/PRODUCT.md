@@ -100,3 +100,5 @@ Standalone running, cycling and rowing share a direct prescription view, one edi
 ### Strength exercise identity
 
 A contiguous movement and variation in one intended execution block has one stable exercise key, one accordion, one Exercise Notes field and an ordered list of independently logged working sets. Differences in load, reps, RPE, duration or rest belong to the sets. Warm-ups stay with the exercise. Preserve distinct variations and intentionally separate blocks in their prescribed order. Historical split exercises retain their original identities, notes and results.
+
+Cardio prescription tables always show Time and Segment. Show a metric column only when at least one displayed segment prescribes a finite numeric target for it. Zero counts as prescribed. Leave individual missing cells blank. Cycling phase cards share the columns prescribed across the ride. Exercise-wide instructions and recorded results retain their own scope.

@@ -154,6 +154,8 @@ if(mode==="both"){
   const [work,recovery]=example.intervalBlocks[0].segments
   example.intervalBlocks[0]={repeat:6,segments:[{...work,label:"Hard"},recovery,{...work,label:"Moderate"},recovery]}
 }
+if(mode==="cadence-only") example.intervalBlocks[0].segments[0].targets=[target("cycling_cadence","rpm",80,90)]
+if(mode==="targetless") example.intervalBlocks[0].segments[0].targets=[]
 if(mode==="cues"){
   example.warmups[0].label="Easy spin with relaxed shoulders and a light grip on the handlebars"
   example.intervalBlocks[0].segments[0].label="Stay seated and gradually build cadence during the final ten seconds"

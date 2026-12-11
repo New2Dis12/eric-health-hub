@@ -177,22 +177,6 @@
   display: none;
 }
 
-.cardioTable {
-  --cardio-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1.6fr);
-}
-
-.cardioTable[data-cardio="run"] {
-  --cardio-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, .8fr);
-}
-
-.cardioTable[data-cardio="bike"] {
-  --cardio-columns: minmax(0, 61fr) minmax(0, 64fr) minmax(0, 58fr) minmax(0, 34fr) minmax(0, 68fr);
-}
-
-.cardioTable[data-cardio="row"] {
-  --cardio-columns: minmax(0, 56fr) minmax(0, 68fr) minmax(0, 56fr) minmax(0, 41fr) minmax(0, 64fr);
-}
-
 .cardioRow {
   grid-template-columns: var(--cardio-columns);
   font-size: 12px;

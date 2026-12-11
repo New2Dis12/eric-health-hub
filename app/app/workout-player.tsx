@@ -1,9 +1,10 @@
 "use client";
 import { workingSetLabel } from "@/lib/training/workout-summary";
+import { hasNumericTarget } from "./cardio-target";
 import { CyclingTable } from "./cycling-table";
 import { standaloneCardio } from "@/lib/training/standalone-cardio";
 import { WorkoutSourceResults } from "./workout-source-results";
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { WorkoutSession } from "@/lib/training/session";
 import type {
   LogInput,
@@ -440,10 +441,10 @@ const showRange = ({ min, max }: { min: number; max: number }) =>
 type CardioRow = { label: string; duration: number | null; targets: MetricTarget[] };
 const cardioKinds = ["run", "bike", "row", "ski", "swim"];
 const cardioColumns = {
-  run: ["Speed", "Incline"],
-  bike: ["Output", "RPM", "Resistance"],
-  row: ["Distance", "SPM", "Split /500m"],
-  other: ["Target"],
+  run: [["speed", "Speed", 1], ["pace", "Pace", 1], ["incline", "Incline", .8]],
+  bike: [["power", "Output", 58], ["cycling_cadence", "RPM", 34], ["resistance", "Resistance", 68]],
+  row: [["distance", "Distance", 56], ["stroke_rate", "SPM", 41], ["rowing_split", "Split /500m", 64]],
+  other: [],
 } as const;
 
 function cardioLayout(kind: string, rows: CardioRow[], segments: Segment[]) {
@@ -477,39 +478,27 @@ function formattedTarget({ range, unit }: MetricTarget, omitUnit = false) {
   return omitUnit ? showRange(range) : `${showRange(range)}${unit === "%" ? "%" : ` ${unit}`}`;
 }
 
-function runningTarget(targets: MetricTarget[]) {
-  return targets.find(target => target.metric === "speed" && target.range !== null) ??
-    targets.find(target => target.metric === "pace" && target.range !== null);
-}
-
-function cardioTargets(targets: MetricTarget[], layout: keyof typeof cardioColumns, mphHeader: boolean) {
-  const get = (metric: MetricTarget["metric"], omitUnit = false) => {
-    const target = targets.find(item => item.metric === metric && item.range !== null);
-    return target ? formattedTarget(target, omitUnit) : "";
-  };
-  switch (layout) {
-    case "run": {
-      const target = runningTarget(targets);
-      return [target ? formattedTarget(target, mphHeader) : "", get("incline")];
-    }
-    case "bike": return [get("power"), get("cycling_cadence", true), get("resistance")];
-    case "row": return [get("distance"), get("stroke_rate", true), get("rowing_split", true)];
-    default: return [targets.map(target => formattedTarget(target)).filter(Boolean).join(" · ")];
-  }
-}
-
 function CardioRows({ rows, clockStart, intervals, layout }: {
   rows: CardioRow[]; clockStart: number | null; intervals: boolean; layout: keyof typeof cardioColumns;
 }) {
   let clock = clockStart;
-  const speedTargets = layout === "run" ? rows.map(row => runningTarget(row.targets)).filter(target => target !== undefined) : [];
-  const mphHeader = speedTargets.length > 0 && speedTargets.every(target => target.unit === "mph");
+  const numeric = rows.flatMap(row => row.targets.filter(hasNumericTarget));
+  const definitions = cardioColumns[layout];
+  const columns: {metric: MetricTarget["metric"] | "other"; label: string; weight: number}[] =
+    definitions.filter(([metric]) => numeric.some(t => t.metric === metric))
+      .map(([metric, label, weight]) => ({metric, label, weight}));
+  const extra = (target: MetricTarget) => !definitions.some(([metric]) => target.metric === metric);
+  const [time, segment] = layout === "bike" ? [61, 64] : layout === "row" ? [56, 68] : [1.1, 1.2];
+  if (numeric.some(extra)) columns.push({metric:"other", label:"Target", weight:segment});
+  const mphHeader = numeric.filter(t => t.metric === "speed").every(t => t.unit === "mph");
+  const tracks = [time, segment, ...columns.map(c => c.weight)].map(w => `minmax(0, ${w}fr)`).join(" ");
   return (
-    <div role="table" aria-label="Prescribed cardio" data-cardio={layout} className={styles.cardioTable}>
+    <div role="table" aria-label="Prescribed cardio" data-cardio={layout}
+      style={{"--cardio-columns": tracks} as CSSProperties}>
       <div className={styles.cardioRow} role="row">
         <span role="columnheader">Time</span>
         <span role="columnheader">Segment</span>
-        {cardioColumns[layout].map(column => column === "Speed" && mphHeader ? (
+        {columns.map(({label: column}) => column === "Speed" && mphHeader ? (
           <span role="columnheader" aria-label="Speed (mph)" key={column}>
             Speed<span className={styles.cardioUnit}>{" (mph)"}</span>
           </span>
@@ -525,7 +514,11 @@ function CardioRows({ rows, clockStart, intervals, layout }: {
           <div className={styles.cardioRow} role="row" key={index}>
             <span role="cell" className={styles.clock} aria-label={time ? `${range ? "Planned elapsed range" : "Prescribed segment duration"} ${time}` : undefined}>{time}</span>
             <span role="cell">{label}</span>
-            {cardioTargets(targets, layout, mphHeader).map((target, i) => <span role="cell" key={i}>{target}</span>)}
+            {columns.map(({metric}) => <span role="cell" key={metric}>{targets
+              .filter(t => hasNumericTarget(t) && (metric === "other" ? extra(t) : t.metric === metric))
+              .map(t => metric === "other" ? t.metric.replaceAll("_", " ") + " " + formattedTarget(t)
+                : formattedTarget(t, metric === "speed" && mphHeader || ["cycling_cadence","stroke_rate","rowing_split"].includes(metric)))
+              .join(" · ")}</span>)}
           </div>
         );
       })}
@@ -627,7 +620,7 @@ export function PlayerView({
         const blocks = exercise.intervalBlocks ?? [];
         const steadyTargets = [...(exercise.targets ?? [])];
         if (exercise.target && (exercise.target.unit === "mph" || exercise.target.unit === "km/h") &&
-            !steadyTargets.some(target => (target.metric === "speed" || target.metric === "pace") && target.range)) {
+            !steadyTargets.some(target => target.metric === "speed" && target.unit === exercise.target?.unit && target.range?.min === exercise.target?.value && target.range?.max === exercise.target?.value)) {
           steadyTargets.push({ metric: "speed", unit: exercise.target.unit,
             range: { min: exercise.target.value, max: exercise.target.value } });
         }

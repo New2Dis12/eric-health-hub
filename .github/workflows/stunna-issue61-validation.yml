@@ -13,6 +13,7 @@ on:
       - work/issue-72
       - work/issue-76
       - work/issue-78
+      - work/issue-101
 
 permissions:
   contents: read
