@@ -13,6 +13,7 @@ import { contextDate } from '@/lib/training/context-models'
 import type { TrainingPrincipal } from '@/lib/training/auth'
 import { confirmedMeasurement, actualsPage, actualsWrite, createMcpTrainingActuals } from '@/lib/training/mcp-actuals'
 import { weeklyIntentFields, approvedWorkoutFields } from '@/lib/training/models'
+import {strategyFields} from '@/lib/training/strategy'
 import { trainingService } from '@/lib/training/service'
 import { sourceLinkInput } from '@/lib/training/source-evidence-models'
 import { createMcpTrainingPublisher } from '@/lib/training/mcp-publishing'
@@ -248,6 +249,16 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     }
     if (principal.scopes.includes('training.write')) {
       const publisher = options.publishingAdapter ?? createMcpTrainingPublisher()
+      server.registerTool('save_strategic_block',{
+        title:'Record an owner-approved strategic block decision',
+        description:'Read strategicBlocks in get_training_context first. Show the complete proposed decision and obtain explicit owner approval. Open with revision zero; after a close use predecessorId to transition. Revise the full plan or dates, assess without closing, or close with final AAR and actual end date. Pending ideas are unapproved. Separately approve weekly plans with strategicBlockId and detailed JIT prescriptions.',
+        inputSchema:strategyFields.shape,annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
+      },async input=>{
+        try {
+          const result=await publisher.strategy(principal,input)
+          return {structuredContent:result,content:[{type:'text' as const,text:JSON.stringify(result)}]}
+        } catch {return errorResult('Strategic decision unconfirmed. Check approval, dates and current revision; reuse the original key for retries.')}
+      })
       server.registerTool('save_weekly_training_intent', {
         title: 'Save approved high-level training week',
         description: 'Use Sunday–Saturday for new intents and reviewed weeks; Monday starts are legacy-compatible. Inspect existing calendar events and planned-session details first. Reuse and omit already-covered events, including a prior block’s Sunday placeholder. Stop for owner decision on conflicts. Skip the write if nothing remains. Read back saved plans and handoff after saving. After the owner approves the high-level weekly focus and intended workout dates/types, save one date-only non-executable placeholder per independently intended workout, including separate events on the same date. Do not invent times or detailed exercises for the week. Show the complete intent and optional methodology.coachingHandoff together and save only after the owner approves that exact proposal. Separate observations, assessment, approved next-exposure decisions, pending ideas and evidence gaps. Pending ideas do not authorize workout publication.',

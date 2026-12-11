@@ -419,3 +419,33 @@ test('Sunday transition reuses the previous block event and saves the approved r
     assert.equal(weeklyIntentFields.safeParse({...intent,methodology:{...methodology,coachingHandoff:{...handoff,reviewedWeekStartsOn}}}).success,false)
   assert.equal(weeklyIntentFields.safeParse({...intent,days:[{...sunday,date:'2027-01-10'}]}).success,false)
 })
+
+test('approved strategy revisions, linked week, early close and successor survive fresh reads',async()=>{
+  const base={operation:'save_strategic_block',startsOn:'2027-01-03',endsOn:'2027-02-13',approvalNote:'Synthetic approval'}
+  const plan={title:'Foundation',objectives:'Build endurance',baseline:'Synthetic baseline',methodology:'Alternate load',
+    progression:'Assess weekly',constraints:[],evidenceReferences:['synthetic-observation'],pendingIdeas:['Possible extra ride']}
+  const open=request({...base,action:'open',expectedRevision:0,plan})
+  await assert.rejects(service.write(readOnly,open),status(403))
+  const created=await service.write(owner,open)
+  assert.deepEqual(await service.write(owner,open),created)
+  const blockId=created.blockId
+  const write=(change:object)=>service.write(owner,request({...base,blockId,...change}))
+  await write({action:'assess',assessment:'Synthetic intermediate assessment',expectedRevision:1})
+  await assert.rejects(write({action:'revise',expectedRevision:1,plan}),status(409))
+  await write({action:'revise',endsOn:'2027-02-20',expectedRevision:2,plan})
+  const week=await service.write(owner,request({operation:'save_weekly_intent',strategicBlockId:blockId,weekStartsOn:'2027-02-14',
+    timeZone:'America/Chicago',title:'Approved week',focus:'Maintain',methodology:{weeklyStructure:[],progressionRules:[],sourceReferences:[],
+      coachingHandoff:{reviewedWeekStartsOn:'2027-02-07',observations:[],assessment:'Synthetic weekly assessment',constraintsAndIntent:[],
+        approvedDecisions:[],pendingIdeas:[],questionsOrEvidenceGaps:[],evidenceReferences:[]}},days:[{date:'2027-02-15',kind:'bike',purpose:'Easy'}]}))
+  assert.equal(week.plannedSessionIds?.length,1)
+  const active=await read(owner,{date:'2027-02-16'})
+  assert.equal(active.strategicBlocks.active?.revision,3)
+  assert.equal(active.strategicBlocks.active?.strategy.assessment,'Synthetic intermediate assessment')
+  await write({action:'close',endsOn:'2027-02-16',expectedRevision:3,aar:'Synthetic final AAR'})
+  const successor=await service.write(owner,request({...base,startsOn:'2027-02-17',endsOn:'2027-03-10',action:'open',expectedRevision:0,predecessorId:blockId,plan}))
+  const next=await read(owner,{date:'2027-02-18'})
+  assert.equal(next.strategicBlocks.weeklyHandoffs[0].weekId,week.blockId)
+  assert.equal(next.strategicBlocks.active?.id,successor.blockId)
+  assert.equal(next.strategicBlocks.priorCloseout?.strategy.aar,'Synthetic final AAR')
+  assert.equal((await db.query('SELECT revision FROM stunna.block_context_revisions WHERE block_id=$1',[blockId])).rows.length,4)
+})
