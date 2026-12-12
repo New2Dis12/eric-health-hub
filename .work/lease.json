@@ -1,21 +1,11 @@
 {
-  "issue": 106,
-  "owner": "codex-113abaad-53d1-4382-aaef-f15fb5a50d2f",
-  "epoch": 2,
-  "spec": "1c068276bd73e1b8da7b9764b8507c162d9341d8b60b8c7c7fa4a1b857386fec",
-  "state": "review",
-  "attempts": 1,
-  "heartbeat": "2026-12-12T10:48:28.394167+00:00",
-  "expires": "2026-12-12T11:43:28.394167+00:00",
-  "checkpoint": "Owner correction 1: inspected closed, expanded and selected picker at 402px. All widths tested.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "4b106ebfc560cd36157a9b28074860f20471e3a6",
-      "findings": [
-        "picker-containment-402"
-      ],
-      "ownerComment": 7650121054
-    }
-  ]
+  "issue": 108,
+  "owner": "codex-536e98e2-015e-4064-abc1-00aa0ec4c81d",
+  "epoch": 1,
+  "spec": "c48713632ac79de395b772c986b0e1d6c3f81b87db50fdb8e7974c8777f3a3d9",
+  "state": "in-progress",
+  "attempts": 0,
+  "heartbeat": "2026-12-12T12:43:00.798210+00:00",
+  "expires": "2026-12-12T13:38:00.798210+00:00",
+  "checkpoint": "Approved data foundation"
 }
