@@ -5,7 +5,7 @@
   "spec": "5ab71d8f62f294affc34521eb70003be71be6a56b71efc5a7fde2e400b7bf038",
   "state": "in-progress",
   "attempts": 0,
-  "heartbeat": "2026-12-12T18:04:36.737036+00:00",
-  "expires": "2026-12-12T18:59:36.737036+00:00",
-  "checkpoint": "Verified corrective spec and main"
+  "heartbeat": "2026-12-12T18:16:20.891952+00:00",
+  "expires": "2026-12-12T19:11:20.891952+00:00",
+  "checkpoint": "Synthetic restricted writer and correction tests passed. Regression and mobile checks underway."
 }
