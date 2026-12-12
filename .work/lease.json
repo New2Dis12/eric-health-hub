@@ -3,9 +3,9 @@
   "owner": "codex-113abaad-53d1-4382-aaef-f15fb5a50d2f",
   "epoch": 1,
   "spec": "1c068276bd73e1b8da7b9764b8507c162d9341d8b60b8c7c7fa4a1b857386fec",
-  "state": "in-progress",
+  "state": "review",
   "attempts": 0,
-  "heartbeat": "2026-12-12T10:16:29.289704+00:00",
-  "expires": "2026-12-12T11:11:29.289704+00:00",
-  "checkpoint": "Owner corrective acceptance"
+  "heartbeat": "2026-12-12T10:25:11.726968+00:00",
+  "expires": "2026-12-12T11:20:11.726968+00:00",
+  "checkpoint": "Corrective mobile experience and synthetic validation complete"
 }

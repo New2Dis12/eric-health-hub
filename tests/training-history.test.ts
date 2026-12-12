@@ -401,3 +401,16 @@ test('Performance retains an unclosed overdue block and reads corrected carry in
   assert.deepEqual(records[0].details.actual,{metrics:[{metric:'duration',value:31,unit:'s'},{metric:'distance',value:20,unit:'m'}],rpe:null,source:'user_reported'})
   assert.equal((await read(principal,{exerciseKey:key})).records.length,0)
 })
+
+test('Performance uses 28 local dates and returns the last measurement outside an empty period',async()=>{
+  const {readPerformance}=await import('../lib/training/performance')
+  const at=(date:string)=>readPerformance(principal,'four','body',()=>database,()=>new Date(date))
+  const lastDay=await at('2026-11-12T04:00:00Z')
+  assert.equal(lastDay.today,'2026-11-11')
+  assert.equal(lastDay.start,'2026-10-15')
+  assert.ok(lastDay.measurements.some(m=>Number(m.value)===188))
+  const next=await at('2026-11-12T12:00:00Z')
+  assert.equal(next.start,'2026-10-16')
+  assert.equal(next.last?.weight,'2026-10-15')
+  assert.ok(!next.measurements.some(m=>m.kind==='weight'))
+})

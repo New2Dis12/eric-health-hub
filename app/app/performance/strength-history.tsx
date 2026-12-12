@@ -1,17 +1,33 @@
-import type {TrainingPrincipal} from '@/lib/training/auth'
-import {createTrainingHistoryReader,type TrainingHistoryItem} from '@/lib/training/history'
-import {StrengthObservations} from './strength-observations'
+import type { TrainingPrincipal } from '@/lib/training/auth'
+import { createTrainingHistoryReader, type TrainingHistoryItem } from '@/lib/training/history'
+import { createHash } from 'node:crypto'
+import { strengthTrends } from '@/lib/training/performance-trends'
 
-export async function StrengthHistory({principal,exercise,from,to}:{principal:TrainingPrincipal;exercise:string;from?:string;to?:string}){
-  const read=createTrainingHistoryReader(undefined,{includeIntervals:true})
-  const records:TrainingHistoryItem[]=[]
-  let more=false
-  for(let offset=0;offset<=10000;offset+=50){
-    const page=await read(principal,{category:'all',exerciseKey:exercise,limit:50,offset,fromDate:from,toDate:to})
+export async function loadStrengthHistory(
+  principal: TrainingPrincipal,
+  exercise: string,
+  from?: string,
+  to?: string,
+) {
+  const read = createTrainingHistoryReader(undefined, { includeIntervals: true })
+  const records: TrainingHistoryItem[] = []
+  let more = false
+  for (let offset = 0; offset <= 10000; offset += 50) {
+    const page = await read(principal, {
+      category: 'all',
+      exerciseKey: exercise,
+      limit: 50,
+      offset,
+      fromDate: from,
+      toDate: to,
+    })
     records.push(...page.records)
-    more=page.hasMore
-    if(!more)break
+    more = page.hasMore
+    if (!more) break
   }
-  if(!records.length)return <p>No observations in this period.</p>
-  return <>{more&&<p>Showing the most recent {records.length} observations.</p>}<StrengthObservations exercise={exercise} records={records}/></>
+  const trends = strengthTrends(exercise, records).map((t) => ({
+    ...t,
+    id: createHash('sha256').update(t.identity).digest('hex').slice(0, 16),
+  }))
+  return { trends, more, count: records.length }
 }
