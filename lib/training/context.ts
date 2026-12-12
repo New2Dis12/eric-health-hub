@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import 'server-only'
+import {canonicalKey,matchingKeys} from './identity'
+import {currentBenchmark} from './effective-history'
 import { readStrategicContinuity } from './strategy'
 import { ApiError } from '../private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
@@ -89,7 +91,7 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
         source:string; sourceReference:string|null; verification:'verified'}
       const previous = new Map<string, Previous>()
       const comparisons = new Map(exerciseLists.flat().map(e => {
-        const pair = [e.key, e.comparisonContext ?? '']
+        const pair = [canonicalKey(e.key), e.comparisonContext ?? '']
         return [JSON.stringify(pair), pair]
       }))
       if (athlete && preferences.showPrevious) {
@@ -97,18 +99,18 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
         while (comparisons.size) {
           type Observation = {id:string; exercise_key:string; comparison_context:string; performed_at:string;
             performance:unknown; source:string; source_reference:string|null}
-          const pairs = [...comparisons.values()]
+          const pairs = [...comparisons.values()].flatMap(([key,context])=>matchingKeys(key).map(k=>[k,context]))
           const page: { rows:Observation[] } = await tx.query<Observation>(`
             SELECT id,exercise_key,comparison_context,performed_at::text,performance,source,source_reference
             FROM stunna.exercise_benchmarks b
-            WHERE athlete_id=$1 AND verification_status='verified'
+            WHERE athlete_id=$1 AND verification_status='verified' AND ${currentBenchmark}
               AND (exercise_key,comparison_context) IN (SELECT * FROM unnest($2::text[],$3::text[]))
               AND performed_at < ($4::date::timestamp AT TIME ZONE $5) AND performed_at <= transaction_timestamp()
               AND ($6::timestamptz IS NULL OR (performed_at,id)<($6::timestamptz,$7::uuid))
             ORDER BY b.performed_at DESC,id DESC LIMIT 64`,
             [athlete.id,pairs.map(p=>p[0]),pairs.map(p=>p[1]),date,timeZone,cursorTime,cursorId])
           for (const row of page.rows) {
-            const key = JSON.stringify([row.exercise_key,row.comparison_context])
+            const key = JSON.stringify([canonicalKey(row.exercise_key),row.comparison_context])
             if (!comparisons.has(key)) continue
             const parsed = benchmarkPerformance.safeParse(row.performance)
             if (!parsed.success) continue
@@ -152,7 +154,7 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
             source: row.source!,
             approvalNote: row.approval_note,
             exercises: exerciseLists[index].map((exercise, position) => ({
-              ...exercise, position: position + 1, previous: previous.get(JSON.stringify([exercise.key, exercise.comparisonContext ?? ''])) ?? null,
+              ...exercise, position: position + 1, previous: previous.get(JSON.stringify([canonicalKey(exercise.key), exercise.comparisonContext ?? ''])) ?? null,
             })),
           },
         }))

@@ -18,16 +18,16 @@ export async function loadStrengthHistory(
       exerciseKey: exercise,
       limit: 50,
       offset,
-      fromDate: from,
+
       toDate: to,
     })
     records.push(...page.records)
     more = page.hasMore
     if (!more) break
   }
-  const trends = strengthTrends(exercise, records).map((t) => ({
+  const trends = strengthTrends(exercise, records, from).map((t) => ({
     ...t,
     id: createHash('sha256').update(t.identity).digest('hex').slice(0, 16),
   }))
-  return { trends, more, count: records.length }
+  return { trends, more, start: from, count: trends.reduce((n, t) => n + t.rows.length, 0) }
 }

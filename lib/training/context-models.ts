@@ -113,6 +113,8 @@ export type WorkingSet = z.infer<typeof workingSet>
 
 export const prescriptionExercises = z.array(dose.extend({
   key: exerciseKey,
+  variant: z.string().trim().min(1).max(120).optional(),
+  performanceContext: z.enum(["training","recovery","event"]).optional(),
   name: z.string().trim().min(1).max(100),
   restSeconds: z.number().int().min(0).max(3600).nullable(),
   notes: text.nullable(),

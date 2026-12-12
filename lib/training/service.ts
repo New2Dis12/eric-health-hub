@@ -1,4 +1,6 @@
+import {currentMeasurement,historicalStatus} from './effective-history'
 import 'server-only'
+import {canonicalKey} from './identity'
 import {saveStrategy,strategicContext} from './strategy'
 import { createSourceEvidenceService } from './source-evidence'
 import { getGarminActivities, getGarminActivityFit } from '../garmin'
@@ -57,8 +59,8 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
         return {
           blocks: (await tx.query<TrainingBlock>('SELECT * FROM stunna.training_blocks WHERE athlete_id=$1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3', params)).rows,
           plans: (await tx.query<PlannedSession>('SELECT * FROM stunna.planned_sessions WHERE athlete_id=$1 ORDER BY COALESCE(planned_on, (scheduled_at AT TIME ZONE time_zone)::date) DESC, id DESC LIMIT $2 OFFSET $3', params)).rows,
-          sessions: (await tx.query<ActualSession>('SELECT * FROM stunna.actual_sessions WHERE athlete_id=$1 ORDER BY started_at DESC, id DESC LIMIT $2 OFFSET $3', params)).rows,
-          measurements: (await tx.query<BodyMeasurement>('SELECT * FROM stunna.body_measurements WHERE athlete_id=$1 ORDER BY measured_at DESC, id DESC LIMIT $2 OFFSET $3', params)).rows,
+          sessions: (await tx.query<ActualSession>(`SELECT a.*, ${historicalStatus} AS historical_status FROM stunna.actual_sessions a WHERE athlete_id=$1 ORDER BY started_at DESC, id DESC LIMIT $2 OFFSET $3`, params)).rows,
+          measurements: (await tx.query<BodyMeasurement>(`SELECT * FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement} ORDER BY measured_at DESC, id DESC LIMIT $2 OFFSET $3`, params)).rows,
         }
       })
     },
@@ -212,7 +214,7 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     }
     const exercises = prescriptionExercisesFor(plans[0].kind).safeParse(command.exercises)
     if (!exercises.success) throw new ApiError(400, 'Invalid exercises or incompatible modality targets')
-    const encoded = JSON.stringify(exercises.data)
+    const encoded = JSON.stringify(exercises.data.map(e=>({...e,key:canonicalKey(e.key)})))
     if (Buffer.byteLength(encoded, 'utf8') > 20000) throw new ApiError(400, 'Prescription exceeds storage limit')
     const occurrences = exercises.data.reduce((total, exercise) =>
       total + 1 + (exercise.warmups?.length ?? 0) +

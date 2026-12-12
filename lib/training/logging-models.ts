@@ -37,10 +37,11 @@ export type LogValue = z.infer<typeof strengthActual> | z.infer<typeof intervalA
 export type LogEntry = { id: string; item_key: string; kind: string; occurrence_id: string | null; set_ordinal: number;
   revision: number; session_revision: number; value: LogValue; before_value: LogValue | null; actor_sub: string; source: 'browser'|'api'; reason: string; recorded_at: string }
 export type SessionResults = {
+  historicalStatus?: string
   sessionRpe?: number | null
   prescriptionRevision?: number | null
   exercisePrescriptions?: (Pick<SessionSnapshot['exercises'][number],
     'sets'|'reps'|'repsRange'|'durationSeconds'|'target'|'targets'|'restSeconds'|'rpe'|'loadBasis'|'comparisonContext'|'equipment'|'optional'|'notes'> &
-    {occurrenceId:string;exerciseKey:string;name:string;position:number})[] | null
+    {occurrenceId:string;exerciseKey:string;canonicalKey?:string;name:string;position:number})[] | null
   workingSetPrescriptions?: { occurrenceId:string; exerciseKey:string; name:string; loadBasis?:string; workingSets:WorkingSet[] }[]
   sourceResult?: SourceResult; sessionId: string; sessionRevision: number; status: string; notes: string; notesRevision: number; entries: LogEntry[]; nextOffset: number | null }

@@ -60,16 +60,28 @@ export function StrengthObservations({
       ) : (
         <section className={s.card}>
           {selected.axis ? (
-            <Trend title={selected.axis[0]} unit={selected.axis[1]} points={selected.points} />
+            <Trend
+              title={selected.axis[0]}
+              unit={selected.axis[1]}
+              points={selected.points}
+              start={history.start}
+              baseline={selected.baseline}
+            />
           ) : (
-            <p>No comparable numeric results. Open Workout History for the recorded evidence.</p>
+            <p>
+              0 of {selected.available} exposures eligible. No comparable numeric results. Open Workout History for
+              the recorded evidence.
+            </p>
           )}
           {selected.metric === 'estimate' && (
-            <p className={s.caption}>Best eligible set per workout exposure · {selected.points.length} {selected.points.length===1?'estimate':'estimates'}</p>
+            <p className={s.caption}>
+              {selected.points.length} of {selected.available} exposures eligible · Best set per exposure
+            </p>
           )}
           {selected.metric && selected.metric !== 'estimate' && (
             <p className={s.caption}>
-              No eligible 1RM estimates. {selected.rows[0].note || 'This movement uses recorded results.'}
+              0 of {selected.available} exposures eligible for 1RM.{' '}
+              {selected.rows[0].note || 'This movement uses recorded results.'}
             </p>
           )}
           <details key={selected.id} className={s.history}>
@@ -84,15 +96,11 @@ export function StrengthObservations({
                     {r.label} · {selected.label}
                   </small>
                 )}
-                {typeof r.details.comparisonContext === 'string' && (
-                  <small>{r.details.comparisonContext}</small>
-                )}
+                {typeof r.details.comparisonContext === 'string' && <small>{r.details.comparisonContext}</small>}
                 {provenance(r)}
                 {r.sourceReference && <small>{r.sourceReference}</small>}
                 {typeof r.details.plannedSessionId === 'string' && (
-                  <a
-                    href={'/app?date=' + r.date + '&player=' + encodeURIComponent(r.details.plannedSessionId)}
-                  >
+                  <a href={'/app?date=' + r.date + '&player=' + encodeURIComponent(r.details.plannedSessionId)}>
                     Open source workout
                   </a>
                 )}

@@ -1,4 +1,6 @@
 import 'server-only'
+import {matchingKeys, canonicalKey} from './identity'
+import {currentMeasurement,currentBenchmark,historicalStatus} from './effective-history'
 import { z } from 'zod'
 import { ApiError } from '../private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
@@ -11,6 +13,7 @@ export const historyFields = z.strictObject({
   fromDate: contextDate.optional(),
   toDate: contextDate.optional(),
   exerciseKey: exerciseKey.optional(),
+  exactKey: z.boolean().optional(),
   query: z.string().trim().min(1).max(80).optional(),
   category: z.enum(['all', 'workouts', 'benchmarks', 'measurements', 'blocks']).default('all'),
   limit: z.number().int().min(1).max(50).default(25),
@@ -138,13 +141,13 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
     WITH current_sets AS (
       SELECT DISTINCT ON (e.session_id, e.item_key)
         e.id, e.kind, e.session_id, e.occurrence_id, e.set_ordinal, e.revision, e.value, e.source,
-        e.recorded_at, a.started_at, a.status, a.planned_session_id, a.prescription_snapshot->>'purpose' AS purpose, exercise.value AS movement
+        e.recorded_at, a.started_at, ${historicalStatus} AS status, a.planned_session_id, a.prescription_snapshot->>'purpose' AS purpose, exercise.value AS movement
       FROM stunna.actual_sessions a
       CROSS JOIN LATERAL jsonb_array_elements(a.prescription_snapshot->'occurrences') o
       CROSS JOIN LATERAL (SELECT a.prescription_snapshot->'exercises'->((o->>'exercise')::int) AS value) exercise
       JOIN stunna.session_entries e ON e.athlete_id=a.athlete_id AND e.session_id=a.id
         AND e.occurrence_id::text=o->>'id'
-      WHERE a.athlete_id=$1 AND exercise.value->>'key'=$2
+      WHERE a.athlete_id=$1 AND exercise.value->>'key'=ANY($10::text[])
         AND ((o->>'type'='exercise' AND e.kind='strength_set') OR ($9 AND o->>'type'='interval' AND e.kind='interval'))
         AND $8 <> 'benchmarks'
         AND ($3::date IS NULL OR (a.started_at AT TIME ZONE $5)::date >= $3)
@@ -155,26 +158,26 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
         source, NULL::text AS "sourceReference", 'recorded' AS "timePrecision",
         session_id AS grouping, occurrence_id AS occurrence, set_ordinal AS ordinal,
         jsonb_build_object('sessionId',session_id,'sessionStatus',status,'occurrenceId',occurrence_id,
-          'exerciseKey',$2::text,'setOrdinal',set_ordinal,'actual',value,'revision',revision,
+          'exerciseKey',movement->>'key','canonicalKey',$2::text,'setOrdinal',set_ordinal,'actual',value,'revision',revision,
           'recordedAt',recorded_at,'comparisonContext',movement->>'comparisonContext',
-          'equipment',movement->>'equipment','purpose',purpose,'plannedSessionId',planned_session_id) AS details
+          'equipment',movement->>'equipment','variant',movement->>'variant','performanceContext',movement->>'performanceContext','purpose',purpose,'plannedSessionId',planned_session_id) AS details
       FROM current_sets
       UNION ALL
       SELECT id, performed_at, 'benchmark', exercise_key, source, source_reference,
-        CASE WHEN source='reviewed_import' AND strpos(source_reference,':noon')>0 THEN 'standardized_noon' ELSE 'stored' END,
-        id,NULL::uuid,0,jsonb_build_object('performance',performance,'verificationStatus',verification_status,
+        CASE WHEN performance->>'anchor'='recorded' THEN 'recorded' WHEN source='reviewed_import' AND strpos(source_reference,':noon')>0 THEN 'standardized_noon' ELSE 'stored' END,
+        id,NULL::uuid,0,jsonb_build_object('canonicalKey',$2::text,'performance',performance,'verificationStatus',verification_status,
           'comparisonContext',comparison_context)
-      FROM stunna.exercise_benchmarks WHERE athlete_id=$1 AND exercise_key=$2
+      FROM stunna.exercise_benchmarks b WHERE athlete_id=$1 AND exercise_key=ANY($10::text[]) AND ${currentBenchmark}
         AND ($3::date IS NULL OR (performed_at AT TIME ZONE $5)::date >= $3)
         AND ($4::date IS NULL OR (performed_at AT TIME ZONE $5)::date <= $4)
     )
     SELECT id,observed,category,label,source,"sourceReference","timePrecision",details FROM evidence
     ORDER BY observed DESC,category,grouping,occurrence,ordinal,id LIMIT $6 OFFSET $7`,
-    [athlete.id,key,filters.fromDate ?? null,filters.toDate ?? null,athlete.time_zone,filters.limit+1,filters.offset,filters.category,includeIntervals])
+    [athlete.id,canonicalKey(key),filters.fromDate ?? null,filters.toDate ?? null,athlete.time_zone,filters.limit+1,filters.offset,filters.category,includeIntervals,filters.exactKey?[key]:matchingKeys(key)])
   return { records: rows.slice(0,filters.limit).map(({observed,...row}) => ({
     ...row, date:itemDate(observed,athlete.time_zone), timestamp:instant(observed),
   })), hasMore:rows.length > filters.limit, limit:filters.limit, offset:filters.offset, timeZone:athlete.time_zone,
-    limitation:'Exact keys cover saved strength sets and keyed benchmarks. Narrative-only sessions have no structured set identity.' }
+    limitation:'Confirmed aliases cover saved strength sets (exactKey restricts to originals) and keyed benchmarks. Narrative-only sessions have no structured set identity.' }
 }
 
 export function createTrainingHistoryReader(database: () => TrainingDatabase = getTrainingDatabase, {includeIntervals=false}={}) {
@@ -203,7 +206,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       if (filters.category === 'all' || filters.category === 'benchmarks' || filters.category === 'workouts') {
         const { rows } = await tx.query<BenchmarkRow>([
           'SELECT id, exercise_key, performed_at, performance, source, verification_status, comparison_context, source_reference',
-          'FROM stunna.exercise_benchmarks WHERE athlete_id=$1',
+          `FROM stunna.exercise_benchmarks b WHERE athlete_id=$1 AND ${currentBenchmark}`,
           'AND ($2::date IS NULL OR (performed_at AT TIME ZONE $4::text)::date >= $2::date)',
           'AND ($3::date IS NULL OR (performed_at AT TIME ZONE $4::text)::date <= $3::date)',
           "AND ($5::text IS NULL OR POSITION($5 IN LOWER(exercise_key || ' ' || COALESCE(comparison_context,'') || ' ' || performance::text || ' ' || COALESCE(source_reference,''))) > 0)",
@@ -217,16 +220,16 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
             id: r.id, category: 'benchmark',
             date: itemDate(r.performed_at, athlete.time_zone),
             timestamp: instant(r.performed_at),
-            timePrecision: standardized ? 'standardized_noon' : 'stored',
+            timePrecision: (r.performance as {anchor?:string})?.anchor==='recorded'?'recorded':standardized ? 'standardized_noon' : 'stored',
             label: r.exercise_key, source: r.source,
             sourceReference: r.source_reference,
-            details: { performance: r.performance, verificationStatus: r.verification_status, comparisonContext: r.comparison_context },
+            details: { canonicalKey:canonicalKey(r.exercise_key), performance: r.performance, verificationStatus: r.verification_status, comparisonContext: r.comparison_context },
           })
         }
       }
       if (filters.category === 'all' || filters.category === 'workouts') {
         const { rows } = await tx.query<WorkoutRow>([
-          'SELECT a.id,a.started_at,a.completed_at,a.status,a.notes,a.rpe,a.source,p.kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned',
+          `SELECT a.id,a.started_at,a.completed_at,${historicalStatus} AS status,a.notes,a.rpe,a.source,p.kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned`,
           'FROM stunna.actual_sessions a JOIN stunna.planned_sessions p',
           'ON p.id=a.planned_session_id AND p.athlete_id=a.athlete_id',
           'WHERE a.athlete_id=$1',
@@ -246,7 +249,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       if (filters.category === 'all' || filters.category === 'measurements') {
         const { rows } = await tx.query<MeasurementRow>([
           'SELECT id,kind,value,unit,measured_at,time_zone,source,revision',
-          'FROM stunna.body_measurements WHERE athlete_id=$1',
+          `FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement}`,
           'AND ($2::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date >= $2::date)',
           'AND ($3::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date <= $3::date)',
           "AND ($4::text IS NULL OR POSITION($4 IN LOWER(kind || ' ' || unit)) > 0)",

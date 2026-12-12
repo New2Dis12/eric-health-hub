@@ -237,7 +237,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     if (principal.scopes.includes('training.read') && principal.scopes.includes('training.write')) {
       server.registerTool('record_body_measurement', {
         title:'Record an owner-confirmed weight or waist measurement',
-        description:'Only after explicit owner confirmation of the exact measured value, unit, time and time zone. Reuse the same idempotency key and payload on retry. Returns the saved measurement from storage.',
+        description:'Use this write and verify its readback for each new coaching check-in. Only after explicit owner confirmation of the exact measured value, unit, time and time zone. Reuse the same idempotency key and payload on retry. Returns the saved measurement from storage.',
         inputSchema:confirmedMeasurement.shape,
         annotations:{readOnlyHint:false,destructiveHint:false,idempotentHint:true,openWorldHint:false},
       },async input => {
@@ -276,7 +276,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
       })
       server.registerTool('publish_approved_workout', {
         title: 'Publish an explicitly owner-approved detailed workout',
-        description: 'ONLY call AFTER showing the owner the COMPLETE proposed ordered detailed prescription (exercises, intervals, units, targets, rest, RPE, adjustments) and receiving explicit approval of THAT exact proposal in this conversation. Never auto-publish a suggestion. Use one stable exercise key, one accordion and one Exercise Notes field for a contiguous movement and variation. For variable doses supply one workingSets row per ordinal, with all reps or rep ranges, loads, RPE, duration and rest on the rows. Omitted row targets are unspecified. Keep sets and common loadBasis on the exercise. Never split solely by dose. Publish each standalone event against its own planned session. Keep integral warm-ups, cooldowns and accessories in the parent prescription, and preserve the intent of multisport events. Include the approval note, source provenance, reason, expected current revision and stable idempotency key. Server audit records the caller assertion; it cannot independently prove conversational consent. Re-read the latest approved revision on conflict.',
+        description: 'ONLY call AFTER showing the owner the COMPLETE proposed ordered detailed prescription (exercises, intervals, units, targets, rest, RPE, adjustments) and receiving explicit approval of THAT exact proposal in this conversation. Never auto-publish a suggestion. Use bench-press for flat barbell bench. Use distinct keys for mechanical variations, explicit equipment, loadBasis and stable variant for unilateral or travel setups, and performanceContext for events and recovery. Use one stable exercise key, one accordion and one Exercise Notes field for a contiguous movement and variation. For variable doses supply one workingSets row per ordinal, with all reps or rep ranges, loads, RPE, duration and rest on the rows. Omitted row targets are unspecified. Keep sets and common loadBasis on the exercise. Never split solely by dose. Publish each standalone event against its own planned session. Keep integral warm-ups, cooldowns and accessories in the parent prescription, and preserve the intent of multisport events. Include the approval note, source provenance, reason, expected current revision and stable idempotency key. Server audit records the caller assertion; it cannot independently prove conversational consent. Re-read the latest approved revision on conflict.',
         inputSchema: approvedWorkoutFields.shape,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       }, async input => {
@@ -292,7 +292,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     }
     if (principal.scopes.includes('training.write')) server.registerTool('correct_saved_strength_result', {
       title: 'Save or correct strength results and notes',
-      description: 'Write one validated strength set or exercise/workout note for an owned in-progress session. Requires exact revisions and a stable idempotency key; conflicting edits must be re-read.',
+      description: 'Write one validated strength set or exercise/workout note for an owned in-progress session. Record only actual set effort. Specify rpeScale lifting-rpe-rir only when confirmed or use actual rir. Never copy final-set, session or prescribed effort across sets. Requires exact revisions and a stable idempotency key; conflicting edits must be re-read.',
       inputSchema: actualsWrite.shape,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     }, async input => {
@@ -311,7 +311,7 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
     const historyReader = options.historyReader ?? createTrainingHistoryReader()
     server.registerTool('get_training_history', {
       title: 'Search saved Stunna training history',
-      description: 'Search athlete-owned workout, exercise benchmark, weight/waist, and training-block history by date/range, exercise or metric, and category. Returns bounded chronological records with provenance and saved-session IDs for detailed reads. Use exerciseKey for exact pinned-key latest logged sets and keyed benchmarks across dates. Preserve load basis, units and comparison context. Legacy narrative evidence is searchable with query but cannot establish individual sets. No known workout ID required. Workout details.rpe is the saved session-level effort. The workouts filter also includes benchmarks; use category=workout on returned records when counting sessions. standardized_noon denotes a date anchor. stored means observed time precision is unknown, including for measurements without import metadata.',
+      description: 'Search athlete-owned workout, exercise benchmark, weight/waist, and training-block history by date/range, exercise or metric, and category. Returns bounded chronological records with provenance and saved-session IDs for detailed reads. Use exerciseKey for latest logged sets and benchmarks across confirmed aliases (bench-press includes barbell-bench-press). Set exactKey=true for original keys. Respect status, original units, scope and actual-v1 precision. Never propagate effort across sets. Preserve load basis, units and comparison context. Legacy narrative evidence is searchable with query but cannot establish individual sets. No known workout ID required. Workout details.rpe is the saved session-level effort. The workouts filter also includes benchmarks; use category=workout on returned records when counting sessions. standardized_noon denotes a date anchor. stored means observed time precision is unknown, including for measurements without import metadata.',
       inputSchema: historyFields.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['training.read'] }] },

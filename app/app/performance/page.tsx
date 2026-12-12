@@ -1,3 +1,4 @@
+import { canonicalKey } from '@/lib/training/identity'
 import { Activity, ArrowLeft, ChevronRight, Dumbbell, HeartPulse, Layers, Scale, Timer } from 'lucide-react'
 import { notFound, redirect } from 'next/navigation'
 import { getWebSubject } from '@/lib/web-auth'
@@ -31,11 +32,15 @@ function Measurement({
   rows,
   kind,
   last,
+  prior,
+  start,
   allHref,
 }: {
   allHref: string
   rows: BodyMeasurement[]
   kind: BodyMeasurement['kind']
+  prior?: BodyMeasurement
+  start?: string
   last?: string
 }) {
   const title = kind === 'weight' ? 'Bodyweight' : 'Waist circumference'
@@ -49,7 +54,20 @@ function Measurement({
     <section className={s.card}>
       {points.length ? (
         <>
-          <Trend title={title} unit={unit} points={points} />
+          <Trend
+            title={title}
+            unit={unit}
+            points={points}
+            start={start}
+            baseline={
+              points.filter((p) => p.date === start).at(-1) ??
+              (prior && {
+                id: prior.id,
+                date: localTrainingDate(new Date(prior.measured_at), prior.time_zone),
+                value: imperial(Number(prior.value), prior.unit),
+              })
+            }
+          />
           <details className={s.history}>
             <summary>Measurement history</summary>
             {rows
@@ -90,13 +108,14 @@ export default async function Performance({ searchParams }: { searchParams: Prom
   const view = params.view === 'body' || params.view === 'strength' ? params.view : ''
   const range = params.range === 'all' || params.range === 'block' ? params.range : 'four'
   const principal = { subject, scopes: ['training.read'] as const, source: 'browser' as const }
-  const { block, measurements, exercises, start, today, last } = await readPerformance(principal, range, view)
-  const exercise = typeof params.exercise === 'string' ? params.exercise : undefined
+  const { block, measurements, exercises, start, today, last, prior } = await readPerformance(
+    principal,
+    range,
+    view,
+  )
+  const exercise = typeof params.exercise === 'string' ? canonicalKey(params.exercise) : undefined
   const history =
-    view === 'strength' &&
-    exercise &&
-    exercises.some((m) => m.key === exercise) &&
-    (range !== 'block' || block)
+    view === 'strength' && exercise && exercises.some((m) => m.key === exercise) && (range !== 'block' || block)
       ? await loadStrengthHistory(principal, exercise, start, today)
       : null
   const variant = typeof params.variant === 'string' ? params.variant : history?.trends[0]?.id
@@ -195,6 +214,8 @@ export default async function Performance({ searchParams }: { searchParams: Prom
                     key={kind}
                     kind={kind}
                     rows={measurements.filter((m) => m.kind === kind)}
+                    start={start}
+                    prior={prior?.find((m) => m.kind === kind)}
                     last={last?.[kind]}
                   />
                 ))}

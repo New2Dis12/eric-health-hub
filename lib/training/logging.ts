@@ -1,3 +1,5 @@
+import {historicalStatus} from './effective-history'
+import {canonicalKey} from './identity'
 import 'server-only'
 import { readSourceResult } from './source-evidence'
 import { randomUUID } from 'node:crypto'
@@ -7,7 +9,7 @@ import type { SessionSnapshot } from './session'
 import type { LogEntry, LogInput, LogValue, SessionResults } from './logging-models'
 
 export async function readResults(tx: Queryable, athlete: string, session: string, history: boolean, limit: number, offset: number): Promise<SessionResults> {
-  const { rows } = await tx.query('SELECT id,revision,status,notes,rpe,prescription_revision,prescription_snapshot FROM stunna.actual_sessions WHERE athlete_id=$1 AND id=$2 FOR SHARE', [athlete, session])
+  const { rows } = await tx.query(`SELECT id,revision,status,notes,rpe,prescription_revision,prescription_snapshot,${historicalStatus} AS historical_status FROM stunna.actual_sessions a WHERE athlete_id=$1 AND id=$2 FOR SHARE`, [athlete, session])
   if (!rows[0]) throw new ApiError(404, 'Session not found')
   // Stable ordering: current items ordered by first item key, history by session revision.
   const entries = (await tx.query<LogEntry>(`SELECT id,item_key,kind,occurrence_id,set_ordinal,revision,session_revision,value,before_value,actor_sub,source,reason,recorded_at FROM (
@@ -23,7 +25,7 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
     if (!movement || !o.id || movement.key!==o.key) return null
     const {key:exerciseKey,name,sets,reps,repsRange,durationSeconds,target,targets,restSeconds,rpe,
       loadBasis,comparisonContext,equipment,optional,notes}=movement
-    return {occurrenceId:o.id,position:o.exercise+1,exerciseKey,name,sets,reps,repsRange,durationSeconds,
+    return {occurrenceId:o.id,position:o.exercise+1,exerciseKey,...(canonicalKey(exerciseKey)!==exerciseKey && {canonicalKey:canonicalKey(exerciseKey)}),name,sets,reps,repsRange,durationSeconds,
       target,targets,restSeconds,rpe,loadBasis,comparisonContext,equipment,optional,notes}
   })
   const exercisePrescriptions = mapped?.length && mapped.length===snapshot?.exercises?.length &&
@@ -35,7 +37,7 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
     return exercise?.workingSets ? [{occurrenceId:occurrence.id, exerciseKey:exercise.key, name:exercise.name,
       ...(exercise.loadBasis && {loadBasis:exercise.loadBasis}), workingSets:exercise.workingSets}] : []
   })
-  return { sessionRpe:rows[0].rpe, prescriptionRevision:rows[0].prescription_revision ?? null, exercisePrescriptions, ...(workingSetPrescriptions.length > 0 && {workingSetPrescriptions}), sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
+  return { ...(rows[0].historical_status!==rows[0].status && {historicalStatus:rows[0].historical_status}),sessionRpe:rows[0].rpe, prescriptionRevision:rows[0].prescription_revision ?? null, exercisePrescriptions, ...(workingSetPrescriptions.length > 0 && {workingSetPrescriptions}), sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
     entries:entries.slice(0,limit),nextOffset:entries.length>limit && offset+limit<=10000?offset+limit:null }
 }
 
