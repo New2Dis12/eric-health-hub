@@ -5,7 +5,7 @@
   "spec": "c48713632ac79de395b772c986b0e1d6c3f81b87db50fdb8e7974c8777f3a3d9",
   "state": "in-progress",
   "attempts": 0,
-  "heartbeat": "2026-12-12T12:43:00.798210+00:00",
-  "expires": "2026-12-12T13:38:00.798210+00:00",
-  "checkpoint": "Approved data foundation"
+  "heartbeat": "2026-12-12T12:53:46.624147+00:00",
+  "expires": "2026-12-12T13:48:46.624147+00:00",
+  "checkpoint": "RLS, identity and baseline checks in progress. Validating synthetic correction and replay."
 }
