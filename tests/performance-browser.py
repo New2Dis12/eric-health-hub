@@ -47,7 +47,10 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 page.context.add_cookies([{"name":"__session","value":cookie,"url":origin}])
             page.set_default_timeout(8000)
             def link(title):
-                page.get_by_role("link",name=title,exact=True).click()
+                destination = page.get_by_role("link",name=title,exact=True)
+                url = destination.evaluate("a=>a.href")
+                destination.click()
+                page.wait_for_url(url)
             def shot(name):
                 page.evaluate("document.fonts.ready")
                 overflow=page.evaluate("document.documentElement.scrollWidth-innerWidth")
@@ -56,7 +59,27 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                   const rect=t.getBoundingClientRect(),box=t.ownerSVGElement.getBoundingClientRect()
                   return rect.left>=box.left-1 && rect.right<=box.right+1
                 })""")
-                page.screenshot(path=output/f"{name}-{width}.png",full_page=True)
+                if name in ("closed", "expanded", "selected"):
+                    bounds = picker.evaluate("""button => {
+                      const outer = button.parentElement.getBoundingClientRect()
+                      const trigger = button.getBoundingClientRect()
+                      const icon = button.querySelector('svg').getBoundingClientRect()
+                      const menu = button.nextElementSibling
+                      const panel = menu.getBoundingClientRect()
+                      return [Math.abs(icon.top + icon.height/2 - trigger.top - trigger.height/2),
+                              icon.right < trigger.right && icon.left > trigger.left,
+                              Math.abs(trigger.width - outer.width), menu.hidden,
+                              Math.abs(panel.top - trigger.bottom), Math.abs(panel.width - trigger.width),
+                              menu.hidden || panel.bottom <= outer.bottom]
+                    }""")
+                    assert bounds[0] <= 1 and bounds[1] and bounds[2] <= 2, bounds
+                    assert bounds[3] == (name == "closed") and bounds[6], bounds
+                    if name != "closed":
+                        assert bounds[4] <= 1 and bounds[5] <= 1, bounds
+                    if width == 402:
+                        box = picker.locator("..").bounding_box()
+                        page.screenshot(path=output/f"dropdown-{name}-{width}.png",
+                                        clip=dict(x=0, y=box["y"]-12, width=width, height=box["height"]+24))
                 print(width,name,overflow,flush=True)
             def chart(title,count):
                 target=page.get_by_role("img",name=title,exact=False)
@@ -83,14 +106,27 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 picker=page.locator("button[aria-controls=exercise-list]")
                 picker.wait_for()
                 page.wait_for_load_state("networkidle")
+                shot("closed")
                 picker.click()
                 search=page.get_by_role("searchbox")
                 search.wait_for()
-                shot("dropdown")
+                shot("expanded")
+                assert search.evaluate("el=>el===document.activeElement")
+                search.press("Escape")
+                assert picker.evaluate("el=>el===document.activeElement")
+                picker.press("Enter")
+                search.wait_for()
                 search.fill("bench")
                 assert page.get_by_role("navigation",name="Exercises").get_by_role("link").count()==1
                 link("Bench Press")
                 chart("Estimated 1RM",7)
+                page.wait_for_load_state("networkidle")
+                assert picker.inner_text().strip() == "Bench Press"
+                picker.click()
+                search.wait_for()
+                page.locator('#exercise-list a[aria-current="page"] svg').wait_for()
+                shot("selected")
+                search.press("Escape")
                 first=(datetime.now(timezone.utc)-timedelta(days=27)).strftime("%b %d").replace(" 0"," ")
                 assert page.locator("figure text").all_text_contents()[4].startswith(first)
                 assert page.locator("figure").count()==1

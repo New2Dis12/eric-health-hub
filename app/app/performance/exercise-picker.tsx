@@ -35,10 +35,12 @@ export function ExercisePicker({
         aria-controls="exercise-list"
         onClick={() => (open ? close() : setOpen(true))}
       >
-        {options.find((o) => o.key === selected)?.name ?? 'Choose exercise'}{' '}
-        <ChevronDown aria-hidden size={20} />
+        <span>{options.find((o) => o.key === selected)?.name ?? 'Choose exercise'}</span>
+        <span className={s.chevron} aria-hidden>
+          <ChevronDown size={20} />
+        </span>
       </button>
-      <div id="exercise-list" hidden={!open}>
+      <div id="exercise-list" className={s.menu} hidden={!open}>
         {open && (
           <label>
             <Search size={18} aria-hidden />
