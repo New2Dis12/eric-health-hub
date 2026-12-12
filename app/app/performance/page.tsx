@@ -1,41 +1,214 @@
-import {StrengthHistory} from './strength-history'
-import {notFound,redirect} from 'next/navigation'
-import {getWebSubject} from '@/lib/web-auth'
-import {readPerformance} from '@/lib/training/performance'
-import {localTrainingDate} from '@/lib/training/context-models'
-import type {BodyMeasurement} from '@/lib/training/models'
-import styles from './performance.module.css'
+import { Activity, ArrowLeft, ChevronRight, Dumbbell, HeartPulse, Layers, Scale, Timer } from 'lucide-react'
+import { notFound, redirect } from 'next/navigation'
+import { getWebSubject } from '@/lib/web-auth'
+import { readPerformance } from '@/lib/training/performance'
+import { localTrainingDate } from '@/lib/training/context-models'
+import { imperial, movementName } from '@/lib/training/performance-trends'
+import type { BodyMeasurement } from '@/lib/training/models'
+import { loadStrengthHistory } from './strength-history'
+import { StrengthObservations } from './strength-observations'
+import { ExercisePicker } from './exercise-picker'
+import { Trend, displayDay } from './trend'
+import shell from '../stunna.module.css'
+import s from './performance.module.css'
 
-export const dynamic='force-dynamic'
-function MeasurementChart({rows,weight}:{rows:BodyMeasurement[];weight:boolean}){
-  const unit=weight?'kg':'cm'
-  const points=rows.map(row=>({id:row.id,date:localTrainingDate(new Date(row.measured_at),row.time_zone),
-    value:Number(row.value)*(row.unit==='lb'?0.45359237:row.unit==='in'?2.54:1)}))
-  if(!points.length)return <p>No measurements in this period.</p>
-  const first=points[0],last=points[points.length-1]
-  const times=points.map(p=>Date.parse(p.date)),values=points.map(p=>p.value)
-  const low=values.reduce((a,b)=>Math.min(a,b)),high=values.reduce((a,b)=>Math.max(a,b))
-  const start=times.reduce((a,b)=>Math.min(a,b)),end=times.reduce((a,b)=>Math.max(a,b))
-  return <><p>Latest <b>{last.value.toFixed(1)} {unit}</b> · Baseline {first.value.toFixed(1)} {unit}</p>
-    <p>Period change {points.length>1?(last.value-first.value).toFixed(1)+' '+unit:'—'}</p>
-    <svg viewBox="0 0 320 100" role="img" aria-label={'Dated measurements in '+unit}>{points.map((p,i)=>
-      <circle key={p.id} cx={8+304*(times[i]-start)/(end-start||1)} cy={high===low?50:92-84*(p.value-low)/(high-low)} r="3" fill="currentColor"><title>{p.date} · {p.value.toFixed(1)} {unit}</title></circle>)}</svg>
-    <details><summary>Measurement history</summary>{rows.slice().reverse().map(row=><p key={row.id}>{localTrainingDate(new Date(row.measured_at),row.time_zone)} · {Number(row.value)} {row.unit}</p>)}</details></>
+export const dynamic = 'force-dynamic'
+export const metadata = { title: 'Performance · Stunna', robots: { index: false, follow: false } }
+const periods = [
+  ['four', 'Four weeks'],
+  ['block', 'Current block'],
+  ['all', 'All history'],
+]
+const sections = [
+  ['Strength', Dumbbell, 'strength'],
+  ['Cardiovascular', HeartPulse, null],
+  ['Training load', Activity, null],
+  ['Recovery', Timer, null],
+  ['Body composition', Scale, 'body'],
+] as const
+
+function Measurement({
+  rows,
+  kind,
+  last,
+  allHref,
+}: {
+  allHref: string
+  rows: BodyMeasurement[]
+  kind: BodyMeasurement['kind']
+  last?: string
+}) {
+  const title = kind === 'weight' ? 'Bodyweight' : 'Waist circumference'
+  const unit = kind === 'weight' ? 'lb' : 'in'
+  const points = rows.map((row) => ({
+    id: row.id,
+    date: localTrainingDate(new Date(row.measured_at), row.time_zone),
+    value: imperial(Number(row.value), row.unit),
+  }))
+  return (
+    <section className={s.card}>
+      {points.length ? (
+        <>
+          <Trend title={title} unit={unit} points={points} />
+          <details className={s.history}>
+            <summary>Measurement history</summary>
+            {rows
+              .map((row, i) => (
+                <article key={row.id}>
+                  <h3>
+                    {displayDay(points[i].date)} · {points[i].value.toFixed(1)} {unit}
+                  </h3>
+                  <small>
+                    Recorded {Number(row.value)} {row.unit} · {row.source}
+                  </small>
+                </article>
+              ))
+              .reverse()}
+          </details>
+        </>
+      ) : (
+        <>
+          <h2>{title}</h2>
+          <p>No measurements in this period.</p>
+          {last && (
+            <p>
+              Last recorded {displayDay(last)}. <a href={allHref}>All history</a>
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  )
 }
-export default async function Performance({searchParams}:{searchParams:Promise<{view?:string;range?:string;exercise?:string}>}){
-  if(process.env.STUNNA_ENABLED!=='true')notFound()
-  const subject=await getWebSubject()
-  if(!subject)redirect('/auth/login?returnTo=%2Fapp%2Fperformance')
-  const {view,range,exercise}=await searchParams
-  const period=range==='all'||range==='block'?range:'four'
-  const principal={subject,scopes:['training.read'] as const,source:'browser' as const}
-  const {block,measurements,exercises,start,today}=await readPerformance(principal,period,view??'')
-  return <main className={styles.page}><nav><a href="/app">Training</a> <a href="/app/performance">Performance</a> <a href="/">Health</a></nav>
-    {view==='strength'?<><h1>Strength</h1><form><input type="hidden" name="view" value="strength"/><label>Exercise <input name="exercise" type="search" list="movements" defaultValue={exercise}/></label><datalist id="movements">{exercises.map(m=><option key={m.key} value={m.key}/>)}</datalist><label>Period <select name="range" defaultValue={period}><option value="four">Four weeks</option><option value="block">Current block</option><option value="all">All history</option></select></label><button>Show performance</button></form>
-    {period==='block'&&!block?<p>No current strategic block.</p>:exercise&&exercises.some(m=>m.key===exercise)?<StrengthHistory principal={principal} exercise={exercise} from={start} to={today}/>:<p>{exercises.length?'Select a recorded exercise.':'No recorded exercise history.'}</p>}</>:view==='body'?<><h1>Body composition</h1><nav aria-label="Time range">{[['four','Four weeks'],['block','Current block'],['all','All history']].map(([key,title])=><a key={key} aria-current={key===period?'page':undefined} href={'?view=body&range='+key}>{title}</a>)}</nav>
-    {period==='block'&&!block&&<p>No current strategic block.</p>}
-    {(['weight','waist'] as const).map(kind=><section key={kind}><h2>{kind==='weight'?'Bodyweight':'Waist circumference'}</h2><MeasurementChart weight={kind==='weight'} rows={measurements.filter(m=>m.kind===kind)}/></section>)}</>:
-    <><h1>Performance</h1><section><h2>Current training block</h2>{block?.plan.title??'No current strategic block.'}</section>
-    <section><a href="?view=strength">Strength</a></section>{['Cardiovascular','Training load','Recovery'].map(name=><section key={name}><h2>{name}</h2>Unavailable</section>)}
-    <section><a href="?view=body">Body composition</a></section></>}</main>
+
+type Params = { view?: string; range?: string; exercise?: string; variant?: string }
+export default async function Performance({ searchParams }: { searchParams: Promise<Params> }) {
+  if (process.env.STUNNA_ENABLED !== 'true') notFound()
+  const subject = await getWebSubject()
+  if (!subject) redirect('/auth/login?returnTo=%2Fapp%2Fperformance')
+  const params = await searchParams
+  const view = params.view === 'body' || params.view === 'strength' ? params.view : ''
+  const range = params.range === 'all' || params.range === 'block' ? params.range : 'four'
+  const principal = { subject, scopes: ['training.read'] as const, source: 'browser' as const }
+  const { block, measurements, exercises, start, today, last } = await readPerformance(principal, range, view)
+  const exercise = typeof params.exercise === 'string' ? params.exercise : undefined
+  const history =
+    view === 'strength' &&
+    exercise &&
+    exercises.some((m) => m.key === exercise) &&
+    (range !== 'block' || block)
+      ? await loadStrengthHistory(principal, exercise, start, today)
+      : null
+  const variant = typeof params.variant === 'string' ? params.variant : history?.trends[0]?.id
+  function link(destination: string, period = range) {
+    const query = new URLSearchParams({ range: period })
+    if (destination) query.set('view', destination)
+    if (exercise) query.set('exercise', exercise)
+    if (variant) query.set('variant', variant)
+    return '?' + query
+  }
+  return (
+    <main className={shell.shell}>
+      <div className={shell.content}>
+        <nav className={shell.topline} aria-label="Stunna">
+          <span className={shell.brand}>
+            <Dumbbell size={18} aria-hidden />
+            Stunna
+          </span>
+          <a href="/app" className={shell.hubLink}>
+            Training
+          </a>
+          <a href="/" className={shell.hubLink}>
+            Health Hub
+          </a>
+        </nav>
+        <header className={s.hero}>
+          {view && (
+            <a className={shell.eyebrow} href={link('')}>
+              <ArrowLeft size={15} />
+              Performance
+            </a>
+          )}
+          <h1>{view === 'strength' ? 'Strength' : view === 'body' ? 'Body composition' : 'Performance'}</h1>
+        </header>
+        {!view ? (
+          <div className={shell.schedule}>
+            <section className={shell.empty}>
+              <p className={shell.eyebrow}>
+                <Layers size={16} />
+                Current training block
+              </p>
+              {block ? (
+                <>
+                  <h2>{block.plan.title}</h2>
+                  <p className={shell.muted}>
+                    {displayDay(block.startsOn)} – {displayDay(block.endsOn)} (planned)
+                  </p>
+                </>
+              ) : (
+                <p>No current strategic block.</p>
+              )}
+            </section>
+            <nav className={shell.workout} aria-label="Performance sections">
+              {sections.map(([name, Icon, destination]) =>
+                destination ? (
+                  <a key={name} className={s.section} href={link(destination)}>
+                    <Icon />
+                    {name}
+                    <ChevronRight />
+                  </a>
+                ) : (
+                  <div key={name} className={s.section}>
+                    <Icon />
+                    {name}
+                    <small>Coming later</small>
+                  </div>
+                ),
+              )}
+            </nav>
+          </div>
+        ) : (
+          <>
+            {view === 'strength' && exercises.length > 0 && (
+              <ExercisePicker
+                options={exercises.map(({ key }) => ({ key, name: movementName(key) }))}
+                selected={exercise}
+                range={range}
+              />
+            )}
+            <nav className={s.periods} aria-label="Time range">
+              {periods.map(([key, title]) => (
+                <a key={key} aria-current={key === range ? 'page' : undefined} href={link(view, key)}>
+                  {title}
+                </a>
+              ))}
+            </nav>
+            {range === 'block' && !block ? (
+              <section className={shell.empty}>
+                No current strategic block. <a href={link(view, 'all')}>View all history</a>
+              </section>
+            ) : view === 'body' ? (
+              <div className={shell.schedule}>
+                {(['weight', 'waist'] as const).map((kind) => (
+                  <Measurement
+                    allHref={link('body', 'all')}
+                    key={kind}
+                    kind={kind}
+                    rows={measurements.filter((m) => m.kind === kind)}
+                    last={last?.[kind]}
+                  />
+                ))}
+              </div>
+            ) : exercise && history ? (
+              <StrengthObservations exercise={exercise} history={history} variant={variant} range={range} />
+            ) : (
+              <p className={shell.muted}>
+                {exercises.length ? 'Choose an exercise to see your trend.' : 'No recorded exercise history.'}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </main>
+  )
 }

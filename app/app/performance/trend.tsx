@@ -1,0 +1,130 @@
+import type { Point } from '@/lib/training/performance-trends'
+import s from './performance.module.css'
+
+export function displayDay(date: string, year = true) {
+  return new Date(date + 'T12:00Z').toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    year: year ? 'numeric' : undefined,
+  })
+}
+
+export function Trend({ title, unit, points }: { title: string; unit: string; points: Point[] }) {
+  const first = points[0],
+    latest = points[points.length - 1]
+  const delta = latest.value - first.value
+  const estimated = title === 'Estimated 1RM'
+  const format = (n: number) => n.toFixed(unit === 'reps' ? 0 : 1)
+  const change = (delta > 0 ? '+' : '') + format(delta) + ' ' + unit
+  const times = points.map((p) => Date.parse(p.date))
+  const start = times[0],
+    end = times[times.length - 1]
+  const best = points.reduce((high, p) => Math.max(high, p.value), first.value)
+  const low = points.reduce((min, p) => Math.min(min, p.value), first.value)
+  const padding = Math.max((best - low) * 0.14, unit === 'reps' ? 1 : 0.25)
+  const bottom = Math.max(0, low - padding),
+    top = best + padding
+  const coords = points.map((p, i) => ({
+    x: end === start ? 180 : 54 + (252 * (times[i] - start)) / (end - start),
+    y: 145 - (120 * (p.value - bottom)) / (top - bottom),
+  }))
+  const years = first.date.slice(0, 4) !== latest.date.slice(0, 4)
+  const middle = coords.findIndex((c) => c.x >= 150 && c.x <= 210)
+  const ticks = end === start ? [0] : [0, ...(middle >= 0 && !years ? [middle] : []), points.length - 1]
+  return (
+    <figure className={s.chart}>
+      <figcaption>
+        {title} <span>({unit})</span>
+      </figcaption>
+      <div className={s.latest}>
+        <strong>
+          {format(latest.value)} {unit}
+        </strong>
+        <span>Latest · {displayDay(latest.date)}</span>
+      </div>
+      <svg
+        viewBox="0 0 320 180"
+        role="img"
+        aria-label={title + ' in ' + (unit === 'in' ? 'inches' : unit) + ' by date'}
+      >
+        {[0, 1, 2, 3].map((i) => (
+          <g key={i}>
+            <line x1="54" x2="306" y1={25 + 40 * i} y2={25 + 40 * i} stroke="#40564b" strokeDasharray="3 4" />
+            <text x="46" y={29 + 40 * i} textAnchor="end">
+              {(top - (i * (top - bottom)) / 3).toFixed(1)}
+            </text>
+          </g>
+        ))}
+        {points.length > 1 && (
+          <polyline
+            points={coords.map((c) => c.x + ',' + c.y).join(' ')}
+            stroke="#c9f779"
+            strokeWidth="2.5"
+            fill="none"
+            strokeLinejoin="round"
+          />
+        )}
+        {coords.map((c, i) => (
+          <circle
+            key={points[i].id}
+            cx={c.x}
+            cy={c.y}
+            r="4"
+            stroke="#172621"
+            strokeWidth="1.5"
+            fill="#c9f779"
+          >
+            <title>
+              {displayDay(points[i].date)} · {format(points[i].value)} {unit}
+            </title>
+          </circle>
+        ))}
+        {ticks.map((i) => (
+          <text
+            key={i}
+            x={coords[i].x}
+            y="168"
+            textAnchor={
+              end === start ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'
+            }
+          >
+            {displayDay(points[i].date, years || start === end)}
+          </text>
+        ))}
+      </svg>
+      {points.length === 1 ? (
+        <p>One observation in this period.</p>
+      ) : (
+        <dl>
+          <div>
+            <dt>Baseline</dt>
+            <dd>
+              {format(first.value)} {unit}
+            </dd>
+          </div>
+          <div>
+            <dt>Change</dt>
+            <dd>
+              {change}
+              {estimated && (
+                <small>
+                  {delta > 0 ? '+' : ''}
+                  {((100 * delta) / first.value).toFixed(1)}%
+                </small>
+              )}
+            </dd>
+          </div>
+          {estimated && (
+            <div>
+              <dt>Best</dt>
+              <dd>
+                {format(best)} {unit}
+              </dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </figure>
+  )
+}

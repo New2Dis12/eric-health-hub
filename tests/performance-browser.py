@@ -1,5 +1,5 @@
 """Exercise Performance navigation with a synthetic Auth0 session and fixture database responses."""
-import json
+from datetime import datetime, timezone, timedelta
 import os
 import socket
 import subprocess
@@ -21,8 +21,8 @@ with tempfile.TemporaryDirectory() as work, socket.socket() as port_socket:
                AUTH0_SECRET="ab"*32, AUTH0_CLIENT_SECRET="synthetic", APP_BASE_URL="https://dashboard.invalid",
                AUTH0_ALLOWED_SUB="synthetic-owner", STUNNA_ENABLED="true", NEXT_TELEMETRY_DISABLED="1",
                UPSTASH_REDIS_KV_REST_API_URL="https://redis.invalid", UPSTASH_REDIS_KV_REST_API_TOKEN="synthetic",
-               DATABASE_URL="postgresql://localhost/synthetic")
-    server = subprocess.Popen(["node", "--require", "./tests/fixtures/performance-pg.cjs",
+               DASHBOARD_FIXTURE_MODE=str(mode), DATABASE_URL="postgresql://localhost/synthetic")
+    server = subprocess.Popen(["node", "--require", "./tests/fixtures/dashboard-provider.cjs", "--require", "./tests/fixtures/performance-pg.cjs",
                                "node_modules/next/dist/bin/next", "start", "-H", "127.0.0.1", "-p", str(port)], env=env)
     try:
         for retry in range(100):
@@ -45,45 +45,147 @@ const now=Math.floor(Date.now()/1000);
 console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{accessToken:'synthetic',expiresAt:now+3600},internal:{sid:'fixture',createdAt:now}},{secret:process.env.AUTH0_SECRET}));
 """, subject], env=env, text=True).strip()
                 page.context.add_cookies([{"name":"__session","value":cookie,"url":origin}])
+            page.set_default_timeout(8000)
+            def link(title):
+                destination = page.get_by_role("link",name=title,exact=True)
+                url = destination.evaluate("a=>a.href")
+                destination.click()
+                page.wait_for_url(url)
+            def shot(name):
+                page.evaluate("document.fonts.ready")
+                overflow=page.evaluate("document.documentElement.scrollWidth-innerWidth")
+                assert overflow==0,(name,width,overflow)
+                assert page.evaluate("""Array.from(document.querySelectorAll('figure text')).every(t=>{
+                  const rect=t.getBoundingClientRect(),box=t.ownerSVGElement.getBoundingClientRect()
+                  return rect.left>=box.left-1 && rect.right<=box.right+1
+                })""")
+                if name in ("closed", "expanded", "selected"):
+                    bounds = picker.evaluate("""button => {
+                      const outer = button.parentElement.getBoundingClientRect()
+                      const trigger = button.getBoundingClientRect()
+                      const icon = button.querySelector('svg').getBoundingClientRect()
+                      const menu = button.nextElementSibling
+                      const panel = menu.getBoundingClientRect()
+                      return [Math.abs(icon.top + icon.height/2 - trigger.top - trigger.height/2),
+                              icon.right < trigger.right && icon.left > trigger.left,
+                              Math.abs(trigger.width - outer.width), menu.hidden,
+                              Math.abs(panel.top - trigger.bottom), Math.abs(panel.width - trigger.width),
+                              menu.hidden || panel.bottom <= outer.bottom]
+                    }""")
+                    assert bounds[0] <= 1 and bounds[1] and bounds[2] <= 2, bounds
+                    assert bounds[3] == (name == "closed") and bounds[6], bounds
+                    if name != "closed":
+                        assert bounds[4] <= 1 and bounds[5] <= 1, bounds
+                    if width == 402:
+                        box = picker.locator("..").bounding_box()
+                        page.screenshot(path=output/f"dropdown-{name}-{width}.png",
+                                        clip=dict(x=0, y=box["y"]-12, width=width, height=box["height"]+24))
+                print(width,name,overflow,flush=True)
+            def chart(title,count):
+                target=page.get_by_role("img",name=title,exact=False)
+                target.wait_for()
+                assert target.locator("circle").count()==count
+                assert target.locator("polyline").count()==int(count>1)
+                assert target.locator("text").count()>=5
+            def choose(name):
+                page.locator("button[aria-controls=exercise-list]").click()
+                page.get_by_role("searchbox").fill(name.lower())
+                link(name)
             for width in [402,390,375]:
                 page.set_viewport_size({"width":width,"height":874})
-                visit(origin+"/app/performance")
-                page.get_by_role("heading",name="Performance",exact=True).wait_for(timeout=10000)
-                page.get_by_role("link",name="Strength",exact=True).click()
-                page.get_by_label("Exercise",exact=True).fill("bench-press")
-                page.get_by_label("Period").select_option("all")
-                page.get_by_role("button",name="Show performance").click()
-                chart=page.get_by_role("img",name="Estimated 1RM",exact=False)
-                chart.wait_for(timeout=10000)
-                assert chart.locator("circle").count()==2
-                assert page.get_by_text("251.3 lb",exact=True).is_visible()
+                visit(origin+"/app")
+                page.get_by_role("navigation",name="Training calendar").wait_for()
+                shot("training")
+                visit(origin)
+                page.get_by_role("heading",name="Health dashboard").wait_for()
+                shot("health")
+                link("Performance")
+                page.get_by_role("link",name="Strength",exact=True).wait_for()
+                shot("landing")
+                link("Strength")
+                picker=page.locator("button[aria-controls=exercise-list]")
+                picker.wait_for()
+                page.wait_for_load_state("networkidle")
+                shot("closed")
+                picker.click()
+                search=page.get_by_role("searchbox")
+                search.wait_for()
+                shot("expanded")
+                assert search.evaluate("el=>el===document.activeElement")
+                search.press("Escape")
+                assert picker.evaluate("el=>el===document.activeElement")
+                picker.press("Enter")
+                search.wait_for()
+                search.fill("bench")
+                assert page.get_by_role("navigation",name="Exercises").get_by_role("link").count()==1
+                link("Bench Press")
+                chart("Estimated 1RM",7)
+                page.wait_for_load_state("networkidle")
+                assert picker.inner_text().strip() == "Bench Press"
+                picker.click()
+                search.wait_for()
+                page.locator('#exercise-list a[aria-current="page"] svg').wait_for()
+                shot("selected")
+                search.press("Escape")
+                first=(datetime.now(timezone.utc)-timedelta(days=27)).strftime("%b %d").replace(" 0"," ")
+                assert page.locator("figure text").all_text_contents()[4].startswith(first)
+                assert page.locator("figure").count()==1
+                assert page.get_by_text("251.3 lb",exact=True).first.is_visible()
                 history=page.locator("details")
                 assert not history.evaluate("el=>el.open")
-                assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
-                page.screenshot(path=output/f"strength-{width}.png",full_page=True)
+                shot("strength")
                 history.locator("summary").click()
-                assert page.get_by_text("Set 2",exact=False).is_visible()
-                page.get_by_label("Exercise",exact=True).fill("pull-ups")
-                page.get_by_role("button",name="Show performance").click()
-                page.get_by_role("img",name="Completed repetitions",exact=False).wait_for()
-                assert not chart.count()
-                page.get_by_label("Exercise",exact=True).fill("loaded-carry")
-                page.get_by_label("Period").select_option("block")
-                page.get_by_role("button",name="Show performance").click()
-                page.get_by_role("img",name="Recorded duration",exact=False).wait_for()
-                assert page.get_by_role("img",name="Recorded distance",exact=False).is_visible()
-                page.locator("details summary").click()
-                assert page.get_by_text("duration 31 s",exact=False).is_visible()
-                page.get_by_role("link",name="Performance",exact=True).click()
-                page.get_by_role("link",name="Body composition").click()
-                page.get_by_role("link",name="Current block").click()
-                page.get_by_role("heading",name="Waist circumference").wait_for()
-                assert page.evaluate("document.documentElement.scrollWidth===innerWidth")
-                page.screenshot(path=output/f"body-{width}.png",full_page=True)
+                assert page.get_by_text("Set 2",exact=False).first.is_visible()
+                assert page.get_by_text("Set reserve or lifting RPE scale unavailable").is_visible()
+                shot("history")
+                link("Dumbbells · Per hand")
+                chart("External load",1)
+                assert page.locator("figure").count()==1
+                shot("sparse")
+                link("Barbell · Total load")
+                link("Current block")
+                chart("Estimated 1RM",5)
+                link("All history")
+                chart("Estimated 1RM",10)
+                link("Performance")
+                link("Strength")
+                chart("Estimated 1RM",10)
+                choose("Back Squat")
+                chart("Estimated 1RM",55)
+                choose("Pull Ups")
+                chart("Completed repetitions",10)
+                choose("Loaded Carry")
+                chart("Recorded duration",3)
+                assert page.locator("figure").count()==1
+                choose("Hamstring Stretch")
+                chart("Recorded duration",3)
+                choose("Side Plank")
+                page.get_by_text("No comparable numeric results.",exact=False).wait_for()
+                page.locator("summary").click()
+                assert page.get_by_text("Source mentions another date",exact=False).is_visible()
+                link("Performance")
+                link("Body composition")
+                link("Four weeks")
+                chart("Bodyweight in lb",6)
+                chart("Waist circumference in inches",6)
+                assert not page.locator("details[open]").count()
+                assert page.get_by_text("184.0 lb",exact=True).is_visible()
+                assert page.get_by_text("33.6 in",exact=True).is_visible()
+                shot("body")
+                page.locator("summary").first.click()
+                assert page.get_by_text("Recorded",exact=False).first.is_visible()
+                mode.write_text("empty")
+                page.reload()
+                page.get_by_text("Last recorded",exact=False).first.wait_for()
+                shot("empty")
+                page.get_by_role("navigation",name="Time range").get_by_text("All history").click()
+                chart("Bodyweight in lb",2)
+                mode.write_text("no-block")
+                link("Current block")
+                page.get_by_text("No current strategic block.",exact=False).wait_for()
+                assert not page.locator("figure").count()
+                mode.write_text("complete")
             browser.close()
-    except Exception:
-        print(page.url,flush=True)
-        raise
     finally:
         server.terminate()
         server.wait(timeout=20)

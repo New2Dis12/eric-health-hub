@@ -14,7 +14,7 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
     const today=localTrainingDate(now(),athlete.time_zone)
     const {active}=await strategicContext(tx,athlete.id,today)
     const block=active?.strategy ?? null
-    if(period==='block' && !block) return {block,measurements:[],exercises:[],start:undefined,today:undefined}
+    const noBlock=period==='block' && !block
     const start=period==='block'?block?.startsOn:period==='all'?null:moveTrainingDate(today,-27)
     const exercises=view==='strength' ? (await tx.query<{key:string}>(`SELECT DISTINCT key FROM (
       SELECT exercise_key AS key FROM stunna.exercise_benchmarks WHERE athlete_id=$1
@@ -31,11 +31,19 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
       return anchor ? -1 : index<0 ? primary.length : index
     }
     exercises.sort((a,b)=>rank(a.key)-rank(b.key)||a.key.localeCompare(b.key))
-    const rows=view==='body' ? (await tx.query<BodyMeasurement>(`SELECT id,kind,value,unit,measured_at,time_zone,source,revision
+    const rows=view==='body' && !noBlock ? (await tx.query<BodyMeasurement>(`SELECT id,kind,value,unit,measured_at,time_zone,source,revision
       FROM stunna.body_measurements WHERE athlete_id=$1
       AND ($2::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date >= $2)
       AND (measured_at AT TIME ZONE time_zone)::date <= $3
-      ORDER BY measured_at,id`,[athlete.id,start,today])).rows : []
-    return {block,measurements:rows,exercises,start:start??undefined,today}
+      ORDER BY (measured_at AT TIME ZONE time_zone)::date,measured_at,id`,[athlete.id,start,today])).rows : []
+    const last:Partial<Record<BodyMeasurement['kind'],string>>={}
+    if(view==='body' && !noBlock && start && new Set(rows.map(m=>m.kind)).size<2){
+      const previous=await tx.query<{kind:BodyMeasurement['kind'];day:string}>(`SELECT kind,
+        max((measured_at AT TIME ZONE time_zone)::date)::text AS day
+        FROM stunna.body_measurements WHERE athlete_id=$1 AND (measured_at AT TIME ZONE time_zone)::date < $2
+        GROUP BY kind`,[athlete.id,start])
+      for(const row of previous.rows)last[row.kind]=row.day
+    }
+    return {block,measurements:rows,exercises,start:start??undefined,today,last}
   })
 }
