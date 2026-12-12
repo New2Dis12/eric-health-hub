@@ -1,11 +1,20 @@
 {
   "issue": 108,
   "owner": "codex-07f9db16-202c-434d-9c4e-1d5f5c092149",
-  "epoch": 2,
+  "epoch": 3,
   "spec": "c48713632ac79de395b772c986b0e1d6c3f81b87db50fdb8e7974c8777f3a3d9",
-  "state": "review",
-  "attempts": 0,
-  "heartbeat": "2026-12-12T16:44:22.831251+00:00",
-  "expires": "2026-12-12T17:39:22.831251+00:00",
-  "checkpoint": "Synthetic data foundation validated. 251 tests, typecheck, build, mobile acceptance."
+  "state": "in-progress",
+  "attempts": 1,
+  "heartbeat": "2026-12-12T16:50:44.734661+00:00",
+  "expires": "2026-12-12T17:45:44.734661+00:00",
+  "checkpoint": "Correction 1: legacy-week-link-missing-methodology",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "b957fda3b303458c150c2d9dba091e70c1f068f8",
+      "findings": [
+        "legacy-week-link-missing-methodology"
+      ]
+    }
+  ]
 }
