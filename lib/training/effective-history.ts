@@ -7,10 +7,35 @@ export const currentBenchmark = `NOT EXISTS (
 // affect history and analytics, never reopen the workout player.
 export const historicalStatus = `COALESCE((SELECT split_part(h.operation,':',2)
  FROM stunna.audit_events h WHERE h.athlete_id=a.athlete_id AND h.entity_id=a.id
- AND h.entity_type='historical_status' ORDER BY h.after_revision DESC LIMIT 1),a.status)`
+ AND h.entity_type='historical_status'
+ AND (a.status='completed' AND NOT EXISTS (
+ SELECT 1 FROM stunna.write_requests w WHERE w.athlete_id=h.athlete_id AND w.idempotency_key=h.id AND w.result#>>'{review,receipt}'='in_progress')
+ OR a.status='in_progress' AND EXISTS (
+ SELECT 1 FROM stunna.write_requests w WHERE w.athlete_id=h.athlete_id AND w.idempotency_key=h.id
+ AND w.result#>>'{review,receipt}'='in_progress' AND w.result#>>'{review,sessionRevision}'=a.revision::text))
+ ORDER BY h.after_revision DESC LIMIT 1),a.status)`
 
 // Correction receipts link a replacement to its predecessor without mutating
 // either measurement. Direct ID readback remains available for audit/replay.
 export const currentMeasurement = `NOT EXISTS (
  SELECT 1 FROM stunna.audit_events h WHERE h.athlete_id=m.athlete_id
  AND h.entity_id=m.id AND h.entity_type='measurement_superseded')`
+
+// Append-only, owner-scoped review receipts. The audit ID is the request ID.
+// Resolve revisions before filtering/paging, including reversals.
+export const eventJoin = `LEFT JOIN LATERAL (
+ SELECT w.result->'review' AS event FROM stunna.audit_events h
+ JOIN stunna.write_requests w ON w.athlete_id=h.athlete_id AND w.idempotency_key=h.id
+ WHERE h.athlete_id=a.athlete_id AND h.entity_id=a.id AND h.entity_type='historical_event'
+ ORDER BY h.after_revision DESC LIMIT 1) correction ON true`
+export const performed = `COALESCE((correction.event->>'at')::timestamptz,a.started_at)`
+export const modality = `COALESCE(correction.event->>'modality',p.kind)`
+export const measurementReview = `(SELECT w.result->'review' FROM stunna.audit_events h
+ JOIN stunna.write_requests w ON w.athlete_id=h.athlete_id AND w.idempotency_key=h.id
+ WHERE h.athlete_id=m.athlete_id AND h.entity_id=m.id AND h.entity_type='measurement_source' LIMIT 1)`
+export const reviewedSets = `SELECT DISTINCT ON (h.entity_id,h.entity_type)
+ h.entity_id AS session_id,h.id,h.after_revision,h.occurred_at,w.result->'review' AS patch
+ FROM stunna.audit_events h JOIN stunna.write_requests w
+ ON w.athlete_id=h.athlete_id AND w.idempotency_key=h.id
+ WHERE h.athlete_id=$1 AND h.entity_type LIKE 'review-set:%'
+ ORDER BY h.entity_id,h.entity_type,h.after_revision DESC`

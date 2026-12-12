@@ -17,6 +17,7 @@ on:
       - work/issue-103
       - work/issue-106
       - work/issue-108
+      - work/issue-110
 
 permissions:
   contents: read
@@ -67,12 +68,12 @@ jobs:
           name: synthetic-workout-player
           path: ${{ runner.temp }}/player/*.png
       - name: Synthetic Performance browser acceptance
-        if: github.ref_name == 'work/issue-103' || github.ref_name == 'work/issue-106' || github.ref_name == 'work/issue-108'
+        if: github.ref_name == 'work/issue-103' || github.ref_name == 'work/issue-106' || github.ref_name == 'work/issue-108' || github.ref_name == 'work/issue-110'
         run: |
           python -m pip install playwright
           SCREENSHOT_DIR="$RUNNER_TEMP/performance" CHROMIUM_BIN="$(command -v google-chrome)" python tests/performance-browser.py
       - name: Preserve Performance screenshots
-        if: github.ref_name == 'work/issue-103' || github.ref_name == 'work/issue-106' || github.ref_name == 'work/issue-108'
+        if: github.ref_name == 'work/issue-103' || github.ref_name == 'work/issue-106' || github.ref_name == 'work/issue-108' || github.ref_name == 'work/issue-110'
         uses: actions/upload-artifact@v4
         with:
           name: synthetic-performance

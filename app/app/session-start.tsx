@@ -49,7 +49,11 @@ export function SessionStart({ workoutId, prescriptionRevision, isSyntheticDemo 
       }
     }
   }
+  if(state==='ready' && workout?.status==='in_progress' && ['missed','skipped'].includes(workout.historicalStatus??'')){
+    return <div className={styles.startArea}><p role="status">{workout.historicalStatus==='missed'?'Missed':'Skipped'} · No results recorded</p></div>
+  }
   return <div className={styles.startArea}>
+
     <button className={styles.startWorkout} type="button" disabled={state !== 'ready' || (prescriptionRevision === null && !workout)}
       onClick={() => void start()}>{state === 'saving' ? 'Saving…' : workout?.status === 'completed' ? 'View finalized session' : workout ? 'Resume Workout' : 'Start Workout'}</button>
     {state === 'error' && <button type="button" onClick={() => void load()}>Reload saved session</button>}

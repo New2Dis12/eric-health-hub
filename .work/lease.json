@@ -1,19 +1,19 @@
 {
-  "issue": 108,
-  "owner": "codex-07f9db16-202c-434d-9c4e-1d5f5c092149",
-  "epoch": 3,
-  "spec": "c48713632ac79de395b772c986b0e1d6c3f81b87db50fdb8e7974c8777f3a3d9",
+  "issue": 110,
+  "owner": "codex-3dc2d2a7-77ac-4652-a178-0c44f6ae6d2e",
+  "epoch": 2,
+  "spec": "5ab71d8f62f294affc34521eb70003be71be6a56b71efc5a7fde2e400b7bf038",
   "state": "review",
   "attempts": 1,
-  "heartbeat": "2026-12-12T16:52:01.154196+00:00",
-  "expires": "2026-12-12T17:47:01.154196+00:00",
-  "checkpoint": "Correction 1: reproduced missing methodology, verified scheduled workout readback and replay, 24 focused tests and typecheck passed.",
+  "heartbeat": "2026-12-12T18:26:08.293136+00:00",
+  "expires": "2026-12-12T19:21:08.293136+00:00",
+  "checkpoint": "Correction 1: independent review cursor, 400-row SQL/MCP readback. 38 focused cases and typecheck passed. Await exact-head CI and independent review.",
   "corrections": [
     {
       "attempt": 1,
-      "reviewedHead": "b957fda3b303458c150c2d9dba091e70c1f068f8",
+      "reviewedHead": "172efdee9847b84b755202c29a501b06d78c0c6c",
       "findings": [
-        "legacy-week-link-missing-methodology"
+        "reviewed-sets-unbounded-mcp-readback"
       ]
     }
   ]

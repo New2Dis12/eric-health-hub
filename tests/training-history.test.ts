@@ -540,7 +540,7 @@ test('link an existing week and supersede a measurement without rewriting origin
  assert.equal(page.records[0].details.value,82)
 })
 
-test('a revision-zero week remains readable through linkage rehearsal, commit and replay', async () => {
+test('a revision-zero Sunday week overlapping a Monday strategy remains readable through linkage rehearsal, commit and replay', async () => {
   const { reconcile } = await import('../scripts/reconcile-training')
   const { createTrainingContextReader } = await import('../lib/training/context')
   const writer = { ...principal, scopes: ['training.read', 'training.write'] as const }
@@ -548,10 +548,10 @@ test('a revision-zero week remains readable through linkage rehearsal, commit an
   const { rows: [athlete] } = await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1', [owner])
   await db.query(`INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES
     ($1,$2,'Legacy','Keep','2026-06-07','2026-06-13','manual'),
-    ($3,$2,'Strategy','Keep','2026-06-01','2026-06-30','manual')`, [weekId,athlete.id,strategyId])
+    ($3,$2,'Strategy','Keep','2026-06-08','2026-06-30','manual')`, [weekId,athlete.id,strategyId])
   await db.query(`INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason)
     VALUES ($1,$2,1,$3,'Synthetic strategy')`, [athlete.id,strategyId,JSON.stringify({
-      strategy:{status:'closed',startsOn:'2026-06-01',endsOn:'2026-06-30'}
+      strategy:{status:'closed',startsOn:'2026-06-08',endsOn:'2026-06-30'}
     })])
   await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,scheduled_at,time_zone,kind,purpose,source)
     VALUES ($1,$2,$3,'2026-06-09T15:00Z','America/Chicago','strength','Preserve','manual')`,[planId,athlete.id,weekId])
@@ -571,4 +571,137 @@ test('a revision-zero week remains readable through linkage rehearsal, commit an
   }}})
   await reconcile(database,writer,input,dry.digest)
   assert.deepEqual(await workout(),linked)
+})
+
+test('restricted reconciliation: exact event, set, independent measurements, correction and reversal',async()=>{
+ const {executePrivate,readTables,appendTables}=await import('../scripts/private-reconciliation')
+ const {strengthTrends}=await import('../lib/training/performance-trends')
+ const {readPerformance}=await import('../lib/training/performance')
+ await db.exec(await fixture('009_source_evidence'))
+ await db.exec(await fixture('010_paired_source_links'))
+ await db.exec(`CREATE ROLE stunna_import NOINHERIT NOBYPASSRLS;
+ GRANT USAGE ON SCHEMA stunna TO stunna_import;
+ GRANT SELECT ON stunna.athletes,stunna.${readTables.join(',stunna.')} TO stunna_import;
+ GRANT SELECT, INSERT ON stunna.${appendTables.join(',stunna.')} TO stunna_import;
+ GRANT INSERT(id,auth0_sub),UPDATE(id) ON stunna.athletes TO stunna_import;`)
+ const restricted:TrainingDatabase={transaction:(subject,work)=>db.transaction(async tx=>{
+   await tx.exec('SET LOCAL ROLE stunna_import')
+   await tx.query("SELECT set_config('stunna.subject',$1,true)",[subject])
+   return work(tx as Queryable)
+ })}
+ const writer={...principal,scopes:['training.read','training.write'] as const}
+ const service=createTrainingService(database,()=>new Date('2026-02-02T15:00Z'))
+ const write=(v:object)=>service.write(writer,{...v,reason:'Synthetic reconciliation',idempotencyKey:randomUUID()})
+ const publish=()=>write({operation:'publish_approved_workout',newPlan:{date:'2026-02-02',timeZone:'America/Chicago',kind:'strength',purpose:'Test'},
+   expectedPrescriptionRevision:0,title:'Test',overview:null,exercises:[{key:'standing-barbell-ohp',name:'OHP',equipment:'Barbell',sets:1,reps:5,target:null,durationSeconds:null,restSeconds:null,notes:null}],approvalNote:'Synthetic approval'})
+ const {plannedSessionId}=await publish()
+ const {workout}=await write({operation:'start_workout',plannedSessionId,expectedSessionRevision:0,expectedPrescriptionRevision:1})
+ const sessionId=workout!.id,occurrenceId=workout!.snapshot!.occurrences[0].id
+ const originalAt='2026-02-02T15:00:00Z'
+ await db.query('UPDATE stunna.actual_sessions SET started_at=$1 WHERE id=$2',[originalAt,sessionId])
+ const original={source:'user_reported',reps:6,rpe:null,load:{value:75,basis:'per_hand',unit:'lb'}}
+ const logged=await write({operation:'log_workout',sessionId,expectedSessionRevision:1,expectedItemRevision:0,
+   item:{kind:'strength_set',setOrdinal:1,occurrenceId,actual:original}})
+ await write({operation:'complete_workout',sessionId,expectedSessionRevision:2})
+ const item=(source:string)=>({id:randomUUID(),source,reason:'Synthetic source row'})
+ const base={sessionId,sessionRevision:3,expectedRevision:0}
+ const event={...item('event'),...base,kind:'event',planId:plannedSessionId,planRevision:1,originalAt,originalKind:'strength',date:'2026-02-05',modality:'mixed'}
+ const actual={...original,load:{...original.load,basis:'total'},rir:1.5}
+ const patch={...item('corrected'),...base,kind:'set',occurrenceId,ordinal:1,entryId:logged.entryId,entryRevision:1,original,actual}
+ const extra={...patch,...item('extra'),ordinal:2,entryId:null,entryRevision:0,original:null,actual:{...actual,reps:7}}
+ const weight={...item('date-only-weight'),kind:'measurement',ownerConfirmed:true,measurement:{kind:'weight',unit:'lb',value:180,date:'2026-02-06'}}
+ const waist={...item('date-only-waist'),kind:'measurement',ownerConfirmed:true,measurement:{kind:'waist',unit:'in',value:32,date:'2026-02-08'}}
+ const batch=<T extends {source:string}>(facts:T[],expectedEligible=1)=>({inventory:facts.map(f=>f.source),facts,expectedEligible,from:'2026-02-01',cutover:'2026-02-28'})
+ const mobility={...item('stretch'),kind:'observation',date:'2026-02-09',confirmed:true,actual:{
+   version:'actual-v1',exposure:'mobility',ordinal:1,originalKey:'hamstring-stretch',status:'completed',
+   anchor:'chicago-noon',precision:'exact',context:'training',revision:1,
+   interval:{metrics:[{metric:'duration',value:45,unit:'s'}],rpe:null}}}
+ const input=batch([event,patch,extra,weight,waist,mobility])
+ const run=(m:unknown,digest?:string)=>executePrivate(restricted,owner,m,digest)
+ await assert.rejects(executePrivate(database,owner,input),/Unsafe/)
+ await assert.rejects(executePrivate(restricted,other,input),reject(403))
+ await assert.rejects(run(batch([{...event,sessionRevision:1} as typeof event])),/Stale/)
+ await assert.rejects(run(batch([{...patch,entryRevision:0} as typeof patch])),/Original/)
+ const overlapping={...mobility,...item('same-live'),date:'2026-02-02',independentOf:[sessionId],
+   actual:{...mobility.actual,exposure:sessionId,originalKey:'standing-barbell-ohp'}}
+ await assert.rejects(run(batch([overlapping])),/live overlap/)
+ const preview=await run(input)
+ assert.equal(preview.before.eligible,0)
+ assert.equal(preview.after.eligible,1)
+ assert.equal(preview.after.sessions[0].kind,'mixed')
+ assert.equal(preview.after.exercises.find(e=>e.key==='hamstring-stretch')?.latest?.value,45)
+ const old={exerciseKey:'standing-barbell-ohp',fromDate:'2026-02-02',toDate:'2026-02-02'}
+ assert.equal((await read(principal,old)).records.length,1)
+ await run(input,preview.digest)
+ assert.equal((await read(principal,old)).records.length,0)
+ const current=(await read(principal,{...old,fromDate:event.date,toDate:event.date})).records
+ assert.equal(current.length,2)
+ assert.equal(current[0].sourceReference,'corrected')
+ assert.deepEqual(current[0].details.originalActual,original)
+ assert.equal(current[0].timePrecision,'standardized_noon')
+ assert.equal(strengthTrends(old.exerciseKey,current)[0].points.length,1)
+ assert.equal((await read(principal,{...old,exactKey:true,fromDate:event.date,toDate:event.date})).records.length,0)
+ const saved=await service.results(writer,sessionId)
+ assert.equal(saved.eventCorrection?.modality,'mixed')
+ assert.equal(saved.reviewedSets?.length,2)
+ assert.deepEqual(saved.entries[0].value,original)
+ assert.equal((await service.workout(writer,plannedSessionId!))?.snapshot?.exercises[0].sets,1)
+ for(const m of [weight,waist]){
+  const day=m.measurement.date
+  const page=await read(principal,{category:'measurements',fromDate:day,toDate:day})
+  assert.equal(page.records.length,1)
+  assert.equal(page.records[0].timePrecision,'standardized_noon')
+  assert.equal(page.records[0].sourceReference,m.source)
+ }
+ const chart=await readPerformance(principal,'four','body',()=>database,()=>new Date('2026-02-07T18:00Z'))
+ assert.equal(chart.measurements.at(-1)?.review?.source,weight.source)
+ assert.ok(chart.measurements.every(m=>m.kind==='weight'))
+ const reverse=batch([{...event,...item('restore'),expectedRevision:1,reverse:true,date:undefined,modality:undefined},
+   ...[extra,patch].map(f=>({...f,...item('undo'+f.ordinal),expectedRevision:1,actual:null}))],0)
+ await run(reverse,(await run(reverse)).digest)
+ assert.equal((await read(principal,old)).records.length,1)
+ const {plannedSessionId:empty}=await publish()
+ const {workout:started}=await write({operation:'start_workout',plannedSessionId:empty,expectedSessionRevision:0,expectedPrescriptionRevision:1})
+ await db.query('UPDATE stunna.actual_sessions SET started_at=$1 WHERE id=$2',[originalAt,started!.id])
+ const miss={...item('empty'),kind:'status',sessionId:started!.id,sessionRevision:1,expectedRevision:0,status:'missed'}
+ const missed=batch([miss],0)
+ await run(missed,(await run(missed)).digest)
+ assert.equal((await service.workout(writer,empty!))?.historicalStatus,'missed')
+ await write({operation:'log_workout',sessionId:started!.id,expectedSessionRevision:1,expectedItemRevision:0,
+  item:{kind:'strength_set',setOrdinal:1,occurrenceId:started!.snapshot!.occurrences[0].id,actual:original}})
+ assert.equal((await service.workout(writer,empty!))?.historicalStatus,undefined)
+ await assert.rejects(run(batch([{...miss,...item('logged'),sessionRevision:2,expectedRevision:1} as typeof miss],0)),/Stale/)
+ // Reproduce an effective review payload larger than the MCP cap in the real SQL reader.
+ await db.query(`WITH reviews AS (
+   INSERT INTO stunna.audit_events(id,athlete_id,actor_sub,operation,entity_type,entity_id,before_revision,after_revision,reason,source)
+   SELECT gen_random_uuid(),athlete_id,actor_sub,operation,'review-set:'||$2::text||':'||n,entity_id,NULL,1,'Synthetic','api'
+   FROM stunna.audit_events CROSS JOIN generate_series(3,402) n WHERE id=$1
+   RETURNING id,athlete_id,entity_type)
+   INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result)
+   SELECT r.athlete_id,r.id,repeat('0',64),jsonb_build_object('review',(w.result->'review') ||
+     jsonb_build_object('source',repeat('x',120),'ordinal',split_part(r.entity_type,':',3)::int))
+   FROM reviews r JOIN stunna.write_requests w ON w.athlete_id=r.athlete_id AND w.idempotency_key=$1`,[extra.id,occurrenceId])
+ const adapter=createMcpTrainingActuals(()=>service)
+ const query={sessionId,limit:1,offset:0,history:false}
+ const first=await adapter.read(principal,query)
+ assert.equal(first.reviewedSets?.length,1)
+ assert.equal(first.nextReviewOffset,1)
+ assert.deepEqual(first.entries,saved.entries)
+ assert.equal(first.nextOffset,saved.nextOffset)
+ assert.equal((await adapter.read(principal,{...query,offset:50})).reviewedSets,undefined)
+ const seen=[...first.reviewedSets!]
+ let cursor:number|null|undefined=first.nextReviewOffset
+ while(typeof cursor==='number'){
+   const page=await adapter.read(principal,{...query,limit:25,reviewOffset:cursor})
+   assert.ok(Buffer.byteLength(JSON.stringify(page))<=128*1024)
+   assert.deepEqual(page.entries,saved.entries)
+   assert.equal(page.nextOffset,saved.nextOffset)
+   seen.push(...page.reviewedSets!)
+   assert.ok(page.nextReviewOffset==null || page.nextReviewOffset>cursor)
+   cursor=page.nextReviewOffset
+ }
+ assert.ok(Buffer.byteLength(JSON.stringify(seen))>128*1024)
+ assert.deepEqual(seen.map(row=>row.ordinal),Array.from({length:400},(_,i)=>i+3))
+ await db.exec('GRANT DELETE ON stunna.actual_sessions TO stunna_import')
+ await assert.rejects(run(input),/Unexpected import privileges/)
 })

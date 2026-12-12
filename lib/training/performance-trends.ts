@@ -185,9 +185,12 @@ function actualRow(key: string, source: TrainingHistoryItem) {
   return row
 }
 
+// Group split working sets within the same session and comparable series.
 function exposureOf({ source: { details: d, id } }: Observation) {
   if (d.exposure) return JSON.stringify(['import', d.exposure])
-  return d.sessionId && d.occurrenceId ? JSON.stringify([d.sessionId, d.occurrenceId]) : id
+  return d.sessionId && d.occurrenceId
+    ? JSON.stringify([d.sessionId, d.setOrdinal ? 'working sets' : d.occurrenceId])
+    : id
 }
 
 // Inputs follow the shared reader's newest-first order, including same-day ties.

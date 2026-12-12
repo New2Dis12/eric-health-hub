@@ -12,7 +12,7 @@ function provenance(record: TrainingHistoryItem) {
     <small>
       {anchor
         ? 'Standardized noon date anchor'
-        : record.category === 'benchmark'
+        : (record.details.eventCorrection as {at?:string}|null)?.at ? 'Reviewed performance date' : record.category === 'benchmark'
           ? 'Stored performance date'
           : 'Session start date'}
       {record.category === 'benchmark' &&
@@ -100,7 +100,7 @@ export function StrengthObservations({
                 {provenance(r)}
                 {r.sourceReference && <small>{r.sourceReference}</small>}
                 {typeof r.details.plannedSessionId === 'string' && (
-                  <a href={'/app?date=' + r.date + '&player=' + encodeURIComponent(r.details.plannedSessionId)}>
+                  <a href={'/app?date=' + (typeof r.details.plannedDate==='string'?r.details.plannedDate:r.date) + '&player=' + encodeURIComponent(r.details.plannedSessionId)}>
                     Open source workout
                   </a>
                 )}

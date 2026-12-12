@@ -77,7 +77,7 @@ function Measurement({
                     {displayDay(points[i].date)} · {points[i].value.toFixed(1)} {unit}
                   </h3>
                   <small>
-                    Recorded {Number(row.value)} {row.unit} · {row.source}
+                    Recorded {Number(row.value)} {row.unit} · {row.source}{row.review?.anchor==='chicago-noon' && ' · Date only'}
                   </small>
                 </article>
               ))

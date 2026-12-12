@@ -100,3 +100,39 @@ test('bounded reference never becomes a plotted point and excludes race, recover
   assert.equal(strengthTrends('bench-press', records, '2026-02-01')[0].baseline, undefined)
   assert.equal(strengthTrends('bench-press', records).length, 2)
 })
+
+test('reviewed spellings share exact history while technique and load remain separate', async () => {
+  const { canonicalKey, matchingKeys, identities } = await import('../lib/training/identity')
+  assert.equal(new Set(identities.flat()).size, identities.flat().length)
+  for (const group of identities)
+    for (const key of group) {
+      assert.equal(canonicalKey(key), group[0])
+      assert.deepEqual(matchingKeys(key), group)
+    }
+  for (const key of [
+    'incline-bench-press',
+    'assisted-pull-ups',
+    'weighted-pull-ups',
+    'close-grip-barbell-row',
+    'half-kneeling-landmine-press',
+    'peloton-bike-recovery',
+  ]) {
+    assert.equal(canonicalKey(key), key)
+  }
+  const split = ['one', 'two', 'three', 'four'].map((id, i) => {
+    const r = set(id, 'same', '2026-01-01', 100 + i)
+    Object.assign(r.details, {
+      occurrenceId: id,
+      setOrdinal: 1,
+      exerciseKey: i ? 'barbell-row-final-set' : 'barbell-row',
+    })
+    return r
+  })
+  split[2].details.variant = 'Underhand'
+  split[3].details.equipment = 'Dumbbells'
+  const variants = strengthTrends('barbell-row', split)
+  assert.equal(variants.length, 3)
+  assert.equal(variants[0].points.length, 1)
+  assert.equal(variants[0].points[0].id, 'two')
+  assert.equal(variants[0].rows.length, 2)
+})
