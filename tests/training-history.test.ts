@@ -354,3 +354,17 @@ test('read-only imported modality audit binds reviewed source to exact session a
   assert.equal((await audit(owner,randomUUID(),'bike')).rows.length,0)
   assert.equal((await audit(other,plan,'bike')).rows.length,0)
 })
+
+test('performance reads isolate measurement dates, exercise keys and owner scope',async()=>{
+  const {readPerformance}=await import('../lib/training/performance')
+  const clock=()=>new Date('2026-11-01T18:00:00Z')
+  const readView=(p:TrainingPrincipal,range:string,view:string)=>readPerformance(p,range,view,()=>database,clock)
+  const month=await readView(principal,'four','body')
+  assert.deepEqual(month.measurements.map(m=>Number(m.value)).sort((a,b)=>a-b),[34,35,188])
+  assert.ok((await readView(principal,'all','body')).measurements.some(m=>Number(m.value)===190))
+  assert.equal((await readView(principal,'block','body')).measurements.length,0)
+  const keys=(await readView(principal,'all','strength')).exercises.map(m=>m.key)
+  assert.ok(keys.includes('goblet-squat'))
+  assert.ok(!keys.includes('deadlift'))
+  await assert.rejects(readView({...principal,subject:other},'all','body'),reject(403))
+})

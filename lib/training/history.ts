@@ -138,7 +138,7 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
     WITH current_sets AS (
       SELECT DISTINCT ON (e.session_id, e.item_key)
         e.id, e.session_id, e.occurrence_id, e.set_ordinal, e.revision, e.value, e.source,
-        e.recorded_at, a.started_at, a.status, exercise.value AS movement
+        e.recorded_at, a.started_at, a.status, a.planned_session_id, a.prescription_snapshot->>'purpose' AS purpose, exercise.value AS movement
       FROM stunna.actual_sessions a
       CROSS JOIN LATERAL jsonb_array_elements(a.prescription_snapshot->'occurrences') o
       CROSS JOIN LATERAL (SELECT a.prescription_snapshot->'exercises'->((o->>'exercise')::int) AS value) exercise
@@ -156,7 +156,7 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
         jsonb_build_object('sessionId',session_id,'sessionStatus',status,'occurrenceId',occurrence_id,
           'exerciseKey',$2::text,'setOrdinal',set_ordinal,'actual',value,'revision',revision,
           'recordedAt',recorded_at,'comparisonContext',movement->>'comparisonContext',
-          'equipment',movement->>'equipment') AS details
+          'equipment',movement->>'equipment','purpose',purpose,'plannedSessionId',planned_session_id) AS details
       FROM current_sets
       UNION ALL
       SELECT id, performed_at, 'benchmark', exercise_key, source, source_reference,

@@ -200,6 +200,8 @@ function SetRow({
                     unit: values.unit,
                     basis: values.basis,
                   },
+            ...(values.rpe && (edited.current.has("rpe") || actual?.rpeScale) ? {rpeScale:"lifting-rpe-rir" as const} : {}),
+            ...(actual?.rir != null && !edited.current.has("rpe") ? {rir:actual.rir} : {}),
             rpe: optionalNumber(values.rpe),
             source: "user_reported",
           },
@@ -289,6 +291,7 @@ function SetRow({
                 onChange={(e) => update("load", e.target.value)}
               />
             </label>
+            <small>Set lifting RPE: 10 means no reps in reserve, 8 means two.</small>
             <RpeInput label="Actual RPE (optional)" value={draft.rpe} onChange={value => update("rpe", value)} />
           </div>
           {conflict && !resultsUnavailable && (

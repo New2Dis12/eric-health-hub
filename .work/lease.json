@@ -2,10 +2,10 @@
   "issue": 103,
   "owner": "codex-d6ee437c-7391-46b5-b4de-57627d21c42e",
   "epoch": 2,
-  "state": "in-progress",
+  "state": "review",
   "spec": "979c85a013c42d4b562f57c7dc95d94b967aee56d5d5c489598831228027d69a",
   "attempts": 0,
-  "heartbeat": "2026-12-12T04:26:26.529111+00:00",
-  "expires": "2026-12-12T05:21:26.529111+00:00",
-  "checkpoint": "Resume validation and model source verification"
+  "heartbeat": "2026-12-12T04:36:37.161100+00:00",
+  "expires": "2026-12-12T05:31:37.161100+00:00",
+  "checkpoint": "Synthetic validation complete; independent review"
 }

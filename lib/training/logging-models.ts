@@ -6,6 +6,7 @@ const bounded = (max: number) => z.number().min(0).max(max)
 export const strengthActual = z.strictObject({
   reps: bounded(500).int().nullable(),
   load: z.strictObject({ value: bounded(2000), unit: z.enum(['kg','lb']), basis: z.enum(['total','per_hand','added','bodyweight']) }).nullable(),
+  rpeScale: z.literal('lifting-rpe-rir').optional(), rir: bounded(10).optional(),
   rpe: bounded(10).nullable(), source: z.literal('user_reported'),
 })
 const metricUnits = {

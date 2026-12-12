@@ -59,7 +59,7 @@ export function HealthDashboard({ data: d, stunna, callback }: { data: Dashboard
   const needsConnect = ['refresh_failed', 'not_connected'].includes(d.status)
   const status = ({ ok: 'Connected', partial: 'Some Oura data unavailable', refresh_failed: 'Authorization needs attention', not_connected: 'Disconnected', storage_unavailable: 'Connection unavailable' } as Record<string, string>)[d.status]
   return <main className={s.shell}><div className={s.dashboard}>
-    <header><div className={s.heading}><h1>Health dashboard</h1>{stunna && <a className={s.primary} href="/app">Open Stunna <ArrowUpRight size={15}/></a>}</div>
+    <header><div className={s.heading}><h1>Health dashboard</h1>{stunna && <a href="/app/performance">Performance</a>}{stunna && <a className={s.primary} href="/app">Open Stunna <ArrowUpRight size={15}/></a>}</div>
       <p className={s.status}><i />Oura · {status}</p>
       <div className={s.fresh}>{d.checkedAt && <>Last successful check {new Date(d.checkedAt).toLocaleString('en-US', { timeZone: 'America/Chicago', dateStyle: 'short', timeStyle: 'short' })} CT · </>}
         <a href={dateLink(d.day)}><RefreshCw size={12}/> Refresh</a>
