@@ -1,11 +1,11 @@
 {
   "issue": 108,
-  "owner": "codex-536e98e2-015e-4064-abc1-00aa0ec4c81d",
-  "epoch": 1,
+  "owner": "codex-07f9db16-202c-434d-9c4e-1d5f5c092149",
+  "epoch": 2,
   "spec": "c48713632ac79de395b772c986b0e1d6c3f81b87db50fdb8e7974c8777f3a3d9",
   "state": "in-progress",
   "attempts": 0,
-  "heartbeat": "2026-12-12T12:53:46.624147+00:00",
-  "expires": "2026-12-12T13:48:46.624147+00:00",
-  "checkpoint": "RLS, identity and baseline checks in progress. Validating synthetic correction and replay."
+  "heartbeat": "2026-12-12T16:44:01.441394+00:00",
+  "expires": "2026-12-12T17:39:01.441394+00:00",
+  "checkpoint": "Recovered interrupted validation. Synthetic suites finished and no competing writer."
 }
