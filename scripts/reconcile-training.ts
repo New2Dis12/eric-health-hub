@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { z } from 'zod'
 import { assertTrainingAccess, type TrainingPrincipal } from '../lib/training/auth'
 import type { TrainingDatabase, Queryable } from '../lib/training/database'
-import { contextDate, localTrainingDate } from '../lib/training/context-models'
+import { blockMethodology, contextDate, localTrainingDate } from '../lib/training/context-models'
 import { observation, reference, disposition } from '../lib/training/observation'
 import { canonicalKey, matchingKeys } from '../lib/training/identity'
 import { currentMeasurement, currentBenchmark, historicalStatus } from '../lib/training/effective-history'
@@ -236,9 +236,16 @@ async function apply(
     next = f.expectedRevision + 1
     entity = 'block_context_revision'
     id = f.weekId
+    // A legacy week may have no authored methodology. Carry forward existing
+    // content verbatim and validate the link against the Training reader contract.
+    const linked = {
+      ...(week.context ?? { weeklyStructure: [], progressionRules: [], sourceReferences: [] }),
+      strategicBlockId: f.strategyId,
+    }
+    blockMethodology.safeExtend({ strategicBlockId: z.uuid() }).parse(linked)
     await tx.query(
       'INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason) VALUES($1,$2,$3,$4,$5)',
-      [athlete, id, next, JSON.stringify({ ...week.context, strategicBlockId: f.strategyId }), f.reason],
+      [athlete, id, next, JSON.stringify(linked), f.reason],
     )
   }
   await tx.query(

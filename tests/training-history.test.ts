@@ -539,3 +539,36 @@ test('link an existing week and supersede a measurement without rewriting origin
  assert.equal(page.records.length,1)
  assert.equal(page.records[0].details.value,82)
 })
+
+test('a revision-zero week remains readable through linkage rehearsal, commit and replay', async () => {
+  const { reconcile } = await import('../scripts/reconcile-training')
+  const { createTrainingContextReader } = await import('../lib/training/context')
+  const writer = { ...principal, scopes: ['training.read', 'training.write'] as const }
+  const weekId = randomUUID(), strategyId = randomUUID(), planId = randomUUID()
+  const { rows: [athlete] } = await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1', [owner])
+  await db.query(`INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES
+    ($1,$2,'Legacy','Keep','2026-06-07','2026-06-13','manual'),
+    ($3,$2,'Strategy','Keep','2026-06-01','2026-06-30','manual')`, [weekId,athlete.id,strategyId])
+  await db.query(`INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason)
+    VALUES ($1,$2,1,$3,'Synthetic strategy')`, [athlete.id,strategyId,JSON.stringify({
+      strategy:{status:'closed',startsOn:'2026-06-01',endsOn:'2026-06-30'}
+    })])
+  await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,scheduled_at,time_zone,kind,purpose,source)
+    VALUES ($1,$2,$3,'2026-06-09T15:00Z','America/Chicago','strength','Preserve','manual')`,[planId,athlete.id,weekId])
+  const context = createTrainingContextReader(() => database)
+  const workout = async () => (await context(principal,{date:'2026-06-09'})).workouts.find(w=>w.id===planId)!
+  const before = await workout()
+  assert.equal(before.block.methodology,null)
+  const input = {inventory:['legacy-link'],cutover:'2026-06-30',from:'2026-06-01',expectedEligible:0,
+    facts:[{id:randomUUID(),kind:'week',source:'legacy-link',reason:'Synthetic link',weekId,strategyId,
+      strategyRevision:1,expectedRevision:0}]}
+  const dry = await reconcile(database,writer,input)
+  assert.deepEqual(await workout(),before)
+  await reconcile(database,writer,input,dry.digest)
+  const linked = await workout()
+  assert.deepEqual(linked,{...before,block:{...before.block,methodology:{
+    weeklyStructure:[],progressionRules:[],sourceReferences:[],strategicBlockId:strategyId,revision:1
+  }}})
+  await reconcile(database,writer,input,dry.digest)
+  assert.deepEqual(await workout(),linked)
+})
