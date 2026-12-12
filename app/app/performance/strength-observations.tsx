@@ -1,5 +1,5 @@
 import type {TrainingHistoryItem} from '@/lib/training/history'
-import {strengthActual} from '@/lib/training/logging-models'
+import {intervalActual,strengthActual} from '@/lib/training/logging-models'
 import {benchmarkPerformance} from '@/lib/training/context-models'
 import {estimateWorkingSet,selectCurve} from '@/lib/training/strength-estimate'
 
@@ -23,6 +23,14 @@ export function StrengthObservations({exercise,records}:{exercise:string;records
         else if(value>line.points[index].value)line.points[index]=point
       }else line.points.push(point)
       series.set(key,line)
+    }
+    if(record.category==='interval'){
+      const result=intervalActual.safeParse(details.actual)
+      if(result.success)for(const m of result.data.metrics){
+        if(m.value!=null && (m.metric==='duration' || m.metric==='distance'))
+          add('Recorded '+m.metric,m.unit,m.value,'interval')
+      }
+      continue
     }
     if(record.category==='benchmark'){
       const result=benchmarkPerformance.safeParse(details.performance)
@@ -72,8 +80,10 @@ export function StrengthObservations({exercise,records}:{exercise:string;records
     <details><summary>Workout History</summary>{records.map(record=>{
       const parsed=strengthActual.safeParse(record.details.actual)
       const set=parsed.success?parsed.data:null
+      const interval=record.category==='interval'?intervalActual.safeParse(record.details.actual):null
       return <article key={record.id}><h3>{record.date} · {record.label}</h3>
         {set?<><p>Set {String(record.details.setOrdinal)} · {set.reps??'Unknown'} reps · {set.load?set.load.value+' '+set.load.unit+' ('+set.load.basis+')':'Load unknown'} · RPE {set.rpe??'unknown'}{set.rir!=null?' · RIR '+set.rir:''}</p><small>{reasons.get(record.id)}</small></>:
+          interval?.success?<p>Recorded interval · {interval.data.metrics.filter(m=>m.value!=null).map(m=>m.metric+' '+m.value+' '+m.unit).join(' · ')} · RPE {interval.data.rpe??'unknown'}</p>:
           <p>Benchmark · {Object.entries((record.details.performance??{}) as object).filter(([,v])=>v!=null).map(([k,v])=>k+' '+(typeof v==='object'?JSON.stringify(v):v)).join(' · ')}</p>}
         {typeof record.details.plannedSessionId==='string'&&<a href={'/app?date='+record.date+'&player='+encodeURIComponent(record.details.plannedSessionId)}>Open source workout</a>}
         <p><small>{[record.details.equipment,record.details.comparisonContext,record.sourceReference??record.id].filter(Boolean).join(' · ')}</small></p>

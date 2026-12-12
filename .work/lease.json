@@ -2,12 +2,12 @@
   "issue": 103,
   "owner": "codex-d6ee437c-7391-46b5-b4de-57627d21c42e",
   "epoch": 3,
-  "state": "in-progress",
+  "state": "review",
   "spec": "979c85a013c42d4b562f57c7dc95d94b967aee56d5d5c489598831228027d69a",
   "attempts": 1,
-  "heartbeat": "2026-12-12T04:40:42.112345+00:00",
-  "expires": "2026-12-12T05:35:42.112345+00:00",
-  "checkpoint": "Reserve first bounded correction",
+  "heartbeat": "2026-12-12T04:43:07.724415+00:00",
+  "expires": "2026-12-12T05:38:07.724415+00:00",
+  "checkpoint": "Corrected and tested overdue block and recorded interval progression",
   "corrections": [
     {
       "attempt": 1,

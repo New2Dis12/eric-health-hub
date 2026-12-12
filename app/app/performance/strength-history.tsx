@@ -3,7 +3,7 @@ import {createTrainingHistoryReader,type TrainingHistoryItem} from '@/lib/traini
 import {StrengthObservations} from './strength-observations'
 
 export async function StrengthHistory({principal,exercise,from,to}:{principal:TrainingPrincipal;exercise:string;from?:string;to?:string}){
-  const read=createTrainingHistoryReader()
+  const read=createTrainingHistoryReader(undefined,{includeIntervals:true})
   const records:TrainingHistoryItem[]=[]
   let more=false
   for(let offset=0;offset<=10000;offset+=50){

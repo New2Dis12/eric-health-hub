@@ -13,7 +13,7 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
     if(!athlete) return {block:null,measurements:[],exercises:[],start:undefined,today:undefined}
     const today=localTrainingDate(now(),athlete.time_zone)
     const {active}=await strategicContext(tx,athlete.id,today)
-    const block=active && active.strategy.endsOn>=today ? active.strategy : null
+    const block=active?.strategy ?? null
     if(period==='block' && !block) return {block,measurements:[],exercises:[],start:undefined,today:undefined}
     const start=period==='block'?block?.startsOn:period==='all'?null:moveTrainingDate(today,-27)
     const exercises=view==='strength' ? (await tx.query<{key:string}>(`SELECT DISTINCT key FROM (
@@ -21,8 +21,9 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
       UNION ALL SELECT a.prescription_snapshot->'exercises'->((o->>'exercise')::int)->>'key'
       FROM stunna.actual_sessions a CROSS JOIN LATERAL jsonb_array_elements(a.prescription_snapshot->'occurrences') o
       JOIN stunna.session_entries e ON e.session_id=a.id AND e.athlete_id=a.athlete_id
-      AND e.occurrence_id::text=o->>'id' AND e.kind='strength_set'
-      WHERE a.athlete_id=$1 AND o->>'type'='exercise') observed WHERE key IS NOT NULL ORDER BY key`,[athlete.id])).rows : []
+      AND e.occurrence_id::text=o->>'id'
+      WHERE a.athlete_id=$1 AND ((o->>'type'='exercise' AND e.kind='strength_set')
+        OR (o->>'type'='interval' AND e.kind='interval'))) observed WHERE key IS NOT NULL ORDER BY key`,[athlete.id])).rows : []
     const primary=['bench-press','barbell-bench-press','back-squat','standing-overhead-press','barbell-row','romanian-deadlift','front-squat','conventional-deadlift','barbell-hip-thrust','pull-ups','dips']
     function rank(key:string){
       const anchor=block?.plan.evidenceReferences.includes(key)

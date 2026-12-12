@@ -6,11 +6,15 @@ pg.Pool.prototype.connect=async()=>({
     let rows=[]
     if(sql.includes('rolbypassrls'))rows=[{rolsuper:false,rolbypassrls:false,owns_training_tables:false}]
     else if(sql.includes('FROM stunna.athletes'))rows=[{id:'fixture',time_zone:'UTC'}]
-    else if(sql.includes('FROM blocks WHERE'))rows=[{id:'block',strategy:{startsOn:'2026-01-01',endsOn:'2099-12-31',status:'active',plan:{title:'Foundation',evidenceReferences:['bench-press']}}}]
-    else if(sql.includes('SELECT DISTINCT key'))rows=[{key:'bench-press'},{key:'pull-ups'}]
+    else if(sql.includes('FROM blocks WHERE'))rows=[{id:'block',strategy:{startsOn:'2026-01-01',endsOn:'2026-11-30',status:'active',plan:{title:'Foundation',evidenceReferences:['bench-press']}}}]
+    else if(sql.includes('SELECT DISTINCT key'))rows=[{key:'bench-press'},{key:'pull-ups'},{key:'loaded-carry'}]
     else if(sql.includes('FROM stunna.body_measurements'))rows=['weight','waist'].flatMap((kind,i)=>[0,1,2].map(n=>({
       id:kind+n,kind,unit:i?'cm':'kg',value:(i?85:80)-n/2,measured_at:new Date(Date.UTC(2026,11,1+n*3)),time_zone:'UTC'
     })))
+    else if(sql.includes('WITH current_sets') && values[1]==='loaded-carry')rows=[{
+      observed:new Date('2026-12-10T12:00:00Z'),id:'carry1',category:'interval',label:'Loaded carry',source:'browser',
+      details:{sessionId:'session1',occurrenceId:'carry',actual:{metrics:[{metric:'duration',value:31,unit:'s'},{metric:'distance',value:20,unit:'m'}],rpe:null,source:'user_reported'}}
+    }]
     else if(sql.includes('WITH current_sets'))rows=[0,1,2].map((n)=>({
       observed:new Date(Date.UTC(2026,11,10-n*3)),id:'set-'+n,category:'strength_set',label:values[1],source:'browser',
       details:{sessionId:n===1?'session0':'session'+n,occurrenceId:'one',setOrdinal:n===1?2:1,
