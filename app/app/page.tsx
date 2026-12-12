@@ -189,6 +189,7 @@ export default async function StunnaPage({ searchParams }: { searchParams: Promi
       <div className={styles.content}>
         <div className={styles.topline}>
           <span className={styles.brand}><Dumbbell size={18} aria-hidden="true" /> Stunna</span>
+          <a href="/app/performance" className={styles.hubLink}>Performance</a>
           <a href="/" className={styles.hubLink}>Health Hub</a>
         </div>
         <header className={styles.hero}>

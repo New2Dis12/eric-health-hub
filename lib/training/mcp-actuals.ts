@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { ApiError } from '@/lib/private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { measurementSchema } from './models'
-import { logFields } from './logging-models'
+import { logFields, strengthActual } from './logging-models'
 import { trainingService, type createTrainingService } from './service'
 
 // Use the same RLS-enforced service, validated command and durable idempotency ledger as the browser API.
@@ -23,12 +23,7 @@ export const actualsWrite = z.strictObject({
   expectedSessionRevision: logFields.expectedSessionRevision,
   expectedItemRevision: logFields.expectedItemRevision,
   item: z.discriminatedUnion('kind', [
-    z.strictObject({kind:z.literal('strength_set'),occurrenceId:z.uuid(),setOrdinal:z.number().int().min(1).max(50),actual:z.strictObject({
-      reps:z.number().int().min(0).max(500).nullable(),
-      load:z.strictObject({value:z.number().min(0).max(2000),unit:z.enum(['kg','lb']),basis:z.enum(['total','per_hand','added','bodyweight'])}).nullable(),
-      rpe:z.number().min(0).max(10).nullable(),
-      source:z.literal('user_reported'),
-    })}),
+    z.strictObject({kind:z.literal('strength_set'),occurrenceId:z.uuid(),setOrdinal:z.number().int().min(1).max(50),actual:strengthActual}),
     z.strictObject({kind:z.literal('exercise_note'),occurrenceId:z.uuid(),notes:z.string().max(4000)}),
     z.strictObject({kind:z.literal('workout_note'),notes:z.string().max(4000)}),
   ]),
