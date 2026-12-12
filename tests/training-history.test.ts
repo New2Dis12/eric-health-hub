@@ -671,6 +671,37 @@ test('restricted reconciliation: exact event, set, independent measurements, cor
   item:{kind:'strength_set',setOrdinal:1,occurrenceId:started!.snapshot!.occurrences[0].id,actual:original}})
  assert.equal((await service.workout(writer,empty!))?.historicalStatus,undefined)
  await assert.rejects(run(batch([{...miss,...item('logged'),sessionRevision:2,expectedRevision:1} as typeof miss],0)),/Stale/)
+ // Reproduce an effective review payload larger than the MCP cap in the real SQL reader.
+ await db.query(`WITH reviews AS (
+   INSERT INTO stunna.audit_events(id,athlete_id,actor_sub,operation,entity_type,entity_id,before_revision,after_revision,reason,source)
+   SELECT gen_random_uuid(),athlete_id,actor_sub,operation,'review-set:'||$2::text||':'||n,entity_id,NULL,1,'Synthetic','api'
+   FROM stunna.audit_events CROSS JOIN generate_series(3,402) n WHERE id=$1
+   RETURNING id,athlete_id,entity_type)
+   INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result)
+   SELECT r.athlete_id,r.id,repeat('0',64),jsonb_build_object('review',(w.result->'review') ||
+     jsonb_build_object('source',repeat('x',120),'ordinal',split_part(r.entity_type,':',3)::int))
+   FROM reviews r JOIN stunna.write_requests w ON w.athlete_id=r.athlete_id AND w.idempotency_key=$1`,[extra.id,occurrenceId])
+ const adapter=createMcpTrainingActuals(()=>service)
+ const query={sessionId,limit:1,offset:0,history:false}
+ const first=await adapter.read(principal,query)
+ assert.equal(first.reviewedSets?.length,1)
+ assert.equal(first.nextReviewOffset,1)
+ assert.deepEqual(first.entries,saved.entries)
+ assert.equal(first.nextOffset,saved.nextOffset)
+ assert.equal((await adapter.read(principal,{...query,offset:50})).reviewedSets,undefined)
+ const seen=[...first.reviewedSets!]
+ let cursor:number|null|undefined=first.nextReviewOffset
+ while(typeof cursor==='number'){
+   const page=await adapter.read(principal,{...query,limit:25,reviewOffset:cursor})
+   assert.ok(Buffer.byteLength(JSON.stringify(page))<=128*1024)
+   assert.deepEqual(page.entries,saved.entries)
+   assert.equal(page.nextOffset,saved.nextOffset)
+   seen.push(...page.reviewedSets!)
+   assert.ok(page.nextReviewOffset==null || page.nextReviewOffset>cursor)
+   cursor=page.nextReviewOffset
+ }
+ assert.ok(Buffer.byteLength(JSON.stringify(seen))>128*1024)
+ assert.deepEqual(seen.map(row=>row.ordinal),Array.from({length:400},(_,i)=>i+3))
  await db.exec('GRANT DELETE ON stunna.actual_sessions TO stunna_import')
  await assert.rejects(run(input),/Unexpected import privileges/)
 })

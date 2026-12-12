@@ -10,6 +10,7 @@ import { trainingService, type createTrainingService } from './service'
 export const actualsPage = z.strictObject({
   sessionId: z.uuid().optional(),
   plannedSessionId: z.uuid().optional(),
+  reviewOffset: z.number().int().nonnegative().optional(),
   prescriptionOffset: z.number().int().min(0).max(24).optional(),
   sourceEvidenceId: z.uuid().optional(),
   history: z.boolean().default(false),
@@ -56,7 +57,12 @@ export function createMcpTrainingActuals(service: () => Service = trainingServic
         ? (await service().workout(principal, page.plannedSessionId))?.id
         : page.sessionId
       if (!sessionId) throw new ApiError(404, 'Saved session not found')
-      let result=await service().results(principal,sessionId,page.history,page.limit,page.offset)
+      let result=await service().results(principal,sessionId,page.history,page.limit,page.offset,page.reviewOffset)
+      // A legacy entry page must remain retrievable even when almost full.
+      // Explicit review requests can use limit=1 independently of entry paging.
+      if (page.reviewOffset===undefined && result.reviewedSets && Buffer.byteLength(JSON.stringify(result))>128*1024) {
+        result={...result,reviewedSets:undefined,nextReviewOffset:0}
+      }
       const sources=result.sourceResult
       if (page.sourceEvidenceId && !sources?.evidence.some(source=>source.id===page.sourceEvidenceId))
         throw new ApiError(404,'Evidence revision is not current for this workout')

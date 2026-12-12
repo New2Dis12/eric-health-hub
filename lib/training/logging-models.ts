@@ -38,6 +38,7 @@ export type LogEntry = { id: string; item_key: string; kind: string; occurrence_
   revision: number; session_revision: number; value: LogValue; before_value: LogValue | null; actor_sub: string; source: 'browser'|'api'; reason: string; recorded_at: string }
 export type SessionResults = {
   eventCorrection?: Record<string, unknown>
+  nextReviewOffset?: number | null
   reviewedSets?: Record<string,unknown>[]
   historicalStatus?: string
   sessionRpe?: number | null

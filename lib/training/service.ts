@@ -17,13 +17,14 @@ import { blockMethodology, localTrainingDate, moveTrainingDate, prescriptionExer
 export function createTrainingService(database: TrainingDatabase, now = () => new Date(), garmin: GarminClient = {list:getGarminActivities,fit:id=>getGarminActivityFit(id,30,120,0,0,20,true)}) {
   return {
     sources: createSourceEvidenceService(database,garmin,now),
-    async results(principal: TrainingPrincipal, sessionId: unknown, history=false, limit=50, offset=0) {
+    async results(principal: TrainingPrincipal, sessionId: unknown, history=false, limit=50, offset=0, reviewOffset?:number) {
       assertTrainingAccess(principal, 'training.read')
+      if (reviewOffset!==undefined && (!Number.isSafeInteger(reviewOffset)||reviewOffset<0)) throw new ApiError(400,'Invalid review page')
       if (!workoutId.safeParse(sessionId).success || typeof history!=='boolean' || !Number.isInteger(limit) || limit<1 || limit>100 || !Number.isInteger(offset) || offset<0 || offset>10000) throw new ApiError(400,'Invalid result page')
       return database.transaction(principal.subject, async tx => {
         const {rows}=await tx.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[principal.subject])
         if (!rows[0]) throw new ApiError(404,'Session not found')
-        return readResults(tx,rows[0].id,sessionId as string,history,limit,offset)
+        return readResults(tx,rows[0].id,sessionId as string,history,limit,offset,reviewOffset)
       })
     },
     async workout(principal: TrainingPrincipal, planId: unknown) {

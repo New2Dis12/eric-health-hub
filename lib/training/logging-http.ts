@@ -5,6 +5,7 @@ import { readCommand } from './http'
 import { requireTrainingPrincipal, type TrainingPrincipal, type TrainingScope } from './auth'
 import { trainingService, type createTrainingService } from './service'
 const page = z.strictObject({ session: z.uuid(), history: z.enum(['true','false']).default('false'),
+  reviewOffset: z.coerce.number().int().nonnegative().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).max(10000).default(0) })
 export function createLoggingHandlers(deps:{enabled:()=>boolean; principal:(r:Request,s:TrainingScope)=>Promise<TrainingPrincipal>;service:()=>ReturnType<typeof createTrainingService>}) {
   return {
@@ -14,7 +15,7 @@ export function createLoggingHandlers(deps:{enabled:()=>boolean; principal:(r:Re
         const principal=await deps.principal(request,'training.read')
         const p=page.safeParse(Object.fromEntries(new URL(request.url).searchParams))
         if (!p.success) throw new ApiError(400,'Invalid result page')
-        return privateJson(await deps.service().results(principal,p.data.session,p.data.history==='true',p.data.limit,p.data.offset))
+        return privateJson(await deps.service().results(principal,p.data.session,p.data.history==='true',p.data.limit,p.data.offset,p.data.reviewOffset))
       } catch(e) {return apiError(e)}
     },
     async POST(request:Request) {
