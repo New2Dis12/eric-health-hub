@@ -1,11 +1,20 @@
 {
   "issue": 110,
   "owner": "codex-3dc2d2a7-77ac-4652-a178-0c44f6ae6d2e",
-  "epoch": 1,
+  "epoch": 2,
   "spec": "5ab71d8f62f294affc34521eb70003be71be6a56b71efc5a7fde2e400b7bf038",
-  "state": "review",
-  "attempts": 0,
-  "heartbeat": "2026-12-12T18:18:19.580576+00:00",
-  "expires": "2026-12-12T19:13:19.580576+00:00",
-  "checkpoint": "Synthetic RLS, full application, UI, workflow, typecheck, optimized build and mobile checks passed. Awaiting exact-head CI and independent review."
+  "state": "in-progress",
+  "attempts": 1,
+  "heartbeat": "2026-12-12T18:24:09.744527+00:00",
+  "expires": "2026-12-12T19:19:09.744527+00:00",
+  "checkpoint": "Reserve bounded correction 1 for reviewed-set pagination, review 7657360659",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "172efdee9847b84b755202c29a501b06d78c0c6c",
+      "findings": [
+        "reviewed-sets-unbounded-mcp-readback"
+      ]
+    }
+  ]
 }
