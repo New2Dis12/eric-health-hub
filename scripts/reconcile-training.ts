@@ -1,3 +1,6 @@
+import { eventJoin, performed, modality, measurementReview } from '../lib/training/effective-history'
+import { strengthActual } from '../lib/training/logging-models'
+import { isDeepStrictEqual } from 'node:util'
 import { readSourceResult } from '../lib/training/source-evidence'
 // Private coordinator library. Never register as an HTTP/MCP tool.
 // Caller supplies the authorized transaction boundary, never credentials in a manifest.
@@ -17,7 +20,39 @@ import { strengthTrends, imperial } from '../lib/training/performance-trends'
 
 const item = { id: z.uuid(), source: reference, reason: reference }
 const revision = z.number().int().nonnegative()
+const session = { ...item, sessionId: z.uuid(), sessionRevision: revision, expectedRevision: revision }
+const instant = z.iso.datetime({ offset: true })
+const dateOnly = z.strictObject({
+  kind: z.enum(['weight', 'waist']),
+  value: z.number().positive().max(2000),
+  unit: z.enum(['kg', 'lb', 'in', 'cm']),
+  date: contextDate,
+})
 const fact = z.discriminatedUnion('kind', [
+  z.strictObject({
+    ...session,
+    kind: z.literal('event'),
+    planId: z.uuid(),
+    planRevision: revision,
+    originalKind: reference,
+    originalAt: instant,
+    modality: z
+      .enum(['strength', 'run', 'row', 'bike', 'swim', 'ski', 'mobility', 'other', 'mixed', 'event'])
+      .optional(),
+    date: contextDate.optional(),
+    at: instant.optional(),
+    reverse: z.literal(true).optional(),
+  }),
+  z.strictObject({
+    ...session,
+    kind: z.literal('set'),
+    occurrenceId: z.uuid(),
+    ordinal: z.number().int().positive().max(10000),
+    entryId: z.uuid().nullable(),
+    entryRevision: revision,
+    original: strengthActual.nullable(),
+    actual: strengthActual.nullable(),
+  }),
   z.strictObject({
     ...item,
     kind: z.literal('observation'),
@@ -32,7 +67,7 @@ const fact = z.discriminatedUnion('kind', [
     kind: z.literal('measurement'),
     supersedes: z.uuid().optional(),
     ownerConfirmed: z.literal(true),
-    measurement: measurementSchema,
+    measurement: z.union([measurementSchema, dateOnly]),
   }),
   z.strictObject({
     ...item,
@@ -40,7 +75,7 @@ const fact = z.discriminatedUnion('kind', [
     sessionId: z.uuid(),
     sessionRevision: revision,
     expectedRevision: revision,
-    status: disposition.exclude(['planned', 'withdrawn']),
+    status: z.union([disposition.exclude(['planned', 'withdrawn']), z.literal('in_progress')]),
   }),
   z.strictObject({
     ...item,
@@ -71,6 +106,11 @@ function check(value: unknown, reason: string): asserts value {
   if (!value) throw new Error(reason)
 }
 
+async function noon(tx: Queryable, date: string) {
+  const row = (await tx.query("SELECT ($1::date+time '12:00') AT TIME ZONE 'America/Chicago' AS t", [date]))
+    .rows[0]
+  return new Date(row.t).toISOString()
+}
 async function apply(
   tx: Queryable,
   db: TrainingDatabase,
@@ -94,16 +134,102 @@ async function apply(
   }
   const used = await tx.query(
     `SELECT id FROM stunna.audit_events WHERE athlete_id=$1 AND operation IN
- ('reviewed_import','status:missed','status:completed','status:rest','status:skipped','status:incomplete')
+ ('reviewed_import','status:missed','status:completed','status:rest','status:skipped','status:incomplete','status:in_progress')
  AND split_part(reason,' · ',1)=$2`,
     [athlete, f.source],
   )
   check(!used.rows.length && !f.source.includes(' · '), 'Source reference collision or stale revision')
+  let review: Record<string, unknown> | undefined
   let entity: string,
     id: string,
     next = 1,
     operation = 'reviewed_import'
-  if (f.kind === 'observation') {
+  if (f.kind === 'event' || f.kind === 'set') {
+    id = f.sessionId
+    const row = (
+      await tx.query(
+        `SELECT a.*,p.kind,p.revision AS plan_revision,${performed} AS effective_at FROM stunna.actual_sessions a
+      JOIN stunna.planned_sessions p ON p.athlete_id=a.athlete_id AND p.id=a.planned_session_id ${eventJoin}
+      WHERE a.athlete_id=$1 AND a.id=$2`,
+        [athlete, id],
+      )
+    ).rows[0]
+    check(
+      row && row.revision === f.sessionRevision && row.status === 'completed',
+      'Stale session or not completed',
+    )
+    entity = f.kind === 'event' ? 'historical_event' : 'review-set:' + f.occurrenceId + ':' + f.ordinal
+    const previous = (
+      await tx.query(
+        'SELECT after_revision FROM stunna.audit_events WHERE athlete_id=$1 AND entity_id=$2 AND entity_type=$3 ORDER BY after_revision DESC LIMIT 1',
+        [athlete, id, entity],
+      )
+    ).rows[0]
+    check((previous?.after_revision ?? 0) === f.expectedRevision, 'Stale review')
+    next = f.expectedRevision + 1
+    review = { source: f.source, revision: next, sessionRevision: f.sessionRevision }
+    if (f.kind === 'event') {
+      check(
+        row.planned_session_id === f.planId &&
+          row.plan_revision === f.planRevision &&
+          row.kind === f.originalKind &&
+          new Date(row.started_at).getTime() === Date.parse(f.originalAt),
+        'Wrong original event',
+      )
+      check(
+        f.reverse ? previous && !f.modality && !f.date && !f.at : (f.modality || f.date) && (!f.at || f.date),
+        'Provide complete event correction or explicit reversal',
+      )
+      const at = f.at ?? (f.date ? await noon(tx, f.date) : new Date(row.started_at).toISOString())
+      const date = localTrainingDate(new Date(at), zone)
+      check(date <= cutover && (!f.date || date === f.date), 'Invalid effective training date')
+      review = {
+        ...review,
+        originalAt: f.originalAt,
+        originalKind: f.originalKind,
+        planId: f.planId,
+        ...(f.date && { at, anchor: f.at ? 'recorded' : 'chicago-noon' }),
+        ...(f.modality && { modality: f.modality }),
+        reversed: !!f.reverse,
+      }
+    } else {
+      check(localTrainingDate(new Date(row.effective_at), zone) <= cutover, 'Set after cutover')
+      const snapshot = row.prescription_snapshot
+      const occurrence = snapshot?.occurrences.find((o: { id: string }) => o.id === f.occurrenceId)
+      check(
+        occurrence?.type === 'exercise' && snapshot.exercises[occurrence.exercise]?.key === occurrence.key,
+        'Unknown pinned exercise',
+      )
+      const original = (
+        await tx.query(
+          `SELECT id,revision,value FROM stunna.session_entries WHERE athlete_id=$1 AND session_id=$2
+        AND kind='strength_set' AND occurrence_id=$3 AND set_ordinal=$4 ORDER BY revision DESC LIMIT 1`,
+          [athlete, id, f.occurrenceId, f.ordinal],
+        )
+      ).rows[0]
+      check(
+        (original?.id ?? null) === f.entryId &&
+          (original?.revision ?? 0) === f.entryRevision &&
+          isDeepStrictEqual(original?.value ?? null, f.original),
+        'Original set mismatch',
+      )
+      check(
+        f.actual
+          ? !!(f.actual.load || f.actual.reps != null || f.actual.rpe != null || f.actual.rir != null)
+          : previous,
+        'Missing actual or predecessor',
+      )
+      review = {
+        ...review,
+        occurrenceId: f.occurrenceId,
+        ordinal: f.ordinal,
+        entryId: f.entryId,
+        entryRevision: f.entryRevision,
+        original: f.original,
+        ...(f.actual ? { actual: f.actual } : { reversed: true }),
+      }
+    }
+  } else if (f.kind === 'observation') {
     const a = f.actual
     check(f.date <= cutover && Boolean(f.at) === (a.anchor === 'recorded'), 'Invalid event date or precision')
     const instant =
@@ -133,12 +259,13 @@ async function apply(
       } else check(f.independentOf.includes(r.id), 'Unresolved historical overlap')
     }
     const live = await tx.query(
-      `SELECT id FROM stunna.actual_sessions a WHERE athlete_id=$1 AND
-     (started_at AT TIME ZONE $2)::date=$3 AND EXISTS(SELECT 1 FROM jsonb_array_elements(a.prescription_snapshot->'exercises') e WHERE e->>'key'=ANY($4::text[]))`,
+      `SELECT id,${performed} AS effective_at FROM stunna.actual_sessions a ${eventJoin} WHERE athlete_id=$1 AND
+     (${performed} AT TIME ZONE $2)::date=$3 AND EXISTS(SELECT 1 FROM jsonb_array_elements(a.prescription_snapshot->'exercises') e WHERE e->>'key'=ANY($4::text[]))`,
       [athlete, zone, f.date, matchingKeys(key)],
     )
     check(
-      live.rows.every((r) => f.independentOf.includes(r.id)),
+      live.rows.every((r) => f.independentOf.includes(r.id) && a.exposure !== r.id &&
+        (!f.at || Date.parse(f.at) !== new Date(r.effective_at).getTime())),
       'Unresolved live overlap',
     )
     await tx.query(
@@ -159,7 +286,18 @@ async function apply(
     id = f.id
     next = a.revision
   } else if (f.kind === 'measurement') {
-    const m = f.measurement
+    const raw = f.measurement
+    const m =
+      'date' in raw
+        ? measurementSchema.parse({
+            kind: raw.kind,
+            value: raw.value,
+            unit: raw.unit,
+            timeZone: 'America/Chicago',
+            measuredAt: await noon(tx, raw.date),
+          })
+        : raw
+    review = { source: f.source, anchor: 'date' in raw ? 'chicago-noon' : 'recorded' }
     check(localTrainingDate(new Date(m.measuredAt), m.timeZone) <= cutover, 'Future measurement')
     const existing = await tx.query(
       `SELECT m.id FROM stunna.body_measurements m WHERE athlete_id=$1 AND kind=$2 AND (measured_at=$3 OR m.id=$4) AND ${currentMeasurement}`,
@@ -193,9 +331,10 @@ async function apply(
       )
   } else if (f.kind === 'status') {
     const result = await tx.query(
-      `SELECT a.started_at,a.revision,a.status,COALESCE((SELECT max(after_revision) FROM stunna.audit_events
+      `SELECT ${performed} AS started_at,a.revision,a.status,a.notes,a.rpe,
+    EXISTS(SELECT 1 FROM stunna.session_entries e WHERE e.athlete_id=a.athlete_id AND e.session_id=a.id) AS logged,COALESCE((SELECT max(after_revision) FROM stunna.audit_events
     WHERE athlete_id=$1 AND entity_type='historical_status' AND entity_id=a.id),0) AS n
-    FROM stunna.actual_sessions a WHERE athlete_id=$1 AND id=$2`,
+    FROM stunna.actual_sessions a ${eventJoin} WHERE athlete_id=$1 AND id=$2`,
       [athlete, f.sessionId],
     )
     const row = result.rows[0]
@@ -204,9 +343,15 @@ async function apply(
         localTrainingDate(new Date(row.started_at), zone) <= cutover &&
         row.revision === f.sessionRevision &&
         row.n === f.expectedRevision &&
-        row.status === 'completed',
+        (row.status === 'completed'
+          ? f.status !== 'in_progress'
+          : !row.logged &&
+            !row.notes?.trim() &&
+            row.rpe == null &&
+            (f.status === 'missed' || f.status === 'skipped' || (f.status === 'in_progress' && row.n > 0))),
       'Stale or unfinished session',
     )
+    review = { source: f.source, receipt: row.status, sessionRevision: f.sessionRevision }
     entity = 'historical_status'
     id = f.sessionId
     next = row.n + 1
@@ -228,8 +373,11 @@ async function apply(
         plan &&
         block.revision === f.strategyRevision &&
         (week.revision ?? 0) === f.expectedRevision &&
-        week.start >= plan.startsOn &&
-        week.finish <= plan.endsOn &&
+        ((week.start >= plan.startsOn && week.finish <= plan.endsOn) ||
+          (new Date(week.start + 'T00:00Z').getUTCDay() <= 1 &&
+            Math.min(Date.parse(week.finish), Date.parse(plan.endsOn)) -
+              Math.max(Date.parse(week.start), Date.parse(plan.startsOn)) >=
+              5 * 86400000)) &&
         Date.parse(week.finish) - Date.parse(week.start) === 6 * 86400000,
       'Invalid week or strategy revision',
     )
@@ -266,7 +414,7 @@ async function apply(
   )
   await tx.query(
     'INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4)',
-    [athlete, f.id, digest, JSON.stringify({ entity, id, next })],
+    [athlete, f.id, digest, JSON.stringify({ entity, id, next, review })],
   )
   return 'appended'
 }
@@ -315,18 +463,25 @@ async function coverage(
         metric: t.metric,
         baseline: t.baseline ?? t.points[0],
         latest: t.points.at(-1),
+        points: t.points,
         evidence: t.rows.map(({ source: r, note, description }) => ({
           id: r.id,
           date: r.date,
           source: r.source,
           reference: r.sourceReference,
           originalKey: r.details.exerciseKey ?? r.label,
+          sessionId: r.details.sessionId,
+          occurrenceId: r.details.occurrenceId,
+          ordinal: r.details.setOrdinal,
+          originalEntryId: r.details.originalEntryId,
           revision: r.details.revision,
           status: r.details.sessionStatus,
           precision: r.timePrecision,
           note,
           description,
           performance: r.details.performance,
+          correction: r.details.setCorrection,
+          event: r.details.eventCorrection,
           actual: r.category === 'benchmark' ? undefined : r.details.actual,
         })),
       })
@@ -334,16 +489,16 @@ async function coverage(
   }
   const sessions = (
     await tx.query(
-      `SELECT a.id,a.started_at,a.revision,a.rpe,a.source,a.status AS receipt,${historicalStatus} AS status,
-   a.prescription_revision,p.kind,p.source AS plan_source FROM stunna.actual_sessions a JOIN stunna.planned_sessions p
-   ON p.athlete_id=a.athlete_id AND p.id=a.planned_session_id WHERE a.athlete_id=$1 AND
-   (a.started_at AT TIME ZONE $2)::date BETWEEN coalesce($3::date,'-infinity') AND $4 ORDER BY a.started_at,a.id`,
+      `SELECT a.id,a.started_at AS original_at,${performed} AS started_at,correction.event,a.revision,a.rpe,a.source,a.status AS receipt,${historicalStatus} AS status,
+   a.prescription_revision,${modality} AS kind,p.kind AS original_kind,p.source AS plan_source FROM stunna.actual_sessions a JOIN stunna.planned_sessions p
+   ON p.athlete_id=a.athlete_id AND p.id=a.planned_session_id ${eventJoin} WHERE a.athlete_id=$1 AND
+   (${performed} AT TIME ZONE $2)::date BETWEEN coalesce($3::date,'-infinity') AND $4 ORDER BY ${performed},a.id`,
       [athlete, zone, from ?? null, cutover],
     )
   ).rows
   const measurements = (
     await tx.query(
-      `SELECT id,kind,value,unit,source,time_zone,measured_at,(measured_at AT TIME ZONE time_zone)::date::text AS day
+      `SELECT id,kind,value,unit,source,time_zone,measured_at,${measurementReview} AS review,(measured_at AT TIME ZONE time_zone)::date::text AS day
    FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement} AND (measured_at AT TIME ZONE time_zone)::date<=$2 ORDER BY day,measured_at,id`,
       [athlete, cutover],
     )

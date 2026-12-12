@@ -1,4 +1,4 @@
-import {historicalStatus} from './effective-history'
+import {historicalStatus,eventJoin,reviewedSets} from './effective-history'
 import {canonicalKey} from './identity'
 import 'server-only'
 import { readSourceResult } from './source-evidence'
@@ -9,7 +9,10 @@ import type { SessionSnapshot } from './session'
 import type { LogEntry, LogInput, LogValue, SessionResults } from './logging-models'
 
 export async function readResults(tx: Queryable, athlete: string, session: string, history: boolean, limit: number, offset: number): Promise<SessionResults> {
-  const { rows } = await tx.query(`SELECT id,revision,status,notes,rpe,prescription_revision,prescription_snapshot,${historicalStatus} AS historical_status FROM stunna.actual_sessions a WHERE athlete_id=$1 AND id=$2 FOR SHARE`, [athlete, session])
+  const { rows } = await tx.query(`SELECT a.id,a.revision,a.status,a.notes,a.rpe,a.prescription_revision,a.prescription_snapshot,${historicalStatus} AS historical_status,
+    correction.event,(SELECT jsonb_agg(patch ORDER BY patch->>'occurrenceId',(patch->>'ordinal')::int) FROM (${reviewedSets}) r
+      WHERE r.session_id=a.id AND r.patch ? 'actual') AS reviewed_sets
+    FROM stunna.actual_sessions a ${eventJoin} WHERE a.athlete_id=$1 AND a.id=$2 FOR SHARE OF a`, [athlete, session])
   if (!rows[0]) throw new ApiError(404, 'Session not found')
   // Stable ordering: current items ordered by first item key, history by session revision.
   const entries = (await tx.query<LogEntry>(`SELECT id,item_key,kind,occurrence_id,set_ordinal,revision,session_revision,value,before_value,actor_sub,source,reason,recorded_at FROM (
@@ -37,7 +40,7 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
     return exercise?.workingSets ? [{occurrenceId:occurrence.id, exerciseKey:exercise.key, name:exercise.name,
       ...(exercise.loadBasis && {loadBasis:exercise.loadBasis}), workingSets:exercise.workingSets}] : []
   })
-  return { ...(rows[0].historical_status!==rows[0].status && {historicalStatus:rows[0].historical_status}),sessionRpe:rows[0].rpe, prescriptionRevision:rows[0].prescription_revision ?? null, exercisePrescriptions, ...(workingSetPrescriptions.length > 0 && {workingSetPrescriptions}), sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
+  return { ...(rows[0].event && {eventCorrection:rows[0].event}), ...(rows[0].reviewed_sets && {reviewedSets:rows[0].reviewed_sets}), ...(rows[0].historical_status!==rows[0].status && {historicalStatus:rows[0].historical_status}),sessionRpe:rows[0].rpe, prescriptionRevision:rows[0].prescription_revision ?? null, exercisePrescriptions, ...(workingSetPrescriptions.length > 0 && {workingSetPrescriptions}), sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
     entries:entries.slice(0,limit),nextOffset:entries.length>limit && offset+limit<=10000?offset+limit:null }
 }
 

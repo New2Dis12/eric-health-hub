@@ -1,3 +1,4 @@
+import {historicalStatus} from './effective-history'
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -11,7 +12,7 @@ export type SessionSnapshot = {
   occurrences: { id: string; exercise: number; key: string; type: string; block?: number; repeat?: number; segment?: number }[]
 }
 export type WorkoutSession = {
-  id: string; revision: number; status: 'in_progress' | 'completed'; startedAt: string; completedAt?: string | null
+  historicalStatus?:string; id: string; revision: number; status: 'in_progress' | 'completed'; startedAt: string; completedAt?: string | null
   prescriptionRevision: number | null; snapshot: SessionSnapshot | null
 }
 export const workoutId = z.uuid()
@@ -26,10 +27,10 @@ export const startWorkoutFields = {
   expectedSessionRevision: z.number().int().min(0).max(2147483646),
 }
 export async function readWorkoutSession(tx: Queryable, athleteId: string, planId: string): Promise<WorkoutSession | null> {
-  const { rows } = await tx.query(`SELECT id,revision,status,started_at,completed_at,prescription_revision,prescription_snapshot
-    FROM stunna.actual_sessions WHERE athlete_id=$1 AND planned_session_id=$2`, [athleteId, planId])
+  const { rows } = await tx.query(`SELECT id,revision,status,${historicalStatus} AS effective,started_at,completed_at,prescription_revision,prescription_snapshot
+    FROM stunna.actual_sessions a WHERE athlete_id=$1 AND planned_session_id=$2`, [athleteId, planId])
   const row = rows[0]
-  return row ? { id: row.id, revision: row.revision, status: row.status, startedAt: new Date(row.started_at).toISOString(),
+  return row ? { ...(row.effective!==row.status && {historicalStatus:row.effective}), id: row.id, revision: row.revision, status: row.status, startedAt: new Date(row.started_at).toISOString(),
     completedAt: row.completed_at ? new Date(row.completed_at).toISOString() : null,
     prescriptionRevision: row.prescription_revision, snapshot: row.prescription_snapshot } : null
 }

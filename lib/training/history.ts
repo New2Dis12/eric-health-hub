@@ -1,3 +1,4 @@
+import {eventJoin,performed,modality,measurementReview,reviewedSets} from './effective-history'
 import 'server-only'
 import {matchingKeys, canonicalKey} from './identity'
 import {currentMeasurement,currentBenchmark,historicalStatus} from './effective-history'
@@ -43,11 +44,13 @@ type BenchmarkRow = {
   comparison_context: string; source_reference: string | null
 }
 type WorkoutRow = {
+  original_at:Date; original_kind:string; event?:Record<string,unknown>
   id: string; started_at: Date | string; completed_at: Date | string | null
   status: string; notes: string | null; rpe: number | null; source: string
   kind: string; purpose: string; plan_source: string; plan_id: string; pinned: boolean
 }
 type MeasurementRow = {
+  review?:{source:string;anchor:string}
   id: string; kind: string; value: number; unit: string
   measured_at: Date | string; time_zone: string; source: string; revision: number
 }
@@ -139,29 +142,44 @@ function workoutProvenance(row: WorkoutRow) {
 async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.infer<typeof historyFields>, key: string, includeIntervals:boolean) {
   const { rows } = await tx.query<TrainingHistoryItem & { observed: Date }>(`
     WITH current_sets AS (
-      SELECT DISTINCT ON (e.session_id, e.item_key)
-        e.id, e.kind, e.session_id, e.occurrence_id, e.set_ordinal, e.revision, e.value, e.source,
-        e.recorded_at, a.started_at, ${historicalStatus} AS status, a.planned_session_id, a.prescription_snapshot->>'purpose' AS purpose, exercise.value AS movement
-      FROM stunna.actual_sessions a
+      SELECT DISTINCT ON (e.session_id,e.item_key) e.*
+      FROM stunna.session_entries e WHERE e.athlete_id=$1 AND
+      (e.kind='strength_set' OR ($9 AND e.kind='interval'))
+      ORDER BY e.session_id,e.item_key,e.revision DESC
+    ), patches AS (${reviewedSets}), effective AS (
+      SELECT coalesce(r.id,e.id) AS id, coalesce(e.kind,'strength_set') AS kind,
+        coalesce(e.session_id,r.session_id) AS session_id,
+        coalesce(e.occurrence_id,(r.patch->>'occurrenceId')::uuid) AS occurrence_id,
+        coalesce(e.set_ordinal,(r.patch->>'ordinal')::int) AS set_ordinal,
+        coalesce(e.revision,0) AS revision, coalesce(r.patch->'actual',e.value) AS value,
+        e.value AS original, e.id AS entry_id, r.patch,coalesce(e.source,'api') AS source,e.recorded_at
+      FROM current_sets e FULL JOIN (SELECT * FROM patches WHERE patch ? 'actual') r
+        ON e.session_id=r.session_id AND e.occurrence_id=(r.patch->>'occurrenceId')::uuid
+        AND e.set_ordinal=(r.patch->>'ordinal')::int AND e.kind='strength_set'
+    ), matched AS (
+      SELECT e.*, ${performed} AS started_at,a.started_at AS original_at,correction.event,
+        coalesce(plan.planned_on,(plan.scheduled_at AT TIME ZONE plan.time_zone)::date)::text AS plan_day,
+        ${historicalStatus} AS status,a.planned_session_id,a.prescription_snapshot->>'purpose' AS purpose,
+        exercise.value AS movement
+      FROM stunna.actual_sessions a ${eventJoin}
+      JOIN stunna.planned_sessions plan ON plan.athlete_id=a.athlete_id AND plan.id=a.planned_session_id
       CROSS JOIN LATERAL jsonb_array_elements(a.prescription_snapshot->'occurrences') o
       CROSS JOIN LATERAL (SELECT a.prescription_snapshot->'exercises'->((o->>'exercise')::int) AS value) exercise
-      JOIN stunna.session_entries e ON e.athlete_id=a.athlete_id AND e.session_id=a.id
-        AND e.occurrence_id::text=o->>'id'
+      JOIN effective e ON e.session_id=a.id AND e.occurrence_id::text=o->>'id'
       WHERE a.athlete_id=$1 AND exercise.value->>'key'=ANY($10::text[])
-        AND ((o->>'type'='exercise' AND e.kind='strength_set') OR ($9 AND o->>'type'='interval' AND e.kind='interval'))
+        AND ((o->>'type'='exercise' AND e.kind='strength_set') OR (o->>'type'='interval' AND e.kind='interval'))
         AND $8 <> 'benchmarks'
-        AND ($3::date IS NULL OR (a.started_at AT TIME ZONE $5)::date >= $3)
-        AND ($4::date IS NULL OR (a.started_at AT TIME ZONE $5)::date <= $4)
-      ORDER BY e.session_id,e.item_key,e.revision DESC
+        AND ($3::date IS NULL OR (${performed} AT TIME ZONE $5)::date >= $3)
+        AND ($4::date IS NULL OR (${performed} AT TIME ZONE $5)::date <= $4)
     ), evidence AS (
       SELECT id, started_at AS observed, kind AS category, movement->>'name' AS label,
-        source, NULL::text AS "sourceReference", 'recorded' AS "timePrecision",
+        source, patch->>'source' AS "sourceReference", CASE WHEN event->>'anchor'='chicago-noon' THEN 'standardized_noon' ELSE 'recorded' END AS "timePrecision",
         session_id AS grouping, occurrence_id AS occurrence, set_ordinal AS ordinal,
         jsonb_build_object('sessionId',session_id,'sessionStatus',status,'occurrenceId',occurrence_id,
           'exerciseKey',movement->>'key','canonicalKey',$2::text,'setOrdinal',set_ordinal,'actual',value,'revision',revision,
-          'recordedAt',recorded_at,'comparisonContext',movement->>'comparisonContext',
+          'recordedAt',recorded_at,'plannedDate',plan_day,'originalStartedAt',original_at,'eventCorrection',event,'setCorrection',patch,'originalEntryId',entry_id,'originalActual',original,'comparisonContext',movement->>'comparisonContext',
           'equipment',movement->>'equipment','variant',movement->>'variant','performanceContext',movement->>'performanceContext','purpose',purpose,'plannedSessionId',planned_session_id) AS details
-      FROM current_sets
+      FROM matched
       UNION ALL
       SELECT id, performed_at, 'benchmark', exercise_key, source, source_reference,
         CASE WHEN performance->>'anchor'='recorded' THEN 'recorded' WHEN source='reviewed_import' AND strpos(source_reference,':noon')>0 THEN 'standardized_noon' ELSE 'stored' END,
@@ -229,26 +247,27 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       }
       if (filters.category === 'all' || filters.category === 'workouts') {
         const { rows } = await tx.query<WorkoutRow>([
-          `SELECT a.id,a.started_at,a.completed_at,${historicalStatus} AS status,a.notes,a.rpe,a.source,p.kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned`,
+          `SELECT a.id,${performed} AS started_at,a.started_at AS original_at,p.kind AS original_kind,correction.event,a.completed_at,${historicalStatus} AS status,a.notes,a.rpe,a.source,${modality} AS kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned`,
           'FROM stunna.actual_sessions a JOIN stunna.planned_sessions p',
-          'ON p.id=a.planned_session_id AND p.athlete_id=a.athlete_id',
+          `ON p.id=a.planned_session_id AND p.athlete_id=a.athlete_id ${eventJoin}`,
           'WHERE a.athlete_id=$1',
-          'AND ($2::date IS NULL OR (a.started_at AT TIME ZONE $4::text)::date >= $2::date)',
-          'AND ($3::date IS NULL OR (a.started_at AT TIME ZONE $4::text)::date <= $3::date)',
-          "AND ($5::text IS NULL OR POSITION($5 IN LOWER(p.kind || ' ' || p.purpose || ' ' || COALESCE(a.notes,''))) > 0)",
-          'ORDER BY a.started_at DESC,a.id ASC LIMIT $6',
+          `AND ($2::date IS NULL OR (${performed} AT TIME ZONE $4::text)::date >= $2::date)`,
+          `AND ($3::date IS NULL OR (${performed} AT TIME ZONE $4::text)::date <= $3::date)`,
+          `AND ($5::text IS NULL OR POSITION($5 IN LOWER(${modality} || ' ' || p.purpose || ' ' || COALESCE(a.notes,''))) > 0)`,
+          `ORDER BY ${performed} DESC,a.id ASC LIMIT $6`,
         ].join(' '), params)
         for (const r of rows) output.push({
           id: r.id, category: 'workout', date: itemDate(r.started_at, athlete.time_zone),
-          timestamp: instant(r.started_at), label: r.kind, ...workoutProvenance(r),
-          details: { actualSource:r.source, planSource:r.plan_source, plannedSessionId:r.plan_id, status: r.status, purpose: r.purpose, notes: r.notes, rpe: r.rpe,
+          timestamp: instant(r.started_at), label: r.kind, ...workoutProvenance({...r,started_at:r.original_at??r.started_at}),
+          ...(r.event?.anchor==='chicago-noon'?{timePrecision:'standardized_noon' as const}:r.event?.anchor==='recorded'?{timePrecision:'recorded' as const}:{}),
+          details: { originalStartedAt:instant(r.original_at??r.started_at),originalKind:r.original_kind,eventCorrection:r.event,actualSource:r.source, planSource:r.plan_source, plannedSessionId:r.plan_id, status: r.status, purpose: r.purpose, notes: r.notes, rpe: r.rpe,
             completedAt: r.completed_at ? instant(r.completed_at) : null,
             resultsTool: 'get_saved_workout_results', sessionId: r.id },
         })
       }
       if (filters.category === 'all' || filters.category === 'measurements') {
         const { rows } = await tx.query<MeasurementRow>([
-          'SELECT id,kind,value,unit,measured_at,time_zone,source,revision',
+          `SELECT id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review`,
           `FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement}`,
           'AND ($2::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date >= $2::date)',
           'AND ($3::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date <= $3::date)',
@@ -257,8 +276,8 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
         ].join(' '), [params[0],params[1],params[2],params[4],params[5]])
         for (const r of rows) output.push({
           id: r.id, category: 'measurement', date: itemDate(r.measured_at, r.time_zone),
-          timestamp: instant(r.measured_at), timePrecision: 'stored',
-          label: r.kind, source: r.source, sourceReference: null,
+          timestamp: instant(r.measured_at), timePrecision:r.review?.anchor==='chicago-noon'?'standardized_noon':'stored',
+          label: r.kind, source: r.source, sourceReference:r.review?.source??null,
           details: { value: r.value, unit: r.unit, revision: r.revision, measurementTimeZone: r.time_zone },
         })
       }
