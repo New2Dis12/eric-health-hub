@@ -414,3 +414,161 @@ test('Performance uses 28 local dates and returns the last measurement outside a
   assert.equal(next.last?.weight,'2026-10-15')
   assert.ok(!next.measurements.some(m=>m.kind==='weight'))
 })
+
+test('reviewed table rows round trip through RLS, canonical history, corrections and period references',async()=>{
+  const {reconcile}=await import('../scripts/reconcile-training')
+  const {strengthTrends}=await import('../lib/training/performance-trends')
+  const writer={...principal,scopes:['training.read','training.write'] as const}
+  // Simulate a separately authorized importer in the disposable database only.
+  await db.exec('CREATE ROLE synthetic_import; GRANT stunna_runtime TO synthetic_import; GRANT INSERT ON stunna.exercise_benchmarks TO synthetic_import')
+  const importer:TrainingDatabase={transaction:(subject,work)=>db.transaction(async tx=>{
+    await tx.exec('SET LOCAL ROLE synthetic_import')
+    await tx.query("SELECT set_config('stunna.subject',$1,true)",[subject])
+    return work(tx as Queryable)
+  })}
+  const row=(source:string,date:string,exposure:string,ordinal:number,rpe:number|null)=>({
+    kind:'observation',source,id:randomUUID(),reason:'Synthetic table row',date,confirmed:true,
+    actual:{version:'actual-v1',exposure,ordinal,revision:1,originalKey:ordinal===1?'barbell-bench-press':'bench-press',
+      anchor:'chicago-noon',context:'training',equipment:'Barbell',status:'completed',precision:'exact',sessionRpe:9,
+      set:{reps:6,rpe,...(rpe!==null&&{rpeScale:'lifting-rpe-rir'}),load:{value:185,unit:'lb',basis:'total'}}}})
+  const first=row('a','2026-01-02','first',1,8)
+  const later=row('c','2026-01-18','later',2,8)
+  later.actual.set.load.value=195
+  const range={...row('d','2026-01-19','range',1,null)}
+  const facts=[first,row('b','2026-01-18','later',1,null),later,
+    {...range,actual:{...range.actual,set:undefined,precision:'range',evidence:'6–8 reps'}},
+    {kind:'measurement',id:randomUUID(),source:'check-in',reason:'Confirmed late',ownerConfirmed:true,
+      measurement:{kind:'weight',value:80,unit:'kg',timeZone:'America/Chicago',measuredAt:'2026-01-16T18:00:00Z'}},
+    {kind:'disposition',id:randomUUID(),source:'device-copy',domain:'device',reason:'Same activity',outcome:'duplicate',reference:'paired-fit'}]
+  const input={inventory:facts.map(f=>f.source),facts,cutover:'2026-01-31',from:'2026-01-04',expectedEligible:1}
+  await assert.rejects(reconcile(importer,principal,input),reject(403))
+  await assert.rejects(reconcile(importer,{...writer,subject:other},input),reject(403))
+  await assert.rejects(reconcile(database,writer,input),/permission denied/)
+  await assert.rejects(reconcile(importer,writer,{...input,inventory:[]}))
+  const preview=await reconcile(importer,writer,input)
+  assert.equal(preview.before.eligible,0)
+  assert.equal(preview.after.eligible,1)
+  assert.equal(preview.after.body[0].points.length,1)
+  const filters={exerciseKey:'bench-press',toDate:input.cutover}
+  assert.equal((await read(principal,filters)).records.length,0)
+  await assert.rejects(reconcile(importer,writer,{...input,expectedEligible:2},preview.digest),/changed/)
+  await reconcile(importer,writer,input,preview.digest)
+  const replay=await reconcile(importer,writer,input,preview.digest)
+  assert.ok(replay.results.filter(r=>r.source!=='device-copy').every(r=>r.outcome==='replay'))
+  assert.equal((await read(principal,{...filters,exactKey:true})).records.length,1)
+  const all=(await read(principal,{...filters,exerciseKey:'barbell-bench-press'})).records
+  assert.equal(all.length,4)
+  const series=strengthTrends('bench-press',all,input.from)[0]
+  assert.equal(series.baseline?.date,'2026-01-02')
+  assert.equal(series.points.length,1)
+  assert.equal(series.points[0].id,later.id)
+  assert.equal(series.rows.filter(r=>r.values.estimate).length,1)
+  const duplicate={...later,id:randomUUID(),source:'duplicate'}
+  await assert.rejects(reconcile(importer,writer,{...input,inventory:['duplicate'],facts:[duplicate]}),/Duplicate exposure/)
+  const otherExposure={...duplicate,actual:{...duplicate.actual,exposure:'evening'}}
+  await assert.rejects(reconcile(importer,writer,{...input,inventory:['duplicate'],facts:[otherExposure]}),/overlap/)
+  const separate={...otherExposure,independentOf:all.filter(r=>r.date===later.date).map(r=>r.id)}
+  const two=await reconcile(importer,writer,{...input,inventory:['duplicate'],facts:[separate],expectedEligible:2})
+  assert.equal(two.after.eligible,2)
+  const correction={...later,source:'correction',id:randomUUID(),actual:{...later.actual,supersedes:later.id,revision:2,set:{...later.actual.set,reps:7}}}
+  const v2={...input,inventory:['correction'],facts:[correction]}
+  const dry=await reconcile(importer,writer,v2)
+  await reconcile(importer,writer,v2,dry.digest)
+  const corrected=(await read(principal,filters)).records
+  assert.equal(corrected.length,4)
+  assert.ok(corrected.some(r=>r.id===correction.id))
+  assert.ok(!corrected.some(r=>r.id===later.id))
+  assert.equal((await db.query('SELECT id FROM stunna.exercise_benchmarks WHERE id=$1',[later.id])).rows.length,1)
+  await assert.rejects(reconcile(importer,writer,{...v2,inventory:['replacement'],facts:[{...correction,source:'replacement',id:randomUUID()}]}),/stale/)
+  await assert.rejects(reconcile(importer,writer,{...v2,facts:[{...correction,confirmed:false}]}),/collision/)
+})
+
+test('forward canonical capture excludes incomplete and corrected missed sessions without reopening them',async()=>{
+ const {strengthTrends}=await import('../lib/training/performance-trends')
+ const {reconcile}=await import('../scripts/reconcile-training')
+ const writer={...principal,scopes:['training.read','training.write'] as const}
+ const service=createTrainingService(database,()=>new Date('2026-04-02T15:00Z'))
+ const write=(v:object)=>service.write(writer,{...v,reason:'Synthetic new workout',idempotencyKey:randomUUID()})
+ const lift={key:'barbell-bench-press',name:'Bench Press',equipment:'Barbell',sets:1,reps:5,target:null,durationSeconds:null,restSeconds:null,notes:null}
+ const publish={operation:'publish_approved_workout',newPlan:{date:'2026-04-02',timeZone:'America/Chicago',kind:'strength',purpose:'Normal'},
+   expectedPrescriptionRevision:0,title:'Test',overview:null,exercises:[lift],approvalNote:'Synthetic approval'}
+ await assert.rejects(write({...publish,exercises:[lift,{...lift,key:'bench-press'}]}),reject(400))
+ const {plannedSessionId}=await write(publish)
+ const {workout}=await write({operation:'start_workout',plannedSessionId,expectedSessionRevision:0,expectedPrescriptionRevision:1})
+ assert.equal(workout!.snapshot!.exercises[0].key,'bench-press')
+ const sessionId=workout!.id
+ await db.query("UPDATE stunna.actual_sessions SET started_at='2026-04-02T15:00Z' WHERE id=$1",[sessionId])
+ await write({operation:'log_workout',sessionId,expectedSessionRevision:1,expectedItemRevision:0,
+   item:{kind:'strength_set',setOrdinal:1,occurrenceId:workout!.snapshot!.occurrences[0].id,
+   actual:{source:'user_reported',reps:5,load:{value:90,basis:'total',unit:'kg'},rpe:8.5,rpeScale:'lifting-rpe-rir'}}})
+ const trend=async()=>strengthTrends('bench-press',(await read(principal,{exerciseKey:'barbell-bench-press',fromDate:'2026-04-01',toDate:'2026-04-05'})).records)[0]
+ assert.equal((await trend()).points.length,0)
+ await write({operation:'complete_workout',sessionId,expectedSessionRevision:2,sessionRpe:5})
+ assert.equal((await trend()).metric,'estimate')
+ const fact={kind:'status',id:randomUUID(),source:'correction missed',reason:'confirmed missed',sessionId,sessionRevision:3,expectedRevision:0,status:'missed'}
+ const input={facts:[fact],inventory:[fact.source],from:'2026-04-01',cutover:'2026-04-05',expectedEligible:0}
+ const dry=await reconcile(database,writer,input)
+ assert.equal(dry.before.eligible,1)
+ assert.equal(dry.after.completed,0)
+ await reconcile(database,writer,input,dry.digest)
+ assert.equal((await trend()).points.length,0)
+ assert.equal((await service.results(writer,sessionId)).status,'completed')
+ assert.equal((await service.results(writer,sessionId)).historicalStatus,'missed')
+ await assert.rejects(reconcile(database,writer,{...input,inventory:['second'],facts:[{...fact,source:'second',id:randomUUID()}]}),/Stale/)
+})
+
+test('link an existing week and supersede a measurement without rewriting original evidence',async()=>{
+ const {reconcile}=await import('../scripts/reconcile-training')
+ const writer={...principal,scopes:['training.read','training.write'] as const}
+ const {rows:[a]}=await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[owner])
+ const weekId=randomUUID(),strategyId=randomUUID()
+ await db.query("INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES($1,$2,'Week','Test','2026-05-03','2026-05-09','manual'),($3,$2,'Block','Test','2026-05-01','2026-05-31','manual')",[weekId,a.id,strategyId])
+ await db.query("INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason) VALUES($1,$2,1,$3,'Test'),($1,$4,1,$5,'Test')",[a.id,strategyId,JSON.stringify({strategy:{status:'closed',startsOn:'2026-05-01',endsOn:'2026-05-31'}}),weekId,JSON.stringify({weeklyStructure:[],progressionRules:[],sourceReferences:['test']})])
+ const measurement={kind:'waist',unit:'cm',value:80,measuredAt:'2026-05-05T12:00:00Z',timeZone:'UTC'}
+ const original=await createTrainingService(database).write(writer,{operation:'record_observation',measurement,idempotencyKey:randomUUID(),reason:'test'})
+ const facts=[{id:randomUUID(),source:'week',reason:'verified',kind:'week',weekId,strategyId,expectedRevision:1,strategyRevision:1},
+ {id:randomUUID(),source:'waist',reason:'verified',kind:'measurement',measurement:{...measurement,value:82},supersedes:original.measurementId,ownerConfirmed:true}]
+ const m={inventory:['week','waist'],facts,expectedEligible:0,from:'2026-05-01',cutover:'2026-05-31'}
+ const preview=await reconcile(database,writer,m)
+ const result=await reconcile(database,writer,m,preview.digest)
+ assert.equal(result.after.blocks.find(b=>b.block_id===weekId)?.parent,strategyId)
+ assert.equal(result.after.body[1].points.length,1)
+ assert.equal(result.after.body[1].points[0].imperial,82/2.54)
+ assert.equal((await createTrainingService(database).measurement(principal,original.measurementId!)).value,80)
+ const page=await read(principal,{category:'measurements',fromDate:m.from,toDate:m.cutover})
+ assert.equal(page.records.length,1)
+ assert.equal(page.records[0].details.value,82)
+})
+
+test('a revision-zero week remains readable through linkage rehearsal, commit and replay', async () => {
+  const { reconcile } = await import('../scripts/reconcile-training')
+  const { createTrainingContextReader } = await import('../lib/training/context')
+  const writer = { ...principal, scopes: ['training.read', 'training.write'] as const }
+  const weekId = randomUUID(), strategyId = randomUUID(), planId = randomUUID()
+  const { rows: [athlete] } = await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1', [owner])
+  await db.query(`INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES
+    ($1,$2,'Legacy','Keep','2026-06-07','2026-06-13','manual'),
+    ($3,$2,'Strategy','Keep','2026-06-01','2026-06-30','manual')`, [weekId,athlete.id,strategyId])
+  await db.query(`INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason)
+    VALUES ($1,$2,1,$3,'Synthetic strategy')`, [athlete.id,strategyId,JSON.stringify({
+      strategy:{status:'closed',startsOn:'2026-06-01',endsOn:'2026-06-30'}
+    })])
+  await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,scheduled_at,time_zone,kind,purpose,source)
+    VALUES ($1,$2,$3,'2026-06-09T15:00Z','America/Chicago','strength','Preserve','manual')`,[planId,athlete.id,weekId])
+  const context = createTrainingContextReader(() => database)
+  const workout = async () => (await context(principal,{date:'2026-06-09'})).workouts.find(w=>w.id===planId)!
+  const before = await workout()
+  assert.equal(before.block.methodology,null)
+  const input = {inventory:['legacy-link'],cutover:'2026-06-30',from:'2026-06-01',expectedEligible:0,
+    facts:[{id:randomUUID(),kind:'week',source:'legacy-link',reason:'Synthetic link',weekId,strategyId,
+      strategyRevision:1,expectedRevision:0}]}
+  const dry = await reconcile(database,writer,input)
+  assert.deepEqual(await workout(),before)
+  await reconcile(database,writer,input,dry.digest)
+  const linked = await workout()
+  assert.deepEqual(linked,{...before,block:{...before.block,methodology:{
+    weeklyStructure:[],progressionRules:[],sourceReferences:[],strategicBlockId:strategyId,revision:1
+  }}})
+  await reconcile(database,writer,input,dry.digest)
+  assert.deepEqual(await workout(),linked)
+})

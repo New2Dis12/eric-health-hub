@@ -76,10 +76,8 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                     assert bounds[3] == (name == "closed") and bounds[6], bounds
                     if name != "closed":
                         assert bounds[4] <= 1 and bounds[5] <= 1, bounds
-                    if width == 402:
-                        box = picker.locator("..").bounding_box()
-                        page.screenshot(path=output/f"dropdown-{name}-{width}.png",
-                                        clip=dict(x=0, y=box["y"]-12, width=width, height=box["height"]+24))
+                if width == 402 and name in ("expanded","strength","body"):
+                    page.screenshot(path=output/f"{name}-{width}.png",full_page=True)
                 print(width,name,overflow,flush=True)
             def chart(title,count):
                 target=page.get_by_role("img",name=title,exact=False)
@@ -133,6 +131,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 assert page.get_by_text("251.3 lb",exact=True).first.is_visible()
                 history=page.locator("details")
                 assert not history.evaluate("el=>el.open")
+                page.get_by_text("7 of 7 exposures eligible",exact=False).wait_for()
                 shot("strength")
                 history.locator("summary").click()
                 assert page.get_by_text("Set 2",exact=False).first.is_visible()
@@ -171,6 +170,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 assert not page.locator("details[open]").count()
                 assert page.get_by_text("184.0 lb",exact=True).is_visible()
                 assert page.get_by_text("33.6 in",exact=True).is_visible()
+                assert page.get_by_text("Prior baseline",exact=True).count()==2
                 shot("body")
                 page.locator("summary").first.click()
                 assert page.get_by_text("Recorded",exact=False).first.is_visible()

@@ -1,21 +1,20 @@
 {
-  "issue": 106,
-  "owner": "codex-113abaad-53d1-4382-aaef-f15fb5a50d2f",
-  "epoch": 2,
-  "spec": "1c068276bd73e1b8da7b9764b8507c162d9341d8b60b8c7c7fa4a1b857386fec",
+  "issue": 108,
+  "owner": "codex-07f9db16-202c-434d-9c4e-1d5f5c092149",
+  "epoch": 3,
+  "spec": "c48713632ac79de395b772c986b0e1d6c3f81b87db50fdb8e7974c8777f3a3d9",
   "state": "review",
   "attempts": 1,
-  "heartbeat": "2026-12-12T10:48:28.394167+00:00",
-  "expires": "2026-12-12T11:43:28.394167+00:00",
-  "checkpoint": "Owner correction 1: inspected closed, expanded and selected picker at 402px. All widths tested.",
+  "heartbeat": "2026-12-12T16:52:01.154196+00:00",
+  "expires": "2026-12-12T17:47:01.154196+00:00",
+  "checkpoint": "Correction 1: reproduced missing methodology, verified scheduled workout readback and replay, 24 focused tests and typecheck passed.",
   "corrections": [
     {
       "attempt": 1,
-      "reviewedHead": "4b106ebfc560cd36157a9b28074860f20471e3a6",
+      "reviewedHead": "b957fda3b303458c150c2d9dba091e70c1f068f8",
       "findings": [
-        "picker-containment-402"
-      ],
-      "ownerComment": 7650121054
+        "legacy-week-link-missing-methodology"
+      ]
     }
   ]
 }

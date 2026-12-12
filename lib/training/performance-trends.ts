@@ -1,3 +1,5 @@
+import { canonicalKey } from './identity'
+import { observation } from './observation'
 import type { TrainingHistoryItem } from './history'
 import { benchmarkPerformance } from './context-models'
 import { intervalActual, strengthActual } from './logging-models'
@@ -48,8 +50,7 @@ function observe(key: string, source: TrainingHistoryItem): Observation {
       b.target && b.target.value + ' ' + b.target.unit,
       b.durationSeconds && b.durationSeconds + ' sec',
       b.rpe && 'Benchmark RPE ' + b.rpe.min + '–' + b.rpe.max,
-      ...(b.targets?.map((m) => m.range && m.metric + ' ' + m.range.min + '–' + m.range.max + ' ' + m.unit) ??
-        []),
+      ...(b.targets?.map((m) => m.range && m.metric + ' ' + m.range.min + '–' + m.range.max + ' ' + m.unit) ?? []),
     ]
       .filter(Boolean)
       .join(' · ')
@@ -106,8 +107,7 @@ function observe(key: string, source: TrainingHistoryItem): Observation {
         : null
   const estimate = estimateWorkingSet(curve, reps, load, effort)
   if (/\b(recovery|deload)\b/i.test(String(d.purpose ?? ''))) row.note = 'Recovery exposure'
-  else if (rir != null && rpeScale && rpe != null && rir !== 10 - rpe)
-    row.note = 'Conflicting reserve records'
+  else if (rir != null && rpeScale && rpe != null && rir !== 10 - rpe) row.note = 'Conflicting reserve records'
   else if (!curve) row.note = 'Recorded progression only for this movement'
   else if (!effort) row.note = 'Set reserve or lifting RPE scale unavailable'
   else if (!estimate) row.note = 'Outside eligible load, effort or repetition range'
@@ -128,46 +128,123 @@ function meters(value: number, unit: string) {
   return unit === 'mi' ? value * 1609.344 : unit === 'km' ? value * 1000 : value
 }
 
-// One exact exercise key per read. Labels and comparison notes are evidence,
-// never series identifiers. Revisions are resolved by the history reader.
-export function strengthTrends(key: string, records: TrainingHistoryItem[]) {
-  const variants = new Map<string, Observation[]>()
+function actualRow(key: string, source: TrainingHistoryItem) {
+  const fact = source.category === 'benchmark' ? observation.safeParse(source.details.performance) : null
+  let row: Observation
+  if (fact?.success) {
+    const f = fact.data
+    const details = {
+      ...source.details,
+      equipment: f.equipment,
+      variant: f.variant,
+      performanceContext: f.context,
+      sessionStatus: f.status,
+      setOrdinal: f.ordinal,
+      revision: f.revision,
+      exposure: f.exposure,
+      actual: { ...(f.set ?? f.interval), source: 'user_reported' },
+    }
+    const item = { ...source, details }
+    row = observe(key, { ...item, category: f.interval ? 'interval' : 'strength_set' })
+    row.source = item
+    if (
+      f.precision !== 'exact' ||
+      source.details.verificationStatus !== 'verified' ||
+      canonicalKey(f.originalKey) !== key
+    ) {
+      row.values = {}
+      row.note = 'Unconfirmed or non-exact evidence'
+      if (f.precision !== 'exact') row.description = ''
+      row.basis = 'Historical evidence'
+    }
+    row.description = [
+      row.description,
+      f.precision,
+      f.evidence,
+      f.exerciseRpe != null && 'Exercise RPE ' + f.exerciseRpe,
+      f.sessionRpe != null && 'Session RPE ' + f.sessionRpe,
+      'Revision ' + f.revision,
+    ]
+      .filter(Boolean)
+      .join(' · ')
+  } else row = observe(key, source)
+  const d = row.source.details
+  if (source.category !== 'benchmark' && !d.sessionStatus) {
+    row.values = {}
+    row.note = 'Missing completion evidence'
+  } else if (d.sessionStatus && d.sessionStatus !== 'completed') {
+    row.values = {}
+    row.note = 'Excluded · ' + d.sessionStatus
+  } else if (
+    (d.performanceContext && d.performanceContext !== 'training') ||
+    /\b(event|race|recovery|deload)\b/i.test(String(d.purpose ?? ''))
+  ) {
+    row.values = {}
+    row.note = 'Excluded · ' + (d.performanceContext || 'event or recovery')
+  }
+  return row
+}
+
+function exposureOf({ source: { details: d, id } }: Observation) {
+  if (d.exposure) return JSON.stringify(['import', d.exposure])
+  return d.sessionId && d.occurrenceId ? JSON.stringify([d.sessionId, d.occurrenceId]) : id
+}
+
+// Inputs follow the shared reader's newest-first order, including same-day ties.
+export function strengthTrends(key: string, records: TrainingHistoryItem[], start?: string) {
+  key = canonicalKey(key)
+  const groups = new Map<string, Observation[]>()
   for (const source of records) {
-    const row = observe(key, source)
-    const equipment = String(source.details.equipment ?? '')
+    const row = actualRow(key, source)
+    const d = row.source.details
+    const equipment = String(d.equipment ?? (key === 'bench-press' && row.basis === 'Total load' ? 'Barbell' : ''))
       .trim()
       .replace(/\s+/g, ' ')
       .toLowerCase()
-    const identity = JSON.stringify([equipment, row.basis])
-    const rows = variants.get(identity) ?? []
-    rows.push(row)
-    variants.set(identity, rows)
+    const identity = JSON.stringify([equipment, row.basis, ...(d.variant ? [d.variant] : [])])
+    const group = groups.get(identity) ?? []
+    group.push(row)
+    groups.set(identity, group)
   }
-  return Array.from(variants, ([identity, rows]) => {
+  return Array.from(groups, ([identity, all]) => {
+    const rows = all.filter((r) => !start || r.source.date >= start)
+    const d = all[0].source.details
     const label =
-      [rows[0].source.details.equipment, rows[0].basis].filter(Boolean).join(' · ') || 'Unspecified'
+      [
+        d.equipment ?? (key === 'bench-press' && all[0].basis === 'Total load' ? 'Barbell' : ''),
+        d.variant,
+        all[0].basis,
+      ]
+        .filter(Boolean)
+        .join(' · ') || 'Unspecified'
     const metric = (Object.keys(metrics) as Metric[]).find((m) => rows.some((r) => r.values[m] != null))
-    const points = new Map<string, Point>()
+    const observations = new Map<string, Point>()
     if (metric)
-      for (const row of rows) {
+      for (const row of all) {
         const value = row.values[metric]
         if (value == null) continue
-        const { id, date, details } = row.source
-        const exposure =
-          details.sessionId && details.occurrenceId ? JSON.stringify([details.sessionId, details.occurrenceId]) : id
-        const current = points.get(exposure)
-        if (!current || value > current.value) points.set(exposure, { id, date, value })
+        const { id, date } = row.source
+        const exposure = exposureOf(row)
+        const current = observations.get(exposure)
+        if (!current || value > current.value) observations.set(exposure, { id, date, value })
       }
+    const chronological = [...observations.values()].reverse()
+    const points = chronological.filter((p) => !start || p.date >= start)
+    const baseline = start ? chronological.filter((p) => p.date <= start).at(-1) : undefined
     return {
       identity,
       label,
       rows,
       metric,
       axis: metric && metrics[metric],
-      points: [...points.values()].reverse(),
+      points,
+      baseline,
+      available: new Set(rows.map(exposureOf)).size,
     }
-  }).sort(
-    (a, b) =>
-      Number(b.metric === 'estimate') - Number(a.metric === 'estimate') || b.points.length - a.points.length,
-  )
+  })
+    .filter((t) => t.rows.length)
+    .sort(
+      (a, b) =>
+        Number(b.metric === 'estimate') - Number(a.metric === 'estimate') || b.points.length - a.points.length,
+    )
 }

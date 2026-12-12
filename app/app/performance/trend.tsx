@@ -10,10 +10,23 @@ export function displayDay(date: string, year = true) {
   })
 }
 
-export function Trend({ title, unit, points }: { title: string; unit: string; points: Point[] }) {
+export function Trend({
+  title,
+  unit,
+  points,
+  baseline,
+  start: boundary,
+}: {
+  baseline?: Point
+  start?: string
+  title: string
+  unit: string
+  points: Point[]
+}) {
   const first = points[0],
     latest = points[points.length - 1]
-  const delta = latest.value - first.value
+  const reference = baseline ?? first
+  const delta = latest.value - reference.value
   const estimated = title === 'Estimated 1RM'
   const format = (n: number) => n.toFixed(unit === 'reps' ? 0 : 1)
   const change = (delta > 0 ? '+' : '') + format(delta) + ' ' + unit
@@ -66,15 +79,7 @@ export function Trend({ title, unit, points }: { title: string; unit: string; po
           />
         )}
         {coords.map((c, i) => (
-          <circle
-            key={points[i].id}
-            cx={c.x}
-            cy={c.y}
-            r="4"
-            stroke="#172621"
-            strokeWidth="1.5"
-            fill="#c9f779"
-          >
+          <circle key={points[i].id} cx={c.x} cy={c.y} r="4" stroke="#172621" strokeWidth="1.5" fill="#c9f779">
             <title>
               {displayDay(points[i].date)} · {format(points[i].value)} {unit}
             </title>
@@ -85,22 +90,30 @@ export function Trend({ title, unit, points }: { title: string; unit: string; po
             key={i}
             x={coords[i].x}
             y="168"
-            textAnchor={
-              end === start ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'
-            }
+            textAnchor={end === start ? 'middle' : i === 0 ? 'start' : i === points.length - 1 ? 'end' : 'middle'}
           >
             {displayDay(points[i].date, years || start === end)}
           </text>
         ))}
       </svg>
-      {points.length === 1 ? (
-        <p>One observation in this period.</p>
+      {points.length === 1 && <p>One observation in this period.</p>}
+      {points.length === 1 && !baseline ? (
+        <p>First in period · {displayDay(first.date)}</p>
       ) : (
         <dl>
           <div>
-            <dt>Baseline</dt>
+            <dt>
+              {!boundary
+                ? 'Baseline'
+                : !baseline
+                  ? 'First in period'
+                  : reference.date < boundary
+                    ? 'Prior baseline'
+                    : 'Baseline'}
+            </dt>
             <dd>
-              {format(first.value)} {unit}
+              {format(reference.value)} {unit}
+              <small>{displayDay(reference.date)}</small>
             </dd>
           </div>
           <div>
@@ -110,7 +123,7 @@ export function Trend({ title, unit, points }: { title: string; unit: string; po
               {estimated && (
                 <small>
                   {delta > 0 ? '+' : ''}
-                  {((100 * delta) / first.value).toFixed(1)}%
+                  {((100 * delta) / reference.value).toFixed(1)}%
                 </small>
               )}
             </dd>

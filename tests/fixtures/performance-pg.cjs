@@ -5,6 +5,7 @@ const day = (ago) => new Date(Date.now() - ago * 86400000).toISOString().slice(0
 const event = (ago, hour = 12) => new Date(day(ago) + 'T' + hour + ':00:00Z')
 const keys = [
   'bench-press',
+  'barbell-bench-press',
   'back-squat',
   'standing-overhead-press',
   'barbell-row',
@@ -23,7 +24,7 @@ function sets(key) {
       label: 'Timed movement',
       source: 'browser',
       details: {
-        sessionId: 'session' + n,
+        sessionStatus:'completed',sessionId: 'session' + n,
         occurrenceId: 'carry',
         actual: {
           metrics: [
@@ -58,7 +59,7 @@ function sets(key) {
     label: 'Workout ' + (10 - i) + ' · Main lift',
     source: 'browser',
     details: {
-      sessionId: 'session' + i,
+      sessionStatus:'completed',sessionId: 'session' + i,
       occurrenceId: 'one',
       setOrdinal: 1,
       equipment: key === 'pull-ups' ? 'Pull-up bar' : 'Barbell',
@@ -79,6 +80,15 @@ function sets(key) {
     },
   }))
   if (key === 'bench-press') {
+    rows[6] = {
+      observed:event(27), id:'legacy', category:'benchmark', label:'barbell-bench-press',
+      source:'reviewed_import',sourceReference:'table:row7:noon',timePrecision:'standardized_noon',
+      details:{verificationStatus:'verified',performance:{
+        version:'actual-v1',originalKey:'barbell-bench-press',exposure:'legacy',ordinal:1,
+        status:'completed',precision:'exact',equipment:'Barbell',context:'training',anchor:'chicago-noon',
+        revision:1,set:{reps:6,rir:2,rpe:null,load:{value:190,unit:'lb',basis:'total'}}
+      }}
+    }
     const second = structuredClone(rows[0])
     second.id = 'second'
     second.details.setOrdinal = 2
@@ -130,10 +140,12 @@ pg.Pool.prototype.connect = async () => ({
             ]
     else if (sql.includes('SELECT DISTINCT key')) rows = keys.map((key) => ({ key }))
     else if (sql.includes('FROM stunna.body_measurements')) {
-      if (sql.includes('GROUP BY kind')) rows = ['weight', 'waist'].map((kind) => ({ kind, day: day(38) }))
+      if (sql.includes('DISTINCT ON (kind)')) rows = ['weight','waist'].map((kind,i)=>({
+        kind,id:'previous'+kind,measured_at:event(mode==='empty'?38:28),time_zone:'UTC',value:i?35:191,unit:i?'in':'lb'
+      }))
       else
         rows = ['weight', 'waist'].flatMap((kind, i) =>
-          [49, 38, 27, 21, 15, 9, 6, 2]
+          [49, 38, 26, 21, 15, 9, 6, 2]
             .map((ago, n) => ({
               id: kind + n,
               kind,

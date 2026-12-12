@@ -21,6 +21,7 @@ function set(
     category: 'strength_set',
     label: 'Session ' + sessionId,
     details: {
+      sessionStatus: 'completed',
       sessionId,
       occurrenceId: 'one',
       comparisonContext: 'Week ' + id,
@@ -80,4 +81,22 @@ test('unmarked effort, recovery and narrative dates never produce an estimate', 
   assert.equal(imperial(0.45359237, 'kg'), 1)
   assert.equal(imperial(185, 'lb'), 185)
   assert.equal(imperial(33, 'in'), 33)
+})
+
+test('bounded reference never becomes a plotted point and excludes race, recovery and travel evidence', () => {
+  const records = ['2026-03-15', '2026-03-06', '2026-03-05', '2026-03-04', '2026-03-01'].map((d, i) =>
+    set(String(i), String(i), d, 200 - i),
+  )
+  records[1].details.performanceContext = 'event'
+  records[2].details.variant = 'hotel'
+  records[3].details.purpose = 'Recovery'
+  const [t] = strengthTrends('barbell-bench-press', records, '2026-03-07')
+  assert.deepEqual(
+    t.points.map((p) => p.id),
+    ['0'],
+  )
+  assert.equal(t.baseline?.id, '4')
+  assert.equal(strengthTrends('bench-press', records, '2026-03-15')[0].baseline?.id, '0')
+  assert.equal(strengthTrends('bench-press', records, '2026-02-01')[0].baseline, undefined)
+  assert.equal(strengthTrends('bench-press', records).length, 2)
 })
