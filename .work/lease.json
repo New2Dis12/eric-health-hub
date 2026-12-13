@@ -2,10 +2,19 @@
   "issue": 112,
   "owner": "codex-d6a7dcb1-3168-4243-a03d-f67ea351ba51",
   "spec": "f3cfe215ed95b398e3ce16b029ad7d531d0a72a3eadf7d8fd1644bce3bdb5654",
-  "epoch": 1,
-  "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-13T01:36:44.335907+00:00",
-  "expires": "2026-12-13T02:31:44.335907+00:00",
-  "checkpoint": "Synthetic selector, alias, context and history checks, typecheck, build and primary mobile passed. Await exact-head CI and review."
+  "epoch": 2,
+  "attempts": 1,
+  "state": "in-progress",
+  "heartbeat": "2026-12-13T01:40:53.610929+00:00",
+  "expires": "2026-12-13T02:35:53.610929+00:00",
+  "checkpoint": "Bounded correction 1 for legacy context punctuation, review 7663791865",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "c92b8462af0ac71f2b2caf0066feb4c9577cc6de",
+      "findings": [
+        "legacy-context-punctuation-exclusions"
+      ]
+    }
+  ]
 }
