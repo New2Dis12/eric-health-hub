@@ -563,4 +563,22 @@ test('reviewed native windows require contiguous recorded output and the same de
   r.coverage.sampleIntervalSeconds = 30
   assert.equal(demonstrated(reviewedEvidence(r, { power }))[0].mean, 100)
   assert.deepEqual(demonstrated(reviewedEvidence({ ...r, contentSha256: 'replacement' }, { power })), [])
+
+  r.recording = { origin: 'garmin_device', fitManufacturer: 1, listManufacturer: null }
+  const bounds = { sha256: r.contentSha256, firstUtc: iso(0), lastUtc: iso(60) }
+  const onlyBounds = reviewedEvidence(r, { bounds })
+  assert.deepEqual(onlyBounds.recordBounds, { firstUtc: iso(0), lastUtc: iso(60) })
+  assert.equal(onlyBounds.powerWindows, undefined)
+  const both = reviewedEvidence(r, { bounds, power })
+  assert.deepEqual(both.recordBounds, onlyBounds.recordBounds)
+  assert.equal(demonstrated(both)[0]?.mean, 100)
+  assert.deepEqual(reviewedEvidence(r, { bounds, power: { ...power, source: 'garmin:2' } }), onlyBounds)
+  assert.deepEqual(reviewedEvidence(r, { bounds, power: { ...power, sha256: 'old' } }), onlyBounds)
+  assert.deepEqual(
+    reviewedEvidence(r, { bounds: { ...bounds, sha256: 'old' }, power }),
+    reviewedEvidence(r, { power }),
+  )
+  assert.equal(reviewedEvidence({ ...r, modality: 'run' }, { bounds, power }).powerWindows, undefined)
+  assert.equal(r.recordBounds, undefined)
+  assert.equal(r.powerWindows, undefined)
 })

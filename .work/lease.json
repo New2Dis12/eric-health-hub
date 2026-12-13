@@ -4,10 +4,10 @@
   "spec": "972efbf8bf2eae2fad0260294d8c6f23067973496ded5274b15425f24d7c0a72",
   "epoch": 3,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T23:36:02.118684+00:00",
-  "expires": "2026-12-14T00:31:02.118684+00:00",
-  "checkpoint": "Reserve bounded correction 1 for combined-device-review-drops-power",
+  "state": "review",
+  "heartbeat": "2026-12-13T23:36:38.037786+00:00",
+  "expires": "2026-12-14T00:31:38.037786+00:00",
+  "checkpoint": "Correction 1 composes verified bounds and power. Focused regression and typecheck passed. Private acceptance remains gated.",
   "corrections": [
     {
       "attempt": 1,

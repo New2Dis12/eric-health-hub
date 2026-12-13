@@ -249,13 +249,14 @@ export type DeviceReview = {
   power?: NonNullable<SourceEvidence['powerWindows']> & { source: string }
 }
 export function reviewedEvidence(e: SourceEvidence, device?: DeviceReview) {
+  let result = e
   const b = device?.bounds,
     p = device?.power
   if (b && !e.recordBounds && e.recording?.origin === 'garmin_device' && b.sha256 === e.contentSha256) {
     const candidate = { ...e, recordBounds: { firstUtc: b.firstUtc, lastUtc: b.lastUtc } }
-    if (comparisonWindow(candidate)) return candidate
+    if (comparisonWindow(candidate)) result = candidate
   }
   if (p && p.sha256 === e.contentSha256 && p.source === 'garmin:' + e.sourceId && e.modality === 'bike')
-    return { ...e, powerWindows: p }
-  return e
+    return { ...result, powerWindows: p }
+  return result
 }
