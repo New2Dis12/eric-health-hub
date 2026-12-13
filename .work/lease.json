@@ -2,10 +2,19 @@
   "issue": 114,
   "owner": "codex-29a72dc6-3f49-49f2-a202-3673afc5dc90",
   "spec": "d8631456126f92a423f3ce85cf5cfd87efb3407847d92d0645cb1cbe5efa7802",
-  "epoch": 2,
-  "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-13T12:53:17.533054+00:00",
-  "expires": "2026-12-13T13:48:17.533054+00:00",
-  "checkpoint": "Preflight 7664925301. Integrated Performance and MCP. Local 194 app, 61 UI, 20 workflow, typecheck, build, 402px browser and whitespace passed. Await exact-head review."
+  "epoch": 3,
+  "attempts": 1,
+  "state": "in-progress",
+  "heartbeat": "2026-12-13T13:00:16.583633+00:00",
+  "expires": "2026-12-13T13:55:16.583633+00:00",
+  "checkpoint": "Correction 1 reserved for manual-cardio-actuals-missing-metrics on #115",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "a6d0db94c92e35840fe47b8fd55f4b2f9f26f3eb",
+      "findings": [
+        "manual-cardio-actuals-missing-metrics"
+      ]
+    }
+  ]
 }
