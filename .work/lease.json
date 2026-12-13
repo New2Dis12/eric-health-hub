@@ -1,20 +1,11 @@
 {
-  "issue": 116,
-  "owner": "codex-9967ea74-fd7e-411e-a338-5af149abdcb3",
-  "spec": "8357d420868797e70955515d83abd18ecf0668b0ae959af3da3488f0a58a8026",
-  "epoch": 2,
-  "attempts": 1,
-  "state": "review",
-  "heartbeat": "2026-12-13T18:36:13.957815+00:00",
-  "expires": "2026-12-13T19:31:13.957815+00:00",
-  "checkpoint": "Correction 1 addresses warmup-suppresses-qualified-main-effort. 29 focused synthetic tests, typecheck and whitespace passed. Await new head CI and independent review.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "793c8429f3a11cefd0d98ca6ab308ad79cb65d87",
-      "findings": [
-        "warmup-suppresses-qualified-main-effort"
-      ]
-    }
-  ]
+  "issue": 118,
+  "owner": "codex-a2b62aba-8ae1-46d0-806d-43d1ad58e1b4",
+  "spec": "972efbf8bf2eae2fad0260294d8c6f23067973496ded5274b15425f24d7c0a72",
+  "epoch": 1,
+  "attempts": 0,
+  "state": "in-progress",
+  "heartbeat": "2026-12-13T19:40:32.907636+00:00",
+  "expires": "2026-12-13T20:35:32.907636+00:00",
+  "checkpoint": "Verified approved #118 on main. Investigating shared ingestion and performance evidence privately."
 }
