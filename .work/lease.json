@@ -4,10 +4,10 @@
   "spec": "f3cfe215ed95b398e3ce16b029ad7d531d0a72a3eadf7d8fd1644bce3bdb5654",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T01:40:53.610929+00:00",
-  "expires": "2026-12-13T02:35:53.610929+00:00",
-  "checkpoint": "Bounded correction 1 for legacy context punctuation, review 7663791865",
+  "state": "review",
+  "heartbeat": "2026-12-13T01:41:35.937098+00:00",
+  "expires": "2026-12-13T02:36:35.937098+00:00",
+  "checkpoint": "Correction 1: legacy exclusion labels with punctuation. Reproduced before fix, 32 focused tests, typecheck and whitespace passed. Await current-head CI and review.",
   "corrections": [
     {
       "attempt": 1,

@@ -134,13 +134,14 @@ function excludedContext(details: TrainingHistoryItem['details']) {
   if (context) return context === 'training' ? null : context
   const purpose = String(details.purpose ?? '').trim()
   const label = /^(?:(?:active|easy|planned|intentional|light|strength|mock|partner|post[- ]event|upper body|lower body|full body)\s+)?(recovery|deload|event|race|competition)\b/i
-  const dose = /^(only|strength|training|work|ride|run|row|block|session|workout|day|week|exposure|simulation|lift|upper|lower|full|mobility)\b/i
-  for (const part of purpose.split(/\s+[–—-]\s+|[:;|]/)) {
+  // A legacy title can be followed by punctuation or a free-form qualifier.
+  // Keep conditions such as "Recovery permitting" distinct from session titles.
+  const condition = /^[\s-]*(?:permit(?:s|ting)?|allows?|dependent|contingent|is|looks|check|status|readiness)\b/i
+  for (const part of purpose.split(/\s+[–—-]\s+|[:;|([\]]/)) {
     const heading = part.trim()
     const match = label.exec(heading)
-    if (!match) continue
-    const rest = heading.slice(match[0].length).trim()
-    if (!rest || dose.test(rest)) return match[1].toLowerCase()
+    if (!match || condition.test(heading.slice(match[0].length))) continue
+    return match[1].toLowerCase()
   }
   return null
 }
