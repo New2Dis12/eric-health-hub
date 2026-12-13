@@ -1,20 +1,11 @@
 {
-  "issue": 112,
-  "owner": "codex-d6a7dcb1-3168-4243-a03d-f67ea351ba51",
-  "spec": "f3cfe215ed95b398e3ce16b029ad7d531d0a72a3eadf7d8fd1644bce3bdb5654",
-  "epoch": 2,
-  "attempts": 1,
-  "state": "review",
-  "heartbeat": "2026-12-13T01:41:35.937098+00:00",
-  "expires": "2026-12-13T02:36:35.937098+00:00",
-  "checkpoint": "Correction 1: legacy exclusion labels with punctuation. Reproduced before fix, 32 focused tests, typecheck and whitespace passed. Await current-head CI and review.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "c92b8462af0ac71f2b2caf0066feb4c9577cc6de",
-      "findings": [
-        "legacy-context-punctuation-exclusions"
-      ]
-    }
-  ]
+  "issue": 114,
+  "owner": "codex-ec51490e-c509-41ce-9ac3-53bb73c14bc4",
+  "spec": "d8631456126f92a423f3ce85cf5cfd87efb3407847d92d0645cb1cbe5efa7802",
+  "epoch": 1,
+  "attempts": 0,
+  "state": "in-progress",
+  "heartbeat": "2026-12-13T02:47:58.158341+00:00",
+  "expires": "2026-12-13T03:42:58.158341+00:00",
+  "checkpoint": "Verified owner receipt and main. Synthetic eligibility work pending coordinator preflight."
 }
