@@ -2,18 +2,25 @@
   "issue": 118,
   "owner": "codex-638a3f44-0b7b-46c9-9ce4-051e30b3f876",
   "spec": "972efbf8bf2eae2fad0260294d8c6f23067973496ded5274b15425f24d7c0a72",
-  "epoch": 3,
-  "attempts": 1,
-  "state": "review",
-  "heartbeat": "2026-12-13T23:36:38.037786+00:00",
-  "expires": "2026-12-14T00:31:38.037786+00:00",
-  "checkpoint": "Correction 1 composes verified bounds and power. Focused regression and typecheck passed. Private acceptance remains gated.",
+  "epoch": 4,
+  "attempts": 2,
+  "state": "in-progress",
+  "heartbeat": "2026-12-13T23:59:41.016023+00:00",
+  "expires": "2026-12-14T00:54:41.016023+00:00",
+  "checkpoint": "Reserve correction 2 for imported steady run lap projection",
   "corrections": [
     {
       "attempt": 1,
       "reviewedHead": "ffcd95d935df96c28fd5ec8c9207a0782dbd048f",
       "findings": [
         "combined-device-review-drops-power"
+      ]
+    },
+    {
+      "attempt": 2,
+      "reviewedHead": "442654538e1e68425cd35aab30a9bd37619f9864",
+      "findings": [
+        "imported-steady-run-native-lap-projection-gap"
       ]
     }
   ]
