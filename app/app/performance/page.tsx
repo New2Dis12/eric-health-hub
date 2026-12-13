@@ -102,7 +102,14 @@ function Measurement({
   )
 }
 
-type Params = { sport?: string; view?: string; range?: string; exercise?: string; variant?: string }
+type Params = {
+  metric?: string
+  sport?: string
+  view?: string
+  range?: string
+  exercise?: string
+  variant?: string
+}
 export default async function Performance({ searchParams }: { searchParams: Promise<Params> }) {
   if (process.env.STUNNA_ENABLED !== 'true') notFound()
   const subject = await getWebSubject()
@@ -212,14 +219,25 @@ export default async function Performance({ searchParams }: { searchParams: Prom
                 range={range}
               />
             )}
-            <nav className={s.periods} aria-label="Time range">
-              {periods.map(([key, title]) => (
-                <a key={key} aria-current={key === range ? 'page' : undefined} href={link(view, key)}>
-                  {title}
-                </a>
-              ))}
-            </nav>
-            {range === 'block' && !block ? (
+            {view !== 'cardio' && (
+              <nav className={s.periods} aria-label="Time range">
+                {periods.map(([key, title]) => (
+                  <a key={key} aria-current={key === range ? 'page' : undefined} href={link(view, key)}>
+                    {title}
+                  </a>
+                ))}
+              </nav>
+            )}
+            {view === 'cardio' && range === 'block' && !block ? (
+              <Cardio
+                sport={sport}
+                range={range}
+                initial={[]}
+                today={today ?? ''}
+                noBlock
+                requested={params.metric}
+              />
+            ) : range === 'block' && !block ? (
               <section className={shell.empty}>
                 No current strategic block. <a href={link(view, 'all')}>View all history</a>
               </section>
@@ -232,6 +250,7 @@ export default async function Performance({ searchParams }: { searchParams: Prom
                   start={cardio.start}
                   today={cardio.today}
                   initial={cardio.rows}
+                  requested={params.metric}
                 />
               ) : (
                 <p role="alert">Cardio evidence unavailable. Check your connection and retry.</p>

@@ -342,6 +342,7 @@ export function decodeGarminFitArchive(
     // Multisport summaries must not be silently collapsed into one activity.
     nativeSummary: messages.sessionMesgs?.length === 1 ? {
       ...nativeLap(messages.sessionMesgs[0], 0, evidenceFields),
+      ...(evidenceFields && typeof messages.sessionMesgs[0].subSport==='string'&&{subSport:messages.sessionMesgs[0].subSport}),
       sport: typeof messages.sessionMesgs[0].sport === 'string' ? messages.sessionMesgs[0].sport : null,
     } : null,
     fitRecordCount: records.length,

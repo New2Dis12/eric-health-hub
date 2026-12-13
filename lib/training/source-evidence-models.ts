@@ -8,7 +8,7 @@ export type SourceEvidence = {
   recording?: { origin: RecordingOrigin; fitManufacturer: string | number | null; listManufacturer: string | number | null }
   recordBounds?: {firstUtc: string; lastUtc: string}
   startField?: 'session.startTime' | 'record.timestamp' | null
-  modality: string | null; startUtc: string | null; endUtc: string | null
+  subSport?:string; modality: string | null; startUtc: string | null; endUtc: string | null
   summary: SourceMeasurement[]
   laps: { intensity?: string; index: number; startUtc: string | null; endUtc: string | null; metrics: SourceMeasurement[] }[]
   sensors: { columns: string[]; units: string[]; nativeFields?: string[]; nativeUnits?: string[]

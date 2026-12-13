@@ -2,6 +2,7 @@
 import { workingSetLabel } from "@/lib/training/workout-summary";
 import { hasNumericTarget } from "./cardio-target";
 import { CyclingTable } from "./cycling-table";
+import { intent } from "@/lib/training/cardio/context";
 import { standaloneCardio } from "@/lib/training/standalone-cardio";
 import { WorkoutSourceResults } from "./workout-source-results";
 import { type CSSProperties, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -812,6 +813,7 @@ export function WorkoutPlayer({
     [error, setError] = useState(""),
     [confirming, setConfirming] = useState(false),
     [completionError, setCompletionError] = useState("");
+  const [trial,setTrial]=useState("");
   const [sessionRpe, setSessionRpe] = useState("");
   const drafts=useRef(new Map<string,DraftAction>());
   const latest=useRef<SessionResults|null>(null);
@@ -862,6 +864,7 @@ export function WorkoutPlayer({
     latest.current=null;
     setData(null);
     setSessionRpe("");
+    setTrial("");
     setError("");
     setConfirming(false);
     setCompletionError("");
@@ -953,6 +956,8 @@ export function WorkoutPlayer({
       operation: 'complete_workout', idempotencyKey: crypto.randomUUID(),
       reason: 'Athlete confirmed workout completion', sessionId: workout.id,
       expectedSessionRevision: latest.current!.sessionRevision,
+      ...(sport && trial && {cardio:{sport, phase:trial==='partial'?'partial':'whole', continuous:trial!=='partial',
+        ...(trial!=='partial'&&{effort:trial.split(':')[0],environment:trial.split(':')[1]})}}),
       ...(sessionRpe !== "" && { sessionRpe: Number(sessionRpe) }),
     };
     inFlight.current = true;
@@ -1032,6 +1037,19 @@ export function WorkoutPlayer({
         </div>
       ) : currentData && workout.snapshot && !error ? (
         <div className={styles.finishPanel}>
+          {sport && sport!=='row' && intent(workout.snapshot) && <label>Actual test effort
+            <select style={{display:'block',width:'100%',minHeight:44,background:'#24362e',color:'white',borderRadius:10,padding:8}}
+              value={trial} onChange={event=>setTrial(event.target.value)} disabled={busy||batchBusy||!!completionPending.current}>
+              <option value="">Unconfirmed / ordinary training</option>
+              <option value="partial">Partial or stopped early</option>
+              <option value="maximal:indoor">Indoor · continuous maximal test</option>
+              {sport==='run' && <>
+                <option value="near-maximal:indoor">Indoor · continuous near-maximal</option>
+                <option value="maximal:outdoor">Outdoor · continuous maximal test</option>
+                <option value="near-maximal:outdoor">Outdoor · continuous near-maximal</option>
+              </>}
+            </select>
+          </label>}
           {sport ? <WorkoutSourceResults sessionId={workout.id} sessionRevision={currentData.sessionRevision} refresh={refresh}
             handoff={selection} finish={complete} finishing={busy || batchBusy} /> : !confirming ? (
             <button type="button" disabled={busy || batchBusy} onClick={() => {

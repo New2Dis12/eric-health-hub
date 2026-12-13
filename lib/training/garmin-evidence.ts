@@ -67,7 +67,7 @@ export function normalizeGarminFit(fit: Awaited<ReturnType<typeof getGarminActiv
     ...(fit.recordBounds && {recordBounds:fit.recordBounds}),
     startField:summary?.startTimestampUtc?'session.startTime':fit.startTimestamp?'record.timestamp':null,
     recording:{origin:recordingOrigin,fitManufacturer,listManufacturer},
-    modality:garminModality(summary?.sport),startUtc:summary?.startTimestampUtc??fit.startTimestamp,
+    ...(summary?.subSport&&{subSport:summary.subSport}),modality:garminModality(summary?.sport),startUtc:summary?.startTimestampUtc??fit.startTimestamp,
     endUtc:summary?.endTimestampUtc??null,summary:summary?metrics(summary):[],
     laps:fit.laps.map(l=>({index:l.lapIndex,...(l.intensity && {intensity:l.intensity}),startUtc:l.startTimestampUtc,endUtc:l.endTimestampUtc,metrics:metrics(l)})),
     sensors:{columns,units:indices.map(i=>units[i]),nativeFields:indices.map(i=>nativeFields[i]),

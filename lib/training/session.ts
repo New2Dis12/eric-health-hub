@@ -1,3 +1,5 @@
+import {cardioContext,type Context} from './cardio/context'
+import {standaloneCardio} from './standalone-cardio'
 import {historicalStatus} from './effective-history'
 import 'server-only'
 import { randomUUID } from 'node:crypto'
@@ -17,6 +19,7 @@ export type WorkoutSession = {
 }
 export const workoutId = z.uuid()
 export const completeWorkoutFields = {
+  cardio:cardioContext.optional(),
   sessionRpe: z.number().min(0).max(10).multipleOf(0.5).nullish(),
   sessionId: workoutId,
   expectedSessionRevision: z.number().int().min(1).max(2147483646),
@@ -75,7 +78,7 @@ const startSchema = () => z.object(startWorkoutFields)
 
 // Record optional overall effort atomically with completion.
 export async function completeWorkout(tx: Queryable, athleteId: string,
-  input: { sessionId: string; expectedSessionRevision: number; sessionRpe?: number | null }) {
+  input: { sessionId: string; expectedSessionRevision: number; sessionRpe?: number | null; cardio?: Context }) {
   const { rows } = await tx.query<{ id: string; revision: number; status: string; prescription_snapshot: SessionSnapshot | null }>(
     'SELECT id,revision,status,prescription_snapshot FROM stunna.actual_sessions WHERE athlete_id=$1 AND id=$2 FOR UPDATE',
     [athleteId, input.sessionId])
@@ -84,6 +87,8 @@ export async function completeWorkout(tx: Queryable, athleteId: string,
   if (!session.prescription_snapshot) throw new ApiError(409, 'Unpinned session cannot be completed in the player')
   if (session.status !== 'in_progress') throw new ApiError(409, 'Session already finalized; reload saved results')
   if (session.revision !== input.expectedSessionRevision) throw new ApiError(409, 'Session revision conflict; reload before completion')
+  if(input.cardio && standaloneCardio(session.prescription_snapshot)!==input.cardio.sport)
+    throw new ApiError(400,'Cardio evidence must match the pinned sport')
   const completed = await tx.query<{ revision: number; completed_at: Date }>(
     `UPDATE stunna.actual_sessions
       SET status='completed', completed_at=GREATEST(transaction_timestamp(),started_at),
@@ -91,6 +96,6 @@ export async function completeWorkout(tx: Queryable, athleteId: string,
       WHERE athlete_id=$1 AND id=$2 AND revision=$3 AND status='in_progress'
       RETURNING revision,completed_at`, [athleteId, input.sessionId, input.expectedSessionRevision, input.sessionRpe ?? null])
   if (!completed.rows[0]) throw new ApiError(409, 'Session changed; reload before completion')
-  return { actualSessionId: input.sessionId, sessionRevision: completed.rows[0].revision,
+  return { ...(input.cardio && {cardio:input.cardio}), actualSessionId: input.sessionId, sessionRevision: completed.rows[0].revision,
     completedAt: new Date(completed.rows[0].completed_at).toISOString() }
 }
