@@ -18,7 +18,8 @@ import type { TrainingPrincipal } from '../auth'
 import type { SourceEvidence } from '../source-evidence-models'
 import { actualValues, positive, type Sport, type Mass, version } from './capacity'
 import { fullFit, linked, resolve } from './coverage'
-import { fitMetrics, summary, intervals, type Exposure } from './report'
+import type { SessionSnapshot } from '../session'
+import { add, fitMetrics, summary, intervals, type Exposure } from './report'
 import { report } from './aggregate'
 import type { Rep } from './windows'
 
@@ -30,6 +31,7 @@ type Saved = {
   kind: string
   status: string
   records: SourceEvidence[]
+  snapshot?: SessionSnapshot
   entries: unknown[]
 }
 export const cardioFields = z.strictObject({
@@ -165,6 +167,119 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
     return e
   })
 }
+// Actuals are tied to pinned occurrences, never to a FIT lap by ordinal.
+// Keep each logged interval distinct even when only one of many was saved.
+function loggedIntervals(s: Saved, sport: Sport) {
+  const slots = s.snapshot?.occurrences?.filter((o) => o.type === 'interval' || o.type === 'warmup') ?? []
+  return s.entries
+    .flatMap((raw, index) => {
+      const item = raw as { occurrence?: string; revision?: number; actual?: unknown; entry?: string }
+      const p = intervalActual.safeParse(item?.actual ?? raw)
+      if (!p.success) return []
+      const position = slots.findIndex((o) => o.id === item.occurrence)
+      const slot = slots[position]
+      const exercise = slot && s.snapshot?.exercises[slot.exercise]
+      const segment =
+        slot?.type === 'warmup'
+          ? exercise?.warmups?.[slot.segment!]
+          : exercise?.intervalBlocks?.[slot?.block!]?.segments[slot?.segment!]
+      if (segment ? segment.modality !== sport : s.kind !== sport) return []
+      if (slots.length && position < 0) return []
+      const ordinal = (position < 0 ? index : position) + 1
+      const label =
+        'Interval ' + ordinal + (slot ? ' · ' + slot.key : '') + (segment?.phase ? ' · ' + segment.phase : '')
+      return [
+        {
+          label,
+          ordinal,
+          actual: p.data,
+          occurrence: item.occurrence,
+          entry: item.entry,
+          revision: item.revision,
+          count: slots.length || s.entries.length,
+        },
+      ]
+    })
+    .sort((a, b) => a.ordinal - b.ordinal)
+}
+function projectLogged(e: Exposure, manual: ReturnType<typeof loggedIntervals>) {
+  if (!manual.length) return
+  if (e.source !== 'Stunna') e.source = 'Stunna actuals + ' + e.source
+  const native = e.metrics
+  e.metrics = []
+  for (const item of manual) {
+    const { actual, label, occurrence, revision, entry } = item
+    const v = actualValues(actual.metrics)
+    const basis = 'Logged actual' + (revision ? ' · revision ' + revision : '')
+    e.notes.push(
+      label +
+        ' · ' +
+        basis +
+        ' · ' +
+        actual.metrics
+          .filter((m) => m.value !== null)
+          .map((m) => m.value + ' ' + m.unit)
+          .join(' · '),
+    )
+    const put = (name: string, value: number | null | undefined, unit: string, derived = false) => {
+      if (value == null || !Number.isFinite(value)) return
+      add(
+        e,
+        'Intervals',
+        label + ' · ' + name,
+        value,
+        unit,
+        derived ? 'Derived from ' + basis : basis,
+        name === 'Pace' || name === 'Split',
+      )
+      const metric = e.metrics.at(-1)!
+      metric.logged = { occurrence, entry, revision }
+    }
+    put('Distance', v.meters, 'm')
+    put('Duration', v.seconds, 's')
+    put('Power', v.watts, 'W')
+    put('Cadence', v.rpm, 'rpm')
+    put('Stroke rate', v.spm, 'spm')
+    put('Speed', v.mps, 'm/s', !actual.metrics.some((m) => m.metric === 'speed' && m.value != null))
+    for (const m of actual.metrics) {
+      if (m.metric === 'pace') put('Pace', m.value, m.unit)
+      if (m.metric === 'rowing_split') put('Split', m.value, m.unit)
+    }
+  }
+  // A single explicitly logged interval covering the native elapsed span
+  // can conflict with a native aggregate. Retain the original only in detail.
+  const only = manual.length === 1 && manual[0].count === 1 ? actualValues(manual[0].actual.metrics) : null
+  const elapsed = native.find((m) => m.title === 'Elapsed time')?.value
+  const sameSpan = only && positive(only.seconds) && elapsed === only.seconds
+  const replaced = new Set<string>()
+  if (sameSpan) {
+    replaced.add('Elapsed time')
+    if (only.meters != null) replaced.add('Distance')
+    if (only.mps != null) replaced.add('Average speed')
+    if (only.watts != null) replaced.add('Average power')
+    if (only.rpm != null) replaced.add('Cadence')
+    if (only.spm != null) replaced.add('Stroke rate')
+    if (
+      e.trial &&
+      ((only.meters != null && only.meters !== e.trial.meters) ||
+        (only.watts != null && e.sport === 'bike' && only.watts !== e.trial.meanWatts))
+    )
+      delete e.trial
+  }
+  for (const m of native) {
+    if (
+      replaced.has(m.title) ||
+      (sameSpan &&
+        only.meters != null &&
+        e.sport === 'row' &&
+        (m.title === '500 m split' || m.category === 'Benchmarks'))
+    ) {
+      e.notes.push(
+        'Native evidence · ' + m.title + ' · ' + m.value + ' ' + m.unit + ' · logged actual takes precedence',
+      )
+    } else e.metrics.push(m)
+  }
+}
 export async function readCardio(
   principal: TrainingPrincipal,
   input: unknown,
@@ -202,8 +317,9 @@ export async function readCardio(
     const storage = await sourceStorageAvailable(tx)
     const sessions = (
       await tx.query<Saved>(
-        `SELECT a.id,a.notes,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
- ARRAY(SELECT value FROM (SELECT DISTINCT ON(item_key) value,item_key FROM stunna.session_entries WHERE athlete_id=a.athlete_id AND session_id=a.id AND kind='interval' ORDER BY item_key,revision DESC) actual) AS entries,
+        `SELECT a.id,a.notes,a.prescription_snapshot AS snapshot,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
+ ARRAY(SELECT jsonb_build_object('actual',value,'occurrence',occurrence_id,'revision',revision,'entry',id)
+ FROM (SELECT DISTINCT ON(item_key) value,item_key,occurrence_id,revision,id FROM stunna.session_entries WHERE athlete_id=a.athlete_id AND session_id=a.id AND kind='interval' ORDER BY item_key,revision DESC) actual) AS entries,
  ${
    storage
      ? `ARRAY(SELECT latest.evidence FROM stunna.source_links l JOIN LATERAL
@@ -235,7 +351,8 @@ export async function readCardio(
   const rows = detail ? [] : imported(facts, sport, zone)
   for (const s of sessions) {
     const pair = groups.find((g) => g.group.some((r) => r.session === s.id))
-    if (s.kind !== sport && !(s.kind === 'other' && pair?.group[0].sport === sport)) continue
+    const manual = loggedIntervals(s, sport)
+    if (s.kind !== sport && !manual.length && !(s.kind === 'other' && pair?.group[0].sport === sport)) continue
     if (detail && detail !== s.id) continue
     const machine = s.records.some((r) => r.recording?.origin === 'peloton_import')
     const e: Exposure = {
@@ -243,7 +360,7 @@ export async function readCardio(
       id: s.id,
       date: localTrainingDate(new Date(s.at), zone),
       at: new Date(s.at).getTime(),
-      setup: machine ? 'Peloton' : 'Garmin · setting unverified',
+      setup: !s.records.length ? 'Stunna · logged' : machine ? 'Peloton' : 'Garmin · setting unverified',
       source:
         s.records
           .map((r) => (r.recording?.origin === 'peloton_import' ? 'Peloton' : 'Garmin') + ' ' + r.sourceId)
@@ -256,19 +373,8 @@ export async function readCardio(
       e.notes.push('Incomplete · excluded')
       continue
     }
-    const manual = s.entries.flatMap((x) => {
-      const p = intervalActual.safeParse(x)
-      return p.success ? [p.data] : []
-    })
-    for (const a of manual)
-      e.notes.push(
-        'Logged interval · ' +
-          a.metrics
-            .filter((m) => m.value !== null)
-            .map((m) => m.value + ' ' + m.unit)
-            .join(' · '),
-      )
     if (!pair || pair.reason || pair.group.some((r) => r.sport !== sport)) {
+      projectLogged(e, manual)
       e.notes.push(pair?.reason ?? 'No verified matching recording')
       continue
     }
@@ -287,6 +393,7 @@ export async function readCardio(
       native.push(r)
     }
     fitMetrics(e, native, masses, s.notes ?? '')
+    projectLogged(e, manual)
   }
   if (detail && !rows.some((r) => r.id === detail)) throw Error('Unknown session')
   return { version, start, today, ...report(rows, sport, start, today), rows }

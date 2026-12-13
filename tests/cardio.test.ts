@@ -438,3 +438,108 @@ test('only explicitly identified stable main laps can support durability and onl
   watch.sensors.samples.splice(200, 10)
   assert.equal(read('steady main effort').stable, undefined)
 })
+
+import type { TrainingDatabase, Queryable } from '../lib/training/database'
+import { readCardio } from '../lib/training/cardio/read'
+test('completed manual actuals retain numeric occurrence identity and precedence without creating synthetic workouts or trials', async (t) => {
+  const subject = 'synthetic-manual'
+  const env = { AUTH0_ALLOWED_SUB: subject, STUNNA_ENABLED: 'true', GARMIN_MCP_ENABLED: 'true' }
+  for (const [key, value] of Object.entries(env)) {
+    const prior = process.env[key]
+    t.after(() => {
+      if (prior === undefined) delete process.env[key]
+      else process.env[key] = prior
+    })
+    process.env[key] = value
+  }
+  const actual = {
+    source: 'user_reported',
+    rpe: null,
+    metrics: [
+      { metric: 'duration', value: 1200, unit: 's' },
+      { metric: 'distance', value: 5, unit: 'km' },
+    ],
+  }
+  const session = {
+    id: 'run',
+    at: new Date(start),
+    kind: 'run',
+    status: 'completed',
+    entries: [actual] as unknown[],
+    records: [] as SourceEvidence[],
+    snapshot: {} as Record<string, unknown>,
+  }
+  const db: TrainingDatabase = {
+    transaction: async (sub, work) => {
+      assert.equal(sub, subject)
+      return work({
+        query: async (sql: string) => ({
+          rows: sql.includes('FROM stunna.athletes')
+            ? [{ id: 'athlete', time_zone: 'UTC' }]
+            : sql.includes('AS entries')
+              ? [session]
+              : [],
+        }),
+      } as Queryable)
+    },
+  }
+  const read = () =>
+    readCardio(
+      { subject, source: 'browser', scopes: ['training.read'] },
+      { sport: 'run', range: 'all' },
+      () => db,
+      () => new Date(start + 86400000),
+    )
+  const manual = await read()
+  assert.deepEqual(
+    manual.trends.map((t) => t.points[0].value),
+    [5000, 1200, 5000 / 1200],
+  )
+  assert.equal(manual.predictions.length, 0)
+  assert.equal(manual.history[0].stable, undefined)
+  session.status = 'in_progress'
+  assert.equal((await read()).trends.length, 0)
+  session.status = 'completed'
+  const fit = recording()
+  fit.modality = 'run'
+  fit.endUtc = iso(1200)
+  fit.recording = { origin: 'garmin_device', fitManufacturer: 1, listManufacturer: null }
+  fit.summary = ['elapsedSeconds', 'timerSeconds', 'distanceMeters'].map((field, i) => ({
+    field,
+    value: i === 2 ? 6000 : 1200,
+    unit: i === 2 ? 'm' : 's',
+    nativeField: field,
+    nativeUnit: 'native',
+  }))
+  session.records = [fit]
+  session.entries = [{ actual, occurrence: 'a', revision: 2, entry: 'current' }]
+  const slots = ['a', 'b'].map((id, i) => ({
+    id,
+    exercise: 0,
+    key: 'track',
+    type: 'interval',
+    block: 0,
+    segment: i,
+    repeat: 0,
+  }))
+  session.snapshot = {
+    occurrences: slots.slice(0, 1),
+    exercises: [{ intervalBlocks: [{ segments: [{ modality: 'run' }, { modality: 'run' }] }] }],
+  }
+  const paired = await read()
+  assert.equal(paired.history.length, 1)
+  assert.equal(paired.trends.find((t) => t.metric.unit === 'm')?.metric.value, 5000)
+  assert.ok(!paired.trends.some((t) => t.metric.value === 6000))
+  assert.ok(paired.history[0].notes.some((n) => n.includes('6000 m')))
+  assert.deepEqual(paired.trends[0].metric.logged, { occurrence: 'a', revision: 2, entry: 'current' })
+  session.records = []
+  session.snapshot.occurrences = slots
+  session.entries.unshift({ actual, occurrence: 'b', revision: 1, entry: 'other' })
+  const multiple = await read()
+  assert.deepEqual(
+    multiple.trends.filter((t) => t.metric.unit === 'm').map((t) => t.metric.logged?.occurrence),
+    ['a', 'b'],
+  )
+  assert.ok(!multiple.trends.some((t) => t.metric.value === 10000 || t.metric.duration))
+  assert.equal(multiple.history.length, 1)
+})

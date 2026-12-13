@@ -63,6 +63,7 @@ export function Cardio({
   const key = (t: (typeof trends)[number]) => JSON.stringify([t.setup, t.metric.title, t.metric.category])
   const selected =
     trends.find((t) => key(t) === selection) ??
+    trends.find((t) => t.metric.logged) ??
     trends.find((t) => t.metric.duration === 60) ??
     trends.find(
       (t) =>

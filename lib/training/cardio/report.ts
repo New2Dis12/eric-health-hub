@@ -12,6 +12,7 @@ export type Metric = {
   basis: string
   lower?: boolean
   duration?: number
+  logged?: { occurrence?: string; entry?: string; revision?: number }
 }
 export type Exposure = {
   id: string
