@@ -5,7 +5,7 @@
   "epoch": 2,
   "attempts": 0,
   "state": "in-progress",
-  "heartbeat": "2026-12-13T20:36:53.303203+00:00",
-  "expires": "2026-12-13T21:31:53.303203+00:00",
-  "checkpoint": "Recovered after read-only export, no competing writer or PR. Owner scope verified, private evaluation outside worktree."
+  "heartbeat": "2026-12-13T20:54:59.643415+00:00",
+  "expires": "2026-12-13T21:49:59.643415+00:00",
+  "checkpoint": "Production read-only inventory isolated. Reproduced legacy FIT timing and evidence projection gaps. Implementing shared ingestion."
 }
