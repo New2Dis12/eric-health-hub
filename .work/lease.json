@@ -4,8 +4,8 @@
   "spec": "8357d420868797e70955515d83abd18ecf0668b0ae959af3da3488f0a58a8026",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T15:23:51.522407+00:00",
-  "expires": "2026-12-13T16:18:51.522407+00:00",
-  "checkpoint": "Approved #116 verified. Synthetic reader and chart correction."
+  "state": "review",
+  "heartbeat": "2026-12-13T15:33:56.355257+00:00",
+  "expires": "2026-12-13T16:28:56.355257+00:00",
+  "checkpoint": "Shared cardio evidence and 15 selected series. Synthetic 95 application and 61 UI checks, 402px Chromium, typecheck and build passed. Await exact-head technical review."
 }

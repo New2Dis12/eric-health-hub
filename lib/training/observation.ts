@@ -1,3 +1,4 @@
+import {cardioContext} from './cardio/context'
 import { z } from 'zod'
 import { exerciseKey } from './context-models'
 import { strengthActual, intervalActual, actualMetric } from './logging-models'
@@ -11,6 +12,7 @@ export const observation = z
     version: z.literal('actual-v1'),
     originalKey: exerciseKey,
     exposure: reference,
+    cardio: cardioContext.optional(),
     ordinal: z.number().int().min(1).max(10000),
     equipment: reference.optional(),
     variant: reference.optional(),
@@ -30,7 +32,7 @@ export const observation = z
   })
   .refine(
     (v) =>
-      Number(!!v.set) + Number(!!v.interval) <= 1 &&
+      (!v.cardio || !!v.interval) && Number(!!v.set) + Number(!!v.interval) <= 1 &&
       (v.precision === 'exact' ? !!(v.set || v.interval) : !!v.evidence && !v.set && !v.interval) &&
       (v.status === 'completed' || v.status === 'incomplete' || (!v.set && !v.interval)) &&
       (!v.interval || intervalActual.safeParse({ ...v.interval, source: 'user_reported' }).success) &&

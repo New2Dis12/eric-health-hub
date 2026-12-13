@@ -292,3 +292,15 @@ div.section svg {
 .race b {
   color: #c9f779;
 }
+.variants button {
+  min-height: 44px;
+  border-radius: 10px;
+  padding: 6px 10px;
+  border: 1px solid #40564b;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.variants button[aria-pressed='true'] {
+  color: #c9f779;
+  border-color: #c9f779;
+}

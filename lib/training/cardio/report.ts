@@ -1,6 +1,7 @@
 import { positive, relativePower, rowTimes, type Mass, type Sport, type Trial, actualValues } from './capacity'
 import { aerobic, repeatability, series, type Rep, type Span } from './windows'
 import type { SourceEvidence, SourceMeasurement } from '../source-evidence-models'
+import { setting, qualify, type Context } from './context'
 import { demonstrated } from './inventory'
 
 export type Category = 'Capacity' | 'Aerobic' | 'Intervals' | 'Benchmarks'
@@ -23,6 +24,11 @@ export type Exposure = {
   source: string
   notes: string[]
   metrics: Metric[]
+  links?: string[]
+  recorded?: boolean
+  excluded?: string
+  originalKeys?: string[]
+  actuals?: { label: string; metrics: { value: number | null; unit: string; metric: string }[] }[]
   trial?: Trial
   hydrate?: boolean
   stable?: NonNullable<ReturnType<typeof aerobic>>
@@ -81,6 +87,8 @@ export function intervals(e: Exposure, reps: Rep[], hr: Span[]) {
         first.format + ' · ' + (first.meters ? first.meters + ' m' : Math.round(first.end - first.start) + ' s')
     const unit = e.sport === 'bike' ? 'W' : 'm/s'
     const basis = group.n + ' verified work reps · ' + key
+    if (e.sport === 'row' && positive(group.weightedMean))
+      add(e, 'Intervals', 'Work interval split · ' + key, 500 / group.weightedMean, 's/500 m', basis, true)
     add(e, 'Intervals', 'Work mean · ' + key, group.weightedMean, unit, basis)
     add(e, 'Intervals', 'Repeatability CV · ' + key, group.cv, '%', basis, true)
     add(e, 'Intervals', 'Decline · ' + key, group.decline, '%', basis, true)
@@ -98,7 +106,14 @@ export function intervals(e: Exposure, reps: Rep[], hr: Span[]) {
     }
   }
 }
-export function fitMetrics(e: Exposure, records: SourceEvidence[], masses: Mass[], notes = '') {
+export function fitMetrics(
+  e: Exposure,
+  records: SourceEvidence[],
+  masses: Mass[],
+  notes = '',
+  ctx?: Context,
+  planned?: Trial['protocol'],
+) {
   const watch = records.find((r) => r.recording?.origin === 'garmin_device')
   const machine = records.find((r) => r.recording?.origin === 'peloton_import')
   const external = machine ?? watch
@@ -109,13 +124,14 @@ export function fitMetrics(e: Exposure, records: SourceEvidence[], masses: Mass[
     .split(/\r?\n/)
     .map((line) => line.trim())
   const setup = flags.find((line) => /^setup: [a-z0-9 %.+-]{1,64}$/.test(line))
-  if (setup) e.setup += ' · ' + setup.slice(7)
   const outdoor = flags.includes('outdoor'),
     indoor = !!machine || flags.includes('indoor')
-  if (!machine && indoor !== outdoor)
-    e.setup = (outdoor ? 'Garmin outdoor' : 'Garmin indoor') + (setup ? ' · ' + setup.slice(7) : '')
-  if (!machine && !setup && indoor === outdoor) e.setup += ' · ' + e.date + ' ' + external.sourceId
-
+  e.setup = setting(
+    e.sport,
+    [outdoor ? 'outdoor' : '', indoor ? 'indoor' : '', external.subSport].join(' '),
+    ctx ?? (setup ? { sport: e.sport, setup: setup.slice(7) } : undefined),
+    !!machine,
+  )
   const field = (k: string) => get(external.summary, k) ?? null
   const sec = field('elapsedSeconds'),
     timer = field('timerSeconds'),
@@ -163,6 +179,12 @@ export function fitMetrics(e: Exposure, records: SourceEvidence[], masses: Mass[
         meanWatts: field('avgPowerWatts') ?? undefined,
       }
   }
+  if (ctx) {
+    e.trial =
+      !paused && positive(timer)
+        ? qualify(e, { meters, seconds: sec, watts: field('avgPowerWatts') }, ctx, planned)
+        : undefined
+  }
   if (watch)
     add(e, 'Aerobic', 'Average heart rate', get(watch.summary, 'avgHeartRateBpm'), 'bpm', 'Garmin session summary')
   for (const window of demonstrated(external)) {
@@ -189,9 +211,14 @@ export function fitMetrics(e: Exposure, records: SourceEvidence[], masses: Mass[
       ? []
       : series(watch, 'heartRateBpm')
   const output = series(external, bike ? 'powerWatts' : 'speedMetersPerSecond')
+  const hrPower = e.sport === 'row' ? series(external, 'powerWatts') : undefined
   const distance = bike ? [] : series(external, 'distanceMeters')
   const cycles = series(external, 'cadenceCyclesPerMinute')
   const reps: Rep[] = []
+  let matchedTime = 0,
+    matchedOutput = 0
+  const steady = ctx ? ctx.phase === 'steady' : flags.includes('steady main effort')
+
   const format = watch.laps
     .map((l) => (l.intensity === 'interval' ? 'W' : l.intensity === 'recovery' ? 'R' : ''))
     .join('')
@@ -211,52 +238,95 @@ export function fitMetrics(e: Exposure, records: SourceEvidence[], masses: Mass[
       !(end > start) ||
       !positive(active) ||
       Math.abs(active - (end - start)) > 1 ||
-      watch.coverage.lapsTruncated ||
-      external.coverage.samplesTruncated
+      watch.coverage.lapsTruncated
     )
       continue
-    const wattsOrSpeed = mean(output, start, end) ?? mean(distance, start, end)
+    const dense = !external.coverage.samplesTruncated && external.coverage.sampleIntervalSeconds === 1
+    const wattsOrSpeed = dense ? (mean(output, start, end) ?? mean(distance, start, end)) : null
+    // A recorded lap mean is an aggregate. Require the same clock on both
+    // devices or a complete machine series covering the watch lap.
+    const aligned =
+      external === watch
+        ? lap
+        : external.laps.find(
+            (l) =>
+              l.startUtc === lap.startUtc && l.endUtc === lap.endUtc && get(l.metrics, 'timerSeconds') === active,
+          )
+    const lapOutput = aligned ? get(aligned.metrics, bike ? 'avgPowerWatts' : 'avgSpeedMetersPerSecond') : null
+    const distanceMeters = aligned ? get(aligned.metrics, 'distanceMeters') : null
+    const measured =
+      wattsOrSpeed ?? lapOutput ?? (!bike && positive(distanceMeters) ? distanceMeters / active : null)
+    // Row work splits use speed, but comparable-HR performance requires actual watts.
+    const hrOutput = hrPower
+      ? ((dense ? mean(hrPower, start, end) : null) ?? (aligned ? get(aligned.metrics, 'avgPowerWatts') : null))
+      : measured
     if (
-      (lap.intensity === 'interval' || lap.intensity === 'recovery') &&
-      external.coverage.sampleIntervalSeconds === 1
+      lap.intensity === 'active' &&
+      steady &&
+      !paused &&
+      active >= 300 &&
+      positive(pulse) &&
+      Math.abs(pulse - 140) <= 5 &&
+      hrOutput != null &&
+      Number.isFinite(hrOutput) &&
+      hrOutput >= 0
     ) {
+      matchedTime += active
+      matchedOutput += hrOutput * active
+    }
+    if ((lap.intensity === 'interval' || lap.intensity === 'recovery') && measured != null) {
       reps.push({
         start,
         end,
         id: String(lap.index + 1),
         verified: true,
         setup: e.setup,
-        format,
+        format: ctx?.format ?? format,
+        ...(e.sport === 'row' && positive(distanceMeters) && { meters: distanceMeters }),
         mode: 'native recovery',
         kind: lap.intensity === 'interval' ? 'hard' : 'recovery',
-        output: wattsOrSpeed,
+        output: measured,
         cadence: mean(cycles, start, end) ?? undefined,
       })
     }
     // A generic FIT "active" lap is not evidence of steady work.
     if (
       lap.intensity === 'active' &&
-      flags.includes('steady main effort') &&
+      steady &&
       !paused &&
+      dense &&
       !watch.coverage.samplesTruncated &&
       !watch.coverage.lapsTruncated &&
       watch.coverage.sampleIntervalSeconds === 1 &&
       external.coverage.sampleIntervalSeconds === 1
     ) {
       const segment = { start, end, verified: true, stable: true, kind: 'steady' as const, setup: e.setup }
-      const stable = aerobic(output, hr, segment) ?? aerobic(distance, hr, segment)
+      const stable = hrPower
+        ? aerobic(hrPower, hr, segment)
+        : (aerobic(output, hr, segment) ?? aerobic(distance, hr, segment))
       if (stable && (!e.stable || stable.seconds > e.stable.seconds)) e.stable = stable
     }
   }
   intervals(e, reps, hr)
+  if (matchedTime && !(e.stable && Math.abs(e.stable.hr - 140) <= 5))
+    add(
+      e,
+      'Aerobic',
+      'Native lap near 140 bpm',
+      matchedOutput / matchedTime,
+      e.sport === 'run' ? 'm/s' : 'W',
+      'Measured lap aggregate · watch HR 135–145 bpm',
+    )
+
   if (!e.stable) e.notes.push('No verified steady main window with continuous watch HR')
   if (e.stable) {
     const a = e.stable
     const basis = 'Synchronized · ' + a.count + ' intervals · ' + Math.round(a.coverage * 100) + '% coverage'
-    if (Math.abs(a.hr - 140) <= 5) add(e, 'Aerobic', 'Observed near 140 bpm', a.output, bike ? 'W' : 'm/s', basis)
+    if (Math.abs(a.hr - 140) <= 5)
+      add(e, 'Aerobic', 'Observed near 140 bpm', a.output, e.sport === 'run' ? 'm/s' : 'W', basis)
     if (e.sport === 'run' && Math.abs(a.output - 5.5 * 0.44704) <= 0.2 * 0.44704)
       add(e, 'Aerobic', 'Observed near 5.5 mph', a.hr, 'bpm', basis)
-    add(e, 'Aerobic', 'Efficiency', a.efficiency, bike ? 'W/bpm' : 'm/s/bpm', basis)
+    add(e, 'Aerobic', 'Efficiency', a.efficiency, e.sport !== 'run' ? 'W/bpm' : 'm/s/bpm', basis)
     add(e, 'Aerobic', 'Heart rate drift', a.durability?.drift, '%', basis, true)
     add(e, 'Aerobic', 'Decoupling', a.durability?.decoupling, '%', basis, true)
   }

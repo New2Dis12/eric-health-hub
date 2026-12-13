@@ -196,6 +196,7 @@ export async function fullFit(saved: SourceEvidence, fetchFit = fitPages()) {
           reason: null,
           evidence: {
             ...saved,
+            ...(!saved.subSport && p.nativeSummary?.subSport && {subSport:p.nativeSummary.subSport}),
             laps,
             sensors: { ...saved.sensors, samples, sampleFields: fields },
             coverage: {

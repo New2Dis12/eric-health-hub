@@ -9,6 +9,7 @@ import { z } from 'zod'
 import { assertTrainingAccess, type TrainingPrincipal } from '../lib/training/auth'
 import type { TrainingDatabase, Queryable } from '../lib/training/database'
 import { blockMethodology, contextDate, localTrainingDate } from '../lib/training/context-models'
+import {cardioContext} from '../lib/training/cardio/context'
 import { observation, reference, disposition } from '../lib/training/observation'
 import { canonicalKey, matchingKeys } from '../lib/training/identity'
 import { currentMeasurement, currentBenchmark, historicalStatus } from '../lib/training/effective-history'
@@ -32,6 +33,7 @@ const fact = z.discriminatedUnion('kind', [
   z.strictObject({
     ...session,
     kind: z.literal('event'),
+    cardio:cardioContext.optional(),
     planId: z.uuid(),
     planRevision: revision,
     originalKind: reference,
@@ -148,7 +150,7 @@ async function apply(
     id = f.sessionId
     const row = (
       await tx.query(
-        `SELECT a.*,p.kind,p.revision AS plan_revision,${performed} AS effective_at FROM stunna.actual_sessions a
+        `SELECT a.*,correction.event AS previous_event,p.kind,p.revision AS plan_revision,${performed} AS effective_at FROM stunna.actual_sessions a
       JOIN stunna.planned_sessions p ON p.athlete_id=a.athlete_id AND p.id=a.planned_session_id ${eventJoin}
       WHERE a.athlete_id=$1 AND a.id=$2`,
         [athlete, id],
@@ -177,10 +179,13 @@ async function apply(
         'Wrong original event',
       )
       check(
-        f.reverse ? previous && !f.modality && !f.date && !f.at : (f.modality || f.date) && (!f.at || f.date),
+        f.reverse ? previous && !f.modality && !f.date && !f.at && !f.cardio : (f.modality || f.date || f.cardio) && (!f.at || f.date),
         'Provide complete event correction or explicit reversal',
       )
-      const at = f.at ?? (f.date ? await noon(tx, f.date) : new Date(row.started_at).toISOString())
+      const priorEvent=f.reverse ? undefined : row.previous_event
+      const effectiveKind=f.modality??priorEvent?.modality??row.kind
+      if(f.cardio)check(f.cardio.sport===effectiveKind || effectiveKind==='other'&&f.cardio.sport==='row','Wrong cardio context')
+      const at = f.at ?? (f.date ? await noon(tx, f.date) : priorEvent?.at??new Date(row.started_at).toISOString())
       const date = localTrainingDate(new Date(at), zone)
       check(date <= cutover && (!f.date || date === f.date), 'Invalid effective training date')
       review = {
@@ -188,8 +193,12 @@ async function apply(
         originalAt: f.originalAt,
         originalKind: f.originalKind,
         planId: f.planId,
+        ...(priorEvent?.at && {at:priorEvent.at,anchor:priorEvent.anchor}),
+        ...(priorEvent?.modality && {modality:priorEvent.modality}),
+        ...(priorEvent?.cardio?.sport===effectiveKind && {cardio:priorEvent.cardio}),
         ...(f.date && { at, anchor: f.at ? 'recorded' : 'chicago-noon' }),
         ...(f.modality && { modality: f.modality }),
+        ...(f.cardio && {cardio:f.cardio}),
         reversed: !!f.reverse,
       }
     } else {

@@ -20,11 +20,15 @@ import { actualValues, positive, type Sport, type Mass, version } from './capaci
 import { fullFit, linked, resolve } from './coverage'
 import type { SessionSnapshot } from '../session'
 import { add, fitMetrics, summary, intervals, type Exposure } from './report'
-import { report } from './aggregate'
+import { canonicalKey } from '../identity'
+import { cardioContext, qualify, setting, intent, type Context } from './context'
+import { report, reconcile } from './aggregate'
 import type { Rep } from './windows'
 
-type Fact = { id: string; at: Date; performance: unknown; verification_status: string }
+type Fact = { source_reference?: string; id: string; at: Date; performance: unknown; verification_status: string }
 type Saved = {
+  context?: unknown
+  anchor?: string
   notes: string
   id: string
   at: Date
@@ -40,7 +44,7 @@ export const cardioFields = z.strictObject({
   detail: z.uuid().optional(),
 })
 const sportOf = (key: string): Sport | undefined => {
-  const keys = key.toLowerCase().split(/[-_ ]/)
+  const keys = canonicalKey(key).toLowerCase().split(/[-_ ]/)
   if (
     keys.some((k) => ['barbell', 'dumbbell', 'landmine', 'carry', 'ski', 'swim', 'mixed', 'triathlon'].includes(k))
   )
@@ -55,11 +59,15 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
     const parsed = observation.safeParse(row.performance)
     if (!parsed.success) continue
     const f = parsed.data
-    if (sportOf(f.originalKey) !== sport || !f.interval) continue
+    if ((f.cardio?.sport ?? sportOf(f.originalKey)) !== sport || !f.interval) continue
     const date = localTrainingDate(new Date(row.at), zone),
       at = new Date(row.at).getTime()
     const id = 'actual:' + f.exposure
-    const setup = [f.equipment, f.variant].filter(Boolean).join(' · ') || f.originalKey
+    const setup = setting(
+      sport,
+      [f.equipment, f.variant, f.originalKey, f.evidence].filter(Boolean).join(' '),
+      f.cardio,
+    )
     if (!grouped.has(id))
       grouped.set(id, {
         e: { id, date, at, sport, setup, source: 'Historical actual', notes: [], metrics: [] },
@@ -69,6 +77,9 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
       })
     const group = grouped.get(id)!,
       e = group.e
+    e.originalKeys = [...new Set([...(e.originalKeys ?? []), f.originalKey])]
+    e.links = [...(e.links ?? []), f.exposure, row.id, ...(row.source_reference ? [row.source_reference] : [])]
+    e.recorded = f.anchor === 'recorded' && e.recorded !== false
     if (group.ordinals.has(f.ordinal) || date !== e.date) group.conflict = true
     group.ordinals.add(f.ordinal)
     if (row.verification_status !== 'verified' || f.status !== 'completed' || f.precision !== 'exact') {
@@ -89,7 +100,13 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
         ' · revision ' +
         f.revision,
     )
-    if (['warmup', 'recovery'].includes(f.context)) continue
+    ;(e.actuals ??= []).push({ label: 'Actual ' + f.ordinal + ' · ' + f.context, metrics: f.interval.metrics })
+    if (
+      ['warmup', 'recovery'].includes(f.context) ||
+      ['warmup', 'recovery', 'mixed', 'partial'].includes(f.cardio?.phase ?? '')
+    )
+      continue
+    if (e.setup !== setup) group.conflict = true
     // Explicit factual qualifiers only. No inference from prescribed targets, RPE, or class titles.
     const context = [f.variant, f.evidence, f.equipment].filter(Boolean).join(' ').toLowerCase()
     const continuous =
@@ -136,7 +153,11 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
           meanWatts: v.watts ?? undefined,
         }
     }
-    if (positive(v.seconds) && /^(hard|work)( interval)?$/i.test(f.variant ?? '')) {
+    if (f.cardio) e.trial = qualify(e, v, f.cardio)
+    if (
+      positive(v.seconds) &&
+      (f.cardio ? f.cardio.phase === 'work' : /^(hard|work)( interval)?$/i.test(f.variant ?? ''))
+    ) {
       // Relative work time for duration weighting only. No fabricated UTC or HR alignment.
       const start = group.reps.at(-1)?.end ?? 0
       group.reps.push({
@@ -144,7 +165,8 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
         kind: 'hard',
         verified: true,
         setup,
-        format: f.originalKey,
+        format: f.cardio?.format ?? 'Work',
+        ...(sport === 'row' && positive(v.meters) && { meters: v.meters }),
         mode: '',
         start,
         end: start + v.seconds,
@@ -152,14 +174,33 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
         cadence: v.rpm ?? v.spm ?? undefined,
       })
     }
-    summary(e, v, 'Verified actual', continuous)
+    summary(
+      e,
+      v,
+      'Verified actual',
+      f.cardio ? f.cardio.continuous === true && f.cardio.phase === 'whole' : continuous,
+    )
+    if (
+      sport === 'row' &&
+      f.interval.metrics.some((m) => m.metric === 'rowing_split' && positive(m.value)) &&
+      !e.metrics.some((m) => m.title === '500 m split')
+    )
+      add(
+        e,
+        'Capacity',
+        '500 m split',
+        f.interval.metrics.find((m) => m.metric === 'rowing_split')?.value,
+        's/500 m',
+        'Recorded split',
+        true,
+      )
   }
   return [...grouped.values()].map(({ e, reps, ordinals, conflict }) => {
     if (ordinals.size > 1 || conflict) {
       e.metrics = []
       delete e.trial
     }
-    if (conflict) e.notes.push('Ambiguous exposure · excluded')
+    if (conflict) e.excluded = 'Ambiguous exposure'
     else if (reps.length) {
       e.metrics = []
       intervals(e, reps, [])
@@ -191,6 +232,7 @@ function loggedIntervals(s: Saved, sport: Sport) {
       return [
         {
           label,
+          phase: slot?.type === 'warmup' ? 'warmup' : segment?.phase,
           ordinal,
           actual: p.data,
           occurrence: item.occurrence,
@@ -210,6 +252,7 @@ function projectLogged(e: Exposure, manual: ReturnType<typeof loggedIntervals>) 
   for (const item of manual) {
     const { actual, label, occurrence, revision, entry } = item
     const v = actualValues(actual.metrics)
+    ;(e.actuals ??= []).push({ label, metrics: actual.metrics })
     const basis = 'Logged actual' + (revision ? ' · revision ' + revision : '')
     e.notes.push(
       label +
@@ -309,7 +352,7 @@ export async function readCardio(
     const args = [owner.id, today, zone]
     const facts = (
       await tx.query<Fact>(
-        `SELECT id,performed_at AS at,performance,verification_status FROM stunna.exercise_benchmarks b WHERE athlete_id=$1 AND ${currentBenchmark}
+        `SELECT id,performed_at AS at,performance,verification_status,source_reference FROM stunna.exercise_benchmarks b WHERE athlete_id=$1 AND ${currentBenchmark}
  AND performance ? 'interval' AND (performed_at AT TIME ZONE $3)::date <= $2::date ORDER BY performed_at,(performance->>'ordinal')::int,id LIMIT 2001`,
         args,
       )
@@ -317,7 +360,9 @@ export async function readCardio(
     const storage = await sourceStorageAvailable(tx)
     const sessions = (
       await tx.query<Saved>(
-        `SELECT a.id,a.notes,a.prescription_snapshot AS snapshot,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
+        `SELECT a.id,a.notes,a.prescription_snapshot AS snapshot,correction.event->>'anchor' AS anchor,
+ COALESCE(correction.event->'cardio',(SELECT w.result->'cardio' FROM stunna.write_requests w
+ WHERE w.athlete_id=a.athlete_id AND w.result->>'actualSessionId'=a.id::text AND w.result ? 'completedAt' AND w.result ? 'cardio' LIMIT 1)) AS context,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
  ARRAY(SELECT jsonb_build_object('actual',value,'occurrence',occurrence_id,'revision',revision,'entry',id)
  FROM (SELECT DISTINCT ON(item_key) value,item_key,occurrence_id,revision,id FROM stunna.session_entries WHERE athlete_id=a.athlete_id AND session_id=a.id AND kind='interval' ORDER BY item_key,revision DESC) actual) AS entries,
  ${
@@ -348,19 +393,28 @@ export async function readCardio(
   })
   const { zone, start, today, facts, sessions, masses } = data
   const groups = resolve(sessions.flatMap((s) => s.records.map((r) => linked(s.id, r))))
-  const rows = detail ? [] : imported(facts, sport, zone)
+  const rows = imported(facts, sport, zone)
   for (const s of sessions) {
     const pair = groups.find((g) => g.group.some((r) => r.session === s.id))
     const manual = loggedIntervals(s, sport)
-    if (s.kind !== sport && !manual.length && !(s.kind === 'other' && pair?.group[0].sport === sport)) continue
-    if (detail && detail !== s.id) continue
+    if (
+      s.kind !== sport &&
+      !(s.kind === 'other' && cardioContext.safeParse(s.context).data?.sport === sport) &&
+      !manual.length &&
+      !(s.kind === 'other' && pair?.group[0].sport === sport)
+    )
+      continue
+    const parsed = cardioContext.safeParse(s.context)
+    const ctx = parsed.success && parsed.data.sport === sport ? parsed.data : undefined
     const machine = s.records.some((r) => r.recording?.origin === 'peloton_import')
     const e: Exposure = {
       sport,
       id: s.id,
       date: localTrainingDate(new Date(s.at), zone),
       at: new Date(s.at).getTime(),
-      setup: !s.records.length ? 'Stunna · logged' : machine ? 'Peloton' : 'Garmin · setting unverified',
+      setup: setting(sport, '', ctx, machine),
+      recorded: s.anchor !== 'chicago-noon',
+      links: [s.id, ...s.records.map((r) => 'garmin:' + r.sourceId)],
       source:
         s.records
           .map((r) => (r.recording?.origin === 'peloton_import' ? 'Peloton' : 'Garmin') + ' ' + r.sourceId)
@@ -370,11 +424,85 @@ export async function readCardio(
     }
     rows.push(e)
     if (s.status !== 'completed') {
+      e.excluded = 'Incomplete'
       e.notes.push('Incomplete · excluded')
       continue
     }
-    if (!pair || pair.reason || pair.group.some((r) => r.sport !== sport)) {
+    if (ctx?.phase && ['warmup', 'recovery', 'partial', 'mixed'].includes(ctx.phase)) e.excluded = ctx.phase
+    const planned = intent(s.snapshot)
+    const apply = () => {
       projectLogged(e, manual)
+      if (e.excluded) {
+        delete e.trial
+        return
+      }
+      const single = manual.length === 1 && manual[0].count === 1 ? manual[0] : undefined
+      if (single && (!single.phase || single.phase === 'work')) {
+        const split = single.actual.metrics.find((m) => m.metric === 'rowing_split')?.value
+        if (
+          sport === 'row' &&
+          positive(split) &&
+          (!ctx?.phase || ctx.phase === 'whole') &&
+          !e.metrics.some((m) => m.title === '500 m split')
+        )
+          add(e, 'Capacity', '500 m split', split, 's/500 m', 'Recorded split', true)
+        if (!ctx) return
+        const v = actualValues(single.actual.metrics)
+        const nativeElapsed = e.metrics.find((m) => m.title === 'Elapsed time')?.value
+        if (
+          !e.trial &&
+          (!pair ||
+            (!pair.reason &&
+              !e.notes.some((n) => n.startsWith('Timer pause')) &&
+              (nativeElapsed == null || nativeElapsed === v.seconds)))
+        )
+          e.trial = qualify(e, v, ctx, planned)
+        if (
+          sport === 'row' &&
+          ctx.phase === 'whole' &&
+          ctx.continuous &&
+          positive(v.meters) &&
+          positive(v.seconds) &&
+          !e.metrics.some((m) => m.title === '500 m split')
+        )
+          add(
+            e,
+            'Capacity',
+            '500 m split',
+            (500 * v.seconds) / v.meters,
+            's/500 m',
+            'Logged continuous actual',
+            true,
+          )
+      }
+      if (sport === 'row' && ctx?.phase === 'work' && manual.length) {
+        const reps: Rep[] = []
+        for (const item of manual) {
+          if (item.phase && item.phase !== 'work') continue
+          const v = actualValues(item.actual.metrics)
+          if (!positive(v.seconds) || !positive(v.mps)) continue
+          const start = reps.at(-1)?.end ?? 0
+          reps.push({
+            id: String(item.ordinal),
+            kind: 'hard',
+            setup: e.setup,
+            format: ctx.format ?? 'Work',
+            meters: v.meters ?? undefined,
+            verified: true,
+            start,
+            end: start + v.seconds,
+            mode: '',
+            output: v.mps,
+          })
+        }
+        if (reps.length) {
+          e.metrics = e.metrics.filter((m) => !m.title.startsWith('Work interval split'))
+          intervals(e, reps, [])
+        }
+      }
+    }
+    if (!pair || pair.reason || pair.group.some((r) => r.sport !== sport)) {
+      apply()
       e.notes.push(pair?.reason ?? 'No verified matching recording')
       continue
     }
@@ -392,9 +520,10 @@ export async function readCardio(
       } else if (needs) e.hydrate = true
       native.push(r)
     }
-    fitMetrics(e, native, masses, s.notes ?? '')
-    projectLogged(e, manual)
+    fitMetrics(e, native, masses, s.notes ?? '', ctx, planned)
+    apply()
   }
   if (detail && !rows.some((r) => r.id === detail)) throw Error('Unknown session')
-  return { version, start, today, ...report(rows, sport, start, today), rows }
+  const resolved = reconcile(rows)
+  return { version, start, today, ...report(resolved, sport, start, today), rows: resolved }
 }

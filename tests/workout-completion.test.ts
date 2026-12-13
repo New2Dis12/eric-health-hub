@@ -162,3 +162,29 @@ test('concurrent exact completion retries converge on one receipt and one audit 
   assert.equal((await db.query<{count:number}>("SELECT count(*)::int AS count FROM stunna.audit_events WHERE operation='complete_workout' AND entity_id=$1",[concurrent.id])).rows[0].count,1)
   await assert.rejects(service.write(principal,{...input,idempotencyKey:randomUUID()}),reject(409))
 })
+
+test('a newly completed pinned trial automatically reaches the cardio reader using confirmed facts and actual distance',async()=>{
+ const {readCardio}=await import('../lib/training/cardio/read')
+ const previous=process.env.GARMIN_MCP_ENABLED
+ process.env.GARMIN_MCP_ENABLED='true'
+ try{
+ const {rows:[{block_id}]}=await db.query<{block_id:string}>('SELECT block_id FROM stunna.planned_sessions WHERE athlete_id=$1 LIMIT 1',[athlete])
+ const plan=await service.write(principal,command({operation:'create_planned_session',plan:{blockId:block_id,kind:'run',purpose:'5K time trial',scheduledAt:'2026-01-03T12:00:00Z',timeZone:'UTC',source:'manual'}}))
+ const exercises=[{key:'outdoor-run',name:'Track',sets:null,reps:null,durationSeconds:null,restSeconds:null,target:null,notes:null,intervalBlocks:[{repeat:1,segments:[{modality:'run',phase:'work',label:'5K time trial',durationSeconds:1400,rpe:null,targets:[]}]}]}]
+ await db.query("INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source) VALUES($1,$2,1,'Time trial',$3,'Fixture','synthetic')",[athlete,plan.plannedSessionId,JSON.stringify(exercises)])
+ const session=(await service.write(principal,command({operation:'start_workout',plannedSessionId:plan.plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}))).workout!
+ await log(session,{kind:'interval',occurrenceId:session.snapshot!.occurrences[1].id,actual:{source:'user_reported',rpe:null,metrics:[{metric:'duration',value:1243,unit:'s'},{metric:'distance',value:4.97,unit:'km'}]}})
+ const input={...await complete(session),cardio:{sport:'run',environment:'outdoor',continuous:true,phase:'whole',effort:'near-maximal'}}
+ const read=()=>readCardio(principal,{sport:'run',range:'all'},()=>database)
+ assert.equal((await read()).predictions.length,0)
+ const receipt=await service.write(principal,input)
+ assert.deepEqual(await service.write(principal,input),receipt)
+ const report=await read()
+ const trend=report.series.find(s=>s.title==='Estimated 5K')!
+ assert.equal(trend.points.length,1)
+ assert.equal(trend.kind,'Predicted')
+ assert.equal(trend.points[0].value,1243*(5000/4970)**1.06)
+ assert.equal(report.predictions[0].anchor.meters,4970)
+ assert.equal(report.predictions[0].anchor.id,session.id)
+ }finally{if(previous===undefined)delete process.env.GARMIN_MCP_ENABLED;else process.env.GARMIN_MCP_ENABLED=previous}
+})

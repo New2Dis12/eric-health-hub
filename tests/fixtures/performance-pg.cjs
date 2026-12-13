@@ -129,10 +129,10 @@ pg.Pool.prototype.connect = async () => ({
     else if (sql.includes('has_table_privilege')) rows=[{available:true}]
     else if (sql.includes('SELECT id,performed_at AS at,performance')) rows=[31,22,16,10,6,3].map((ago,i)=>({
       id:'actual'+i,at:event(ago),verification_status:'verified',performance:{
-        version:'actual-v1',originalKey:'outdoor-run',exposure:'run'+i,ordinal:1,status:'completed',precision:'exact',
-        context:i===3?'event':'training',equipment:'Outdoor track',anchor:'recorded',revision:1,
-        ...(i===3&&{evidence:'continuous maximal race'}),
-        interval:{rpe:null,metrics:[{metric:'duration',value:[1700,1600,1500,1320,1550,1450][i],unit:'s'},{metric:'distance',value:5,unit:'km'}]}
+        version:'actual-v1',originalKey:i%2?'track-running':'outdoor-run',exposure:'run'+i,ordinal:1,status:'completed',precision:'exact',
+        context:'event',equipment:'Outdoor track',anchor:'recorded',revision:1,
+        cardio:{sport:'run',phase:'whole',protocol:'time trial',continuous:true,effort:'near-maximal',environment:'outdoor'},
+        interval:{rpe:null,metrics:[{metric:'duration',value:[1580,1500,1480,1495,1442,1420][i],unit:'s'},{metric:'distance',value:4.97,unit:'km'}]}
       }
     }))
     else if (sql.includes('AS entries') && sql.includes('AS records')) {
