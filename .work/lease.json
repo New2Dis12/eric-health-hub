@@ -2,10 +2,19 @@
   "issue": 118,
   "owner": "codex-638a3f44-0b7b-46c9-9ce4-051e30b3f876",
   "spec": "972efbf8bf2eae2fad0260294d8c6f23067973496ded5274b15425f24d7c0a72",
-  "epoch": 2,
-  "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-13T21:05:58.736811+00:00",
-  "expires": "2026-12-13T22:00:58.736811+00:00",
-  "checkpoint": "Candidate ready for independent review. Private source completeness remains gated."
+  "epoch": 3,
+  "attempts": 1,
+  "state": "in-progress",
+  "heartbeat": "2026-12-13T23:36:02.118684+00:00",
+  "expires": "2026-12-14T00:31:02.118684+00:00",
+  "checkpoint": "Reserve bounded correction 1 for combined-device-review-drops-power",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "ffcd95d935df96c28fd5ec8c9207a0782dbd048f",
+      "findings": [
+        "combined-device-review-drops-power"
+      ]
+    }
+  ]
 }
