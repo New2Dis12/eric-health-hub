@@ -168,3 +168,26 @@ test('native lap aggregate stays separate from sample-based HR, valid zeros pres
   assert.equal(selectedSeries([row], 'row', undefined, row.date)[0].title, 'Power at comparable HR')
   assert.equal(selectedSeries([{ ...base(), sport: 'row' }], 'row', undefined, e.date).length, 0)
 })
+
+test('one trial survives auxiliary phases, but multiple main efforts never become one trial', () => {
+  const main = make(23, 'peloton-run', 'same')
+  main.performance.ordinal = 2
+  const warm = make(23, 'run', 'same')
+  warm.performance.context = 'warmup'
+  warm.performance.equipment = 'Outdoor'
+  warm.at = new Date(main.at.getTime() - 300000)
+  warm.performance.interval.metrics[0].value = 500
+  const recovery = make(23, 'run', 'same')
+  recovery.performance.ordinal = 3
+  recovery.performance.cardio.phase = 'recovery'
+  const rows = imported([warm, main, recovery], 'run', 'UTC')
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].actuals?.length, 3)
+  assert.equal(rows[0].trial?.meters, 4900)
+  assert.equal(rows[0].trial?.start, main.at.getTime())
+  assert.equal(rows[0].setup, 'Peloton')
+  assert.equal(selectedSeries(rows, 'run', undefined, rows[0].date).length, 4)
+  recovery.performance.cardio.phase = 'whole'
+  assert.equal(imported([warm, main, recovery], 'run', 'UTC')[0].trial, undefined)
+  assert.equal(imported([warm], 'run', 'UTC')[0].trial, undefined)
+})

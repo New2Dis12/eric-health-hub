@@ -54,7 +54,10 @@ const sportOf = (key: string): Sport | undefined => {
   if (keys.some((k) => ['running', 'run', 'treadmill', '5k', '10k'].includes(k))) return 'run'
 }
 export function imported(rows: Fact[], sport: Sport, zone: string) {
-  const grouped = new Map<string, { e: Exposure; reps: Rep[]; ordinals: Set<number>; conflict: boolean }>()
+  const grouped = new Map<
+    string,
+    { e: Exposure; reps: Rep[]; ordinals: Set<number>; mainCount: number; conflict: boolean }
+  >()
   for (const row of rows) {
     const parsed = observation.safeParse(row.performance)
     if (!parsed.success) continue
@@ -73,15 +76,24 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
         e: { id, date, at, sport, setup, source: 'Historical actual', notes: [], metrics: [] },
         reps: [],
         ordinals: new Set(),
+        mainCount: 0,
         conflict: false,
       })
     const group = grouped.get(id)!,
       e = group.e
     e.originalKeys = [...new Set([...(e.originalKeys ?? []), f.originalKey])]
     e.links = [...(e.links ?? []), f.exposure, row.id, ...(row.source_reference ? [row.source_reference] : [])]
-    e.recorded = f.anchor === 'recorded' && e.recorded !== false
     if (group.ordinals.has(f.ordinal) || date !== e.date) group.conflict = true
     group.ordinals.add(f.ordinal)
+    // Preserve all source ordinals for conflict detection. Only the main
+    // observation provides the benchmark clock, setup and matching anchor.
+    const auxiliary =
+      ['warmup', 'recovery'].includes(f.context) || ['warmup', 'recovery'].includes(f.cardio?.phase ?? '')
+    if (!auxiliary && ++group.mainCount === 1) {
+      e.at = at
+      e.setup = setup
+      e.recorded = f.anchor === 'recorded'
+    }
     if (row.verification_status !== 'verified' || f.status !== 'completed' || f.precision !== 'exact') {
       e.notes.push('Unconfirmed or incomplete observation')
       continue
@@ -101,11 +113,7 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
         f.revision,
     )
     ;(e.actuals ??= []).push({ label: 'Actual ' + f.ordinal + ' · ' + f.context, metrics: f.interval.metrics })
-    if (
-      ['warmup', 'recovery'].includes(f.context) ||
-      ['warmup', 'recovery', 'mixed', 'partial'].includes(f.cardio?.phase ?? '')
-    )
-      continue
+    if (auxiliary || ['mixed', 'partial'].includes(f.cardio?.phase ?? '')) continue
     if (e.setup !== setup) group.conflict = true
     // Explicit factual qualifiers only. No inference from prescribed targets, RPE, or class titles.
     const context = [f.variant, f.evidence, f.equipment].filter(Boolean).join(' ').toLowerCase()
@@ -195,8 +203,8 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
         true,
       )
   }
-  return [...grouped.values()].map(({ e, reps, ordinals, conflict }) => {
-    if (ordinals.size > 1 || conflict) {
+  return [...grouped.values()].map(({ e, reps, mainCount, conflict }) => {
+    if (mainCount > 1 || conflict) {
       e.metrics = []
       delete e.trial
     }
@@ -212,6 +220,16 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
 // Keep each logged interval distinct even when only one of many was saved.
 function loggedIntervals(s: Saved, sport: Sport) {
   const slots = s.snapshot?.occurrences?.filter((o) => o.type === 'interval' || o.type === 'warmup') ?? []
+  // Count all possible main slots, including unlogged repetitions. A
+  // single saved rep of a larger work block cannot become a whole trial.
+  const mainCount = slots.length
+    ? slots.filter((slot) => {
+        if (slot.type === 'warmup') return false
+        const phase =
+          s.snapshot?.exercises[slot.exercise]?.intervalBlocks?.[slot.block!]?.segments[slot.segment!]?.phase
+        return !phase || phase === 'work'
+      }).length
+    : s.entries.length
   return s.entries
     .flatMap((raw, index) => {
       const item = raw as { occurrence?: string; revision?: number; actual?: unknown; entry?: string }
@@ -238,6 +256,7 @@ function loggedIntervals(s: Saved, sport: Sport) {
           occurrence: item.occurrence,
           entry: item.entry,
           revision: item.revision,
+          mainCount,
           count: slots.length || s.entries.length,
         },
       ]
@@ -436,8 +455,9 @@ export async function readCardio(
         delete e.trial
         return
       }
-      const single = manual.length === 1 && manual[0].count === 1 ? manual[0] : undefined
-      if (single && (!single.phase || single.phase === 'work')) {
+      const main = manual.filter((item) => !item.phase || item.phase === 'work')
+      const single = main.length === 1 && main[0].mainCount === 1 ? main[0] : undefined
+      if (single) {
         const split = single.actual.metrics.find((m) => m.metric === 'rowing_split')?.value
         if (
           sport === 'row' &&
@@ -450,11 +470,11 @@ export async function readCardio(
         const v = actualValues(single.actual.metrics)
         const nativeElapsed = e.metrics.find((m) => m.title === 'Elapsed time')?.value
         if (
-          !e.trial &&
+          (!e.trial || single.count > 1) &&
           (!pair ||
             (!pair.reason &&
               !e.notes.some((n) => n.startsWith('Timer pause')) &&
-              (nativeElapsed == null || nativeElapsed === v.seconds)))
+              (single.count > 1 || nativeElapsed == null || nativeElapsed === v.seconds)))
         )
           e.trial = qualify(e, v, ctx, planned)
         if (

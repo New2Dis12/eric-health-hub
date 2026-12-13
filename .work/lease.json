@@ -4,10 +4,10 @@
   "spec": "8357d420868797e70955515d83abd18ecf0668b0ae959af3da3488f0a58a8026",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T18:35:13.551098+00:00",
-  "expires": "2026-12-13T19:30:13.551098+00:00",
-  "checkpoint": "Reserve correction 1 for independently reproduced phase-isolation defect on 793c842",
+  "state": "review",
+  "heartbeat": "2026-12-13T18:36:13.957815+00:00",
+  "expires": "2026-12-13T19:31:13.957815+00:00",
+  "checkpoint": "Correction 1 addresses warmup-suppresses-qualified-main-effort. 29 focused synthetic tests, typecheck and whitespace passed. Await new head CI and independent review.",
   "corrections": [
     {
       "attempt": 1,
