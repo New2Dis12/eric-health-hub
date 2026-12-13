@@ -4,8 +4,8 @@
   "spec": "f3cfe215ed95b398e3ce16b029ad7d531d0a72a3eadf7d8fd1644bce3bdb5654",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T01:34:13.523569+00:00",
-  "expires": "2026-12-13T02:29:13.523569+00:00",
-  "checkpoint": "Verified owner receipt, canonical branch absence and current main"
+  "state": "review",
+  "heartbeat": "2026-12-13T01:36:44.335907+00:00",
+  "expires": "2026-12-13T02:31:44.335907+00:00",
+  "checkpoint": "Synthetic selector, alias, context and history checks, typecheck, build and primary mobile passed. Await exact-head CI and review."
 }

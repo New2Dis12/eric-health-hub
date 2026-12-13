@@ -364,7 +364,9 @@ test('performance reads isolate measurement dates, exercise keys and owner scope
   assert.ok((await readView(principal,'all','body')).measurements.some(m=>Number(m.value)===190))
   assert.equal((await readView(principal,'block','body')).measurements.length,0)
   const keys=(await readView(principal,'all','strength')).exercises.map(m=>m.key)
-  assert.ok(keys.includes('goblet-squat'))
+  assert.ok(!keys.includes('goblet-squat'))
+  assert.ok(!keys.includes('treadmill-run'))
+  assert.ok((await read(principal,{exerciseKey:'goblet-squat'})).records.length)
   assert.ok(!keys.includes('deadlift'))
   await assert.rejects(readView({...principal,subject:other},'all','body'),reject(403))
 })
@@ -390,7 +392,7 @@ test('Performance retains an unclosed overdue block and reads corrected carry in
   const result=await readPerformance(principal,'block','strength',()=>database,clock)
   assert.equal(result.start,'2026-10-01')
   assert.equal(result.block?.endsOn,'2026-10-12')
-  assert.ok(result.exercises.some(e=>e.key===key))
+  assert.ok(!result.exercises.some(e=>e.key===key))
   assert.ok((await readPerformance(principal,'block','body',()=>database,clock)).measurements.some(m=>Number(m.value)===188))
   const reader=createTrainingHistoryReader(()=>database,{includeIntervals:true})
   const {records}=await reader(principal,{exerciseKey:key,fromDate:result.start,toDate:result.today})
@@ -704,4 +706,24 @@ test('restricted reconciliation: exact event, set, independent measurements, cor
  assert.deepEqual(seen.map(row=>row.ordinal),Array.from({length:400},(_,i)=>i+3))
  await db.exec('GRANT DELETE ON stunna.actual_sessions TO stunna_import')
  await assert.rejects(run(input),/Unexpected import privileges/)
+})
+
+test('picker filters canonical movements while exact and excluded histories remain independently readable', async () => {
+  const {readPerformance}=await import('../lib/training/performance')
+  const keys=['ohp','standing-ohp','standing-barbell-ohp','barbell-row-final','barbell-row',
+    'barbell-front-squat','barbell-back-squat','barbell-flat-bench-press','rdl','indoor-row','barbell-hip-thrust']
+  for(const key of keys){
+    await db.query(`INSERT INTO stunna.exercise_benchmarks(id,athlete_id,exercise_key,performed_at,performance,source)
+      SELECT $1,id,$2,'2026-01-15T18:00:00Z','{"reps":6}','synthetic' FROM stunna.athletes WHERE auth0_sub=$3`,
+      [randomUUID(),key,owner])
+  }
+  const picker=await readPerformance(principal,'all','strength',()=>database)
+  assert.deepEqual(picker.exercises.map(e=>e.key),
+    ['bench-press','back-squat','front-squat','romanian-deadlift','standing-overhead-press','barbell-row'])
+  const labels=async(exerciseKey:string,exactKey=false)=>(await read(principal,{
+    exerciseKey,exactKey,fromDate:'2026-01-15',toDate:'2026-01-15'})).records.map(r=>r.label).sort()
+  assert.deepEqual(await labels('standing-overhead-press'),keys.slice(0,3).sort())
+  assert.deepEqual(await labels('ohp',true),['ohp'])
+  assert.deepEqual(await labels('barbell-row'),['barbell-row','barbell-row-final'])
+  assert.deepEqual(await labels('indoor-row'),['indoor-row'])
 })

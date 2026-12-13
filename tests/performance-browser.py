@@ -89,7 +89,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 page.locator("button[aria-controls=exercise-list]").click()
                 page.get_by_role("searchbox").fill(name.lower())
                 link(name)
-            for width in [402,390,375]:
+            for width in ([402] if os.getenv("PRIMARY_MOBILE_ONLY") else [402,390,375]):
                 page.set_viewport_size({"width":width,"height":874})
                 visit(origin+"/app")
                 page.get_by_role("navigation",name="Training calendar").wait_for()
@@ -108,6 +108,9 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 picker.click()
                 search=page.get_by_role("searchbox")
                 search.wait_for()
+                assert page.locator("#exercise-list a").all_text_contents() == [
+                    "Bench Press", "Back Squat", "Front Squat", "Romanian Deadlift",
+                    "Standing Overhead Press", "Barbell Row"]
                 shot("expanded")
                 assert search.evaluate("el=>el===document.activeElement")
                 search.press("Escape")
@@ -151,14 +154,13 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 chart("Estimated 1RM",10)
                 choose("Back Squat")
                 chart("Estimated 1RM",55)
-                choose("Pull Ups")
-                chart("Completed repetitions",10)
-                choose("Loaded Carry")
-                chart("Recorded duration",3)
-                assert page.locator("figure").count()==1
-                choose("Hamstring Stretch")
-                chart("Recorded duration",3)
-                choose("Side Plank")
+                choose("Standing Overhead Press")
+                chart("Estimated 1RM",10)
+                choose("Barbell Row")
+                chart("Estimated 1RM",10)
+                choose("Romanian Deadlift")
+                chart("External load",10)
+                choose("Front Squat")
                 page.get_by_text("No comparable numeric results.",exact=False).wait_for()
                 page.locator("summary").click()
                 assert page.get_by_text("Source mentions another date",exact=False).is_visible()

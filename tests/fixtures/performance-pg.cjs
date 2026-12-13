@@ -7,36 +7,23 @@ const keys = [
   'bench-press',
   'barbell-bench-press',
   'back-squat',
-  'standing-overhead-press',
+  'standing-ohp',
+  'ohp',
+  'barbell-front-squat',
+  'barbell-row-final',
+  'indoor-row',
+  'bike',
+  'treadmill-run',
+  'barbell-hip-thrust',
   'barbell-row',
-  'romanian-deadlift',
+  'rdl',
   'pull-ups',
   'loaded-carry',
   'hamstring-stretch',
   'side-plank',
 ]
 function sets(key) {
-  if (key === 'loaded-carry' || key === 'hamstring-stretch')
-    return [2, 7, 14].map((n) => ({
-      observed: event(n),
-      id: 'carry' + n,
-      category: 'interval',
-      label: 'Timed movement',
-      source: 'browser',
-      details: {
-        sessionStatus:'completed',sessionId: 'session' + n,
-        occurrenceId: 'carry',
-        actual: {
-          metrics: [
-            { metric: 'duration', value: 60 - n, unit: 's' },
-            ...(key === 'loaded-carry' ? [{ metric: 'distance', value: 20, unit: 'm' }] : []),
-          ],
-          rpe: null,
-          source: 'user_reported',
-        },
-      },
-    }))
-  if (key === 'side-plank')
+  if (key === 'front-squat')
     return [
       {
         observed: event(5),
@@ -46,7 +33,7 @@ function sets(key) {
         source: 'reviewed_import',
         timePrecision: 'standardized_noon',
         details: {
-          comparisonContext: 'Side hold on ' + day(8),
+          comparisonContext: 'Front squat on ' + day(8),
           verificationStatus: 'unverified',
           performance: {},
         },
@@ -60,21 +47,22 @@ function sets(key) {
     source: 'browser',
     details: {
       sessionStatus:'completed',sessionId: 'session' + i,
+      purpose: 'Development work if recovery permits',
       occurrenceId: 'one',
       setOrdinal: 1,
-      equipment: key === 'pull-ups' ? 'Pull-up bar' : 'Barbell',
+      equipment: 'Barbell',
       comparisonContext: 'Week ' + (10 - i) + ' • ' + day(ago),
       recordedAt: event(0),
       revision: 2,
       actual: {
         load: {
-          basis: key === 'pull-ups' ? 'bodyweight' : 'total',
+          basis: 'total',
           value: [205, 92, 195, 200, 190, 84, 190, 185, 180, 175][i],
           unit: [1, 5].includes(i) ? 'kg' : 'lb',
         },
-        reps: key === 'pull-ups' ? 12 - i : 6,
-        rpe: 8,
-        rpeScale: 'lifting-rpe-rir',
+        reps: 6,
+        rpe: key === 'romanian-deadlift' ? null : 8,
+        ...(key !== 'romanian-deadlift' && { rpeScale: 'lifting-rpe-rir' }),
         source: 'user_reported',
       },
     },
