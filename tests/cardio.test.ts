@@ -543,3 +543,24 @@ test('completed manual actuals retain numeric occurrence identity and precedence
   assert.ok(!multiple.trends.some((t) => t.metric.value === 10000 || t.metric.duration))
   assert.equal(multiple.history.length, 1)
 })
+
+test('reviewed native windows require contiguous recorded output and the same device revision', async () => {
+  const { reviewedPower } = await import('../lib/training/cardio/native-power')
+  const { reviewedEvidence } = await import('../lib/training/cardio/coverage')
+  const r = recording()
+  const input = {
+    id: 1,
+    sha256: r.contentSha256,
+    elapsed: 60,
+    timer: 60,
+    samples: r.sensors.samples.map(([t, w]) => [Date.parse(String(t)) / 1000, w] as [number, number]),
+  }
+  const duration = [{ metric: 'duration' as const, unit: 's' as const, value: 60 }]
+  const power = reviewedPower(input, iso(0), duration)
+  assert.equal(power.windows[0].mean, 100)
+  assert.throws(() => reviewedPower({ ...input, timer: 58 }, iso(0), duration))
+  assert.equal(reviewedPower({ ...input, samples: input.samples.slice(1) }, iso(0), duration).windows.length, 0)
+  r.coverage.sampleIntervalSeconds = 30
+  assert.equal(demonstrated(reviewedEvidence(r, { power }))[0].mean, 100)
+  assert.deepEqual(demonstrated(reviewedEvidence({ ...r, contentSha256: 'replacement' }, { power })), [])
+})

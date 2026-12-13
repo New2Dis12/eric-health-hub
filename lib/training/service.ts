@@ -1,9 +1,10 @@
 import {currentMeasurement,historicalStatus} from './effective-history'
 import 'server-only'
+import {measurementPoint} from './canonical'
 import {canonicalKey} from './identity'
 import {saveStrategy,strategicContext} from './strategy'
 import { createSourceEvidenceService } from './source-evidence'
-import { getGarminActivities, getGarminActivityFit } from '../garmin'
+import { getGarminActivities, fitPages } from '../garmin'
 import type { GarminClient } from './garmin-evidence'
 import { logResult, readResults } from './logging'
 import { readWorkoutSession, startWorkout, completeWorkout, workoutId } from './session'
@@ -14,7 +15,7 @@ import { getTrainingDatabase, type TrainingDatabase, type Queryable } from './da
 import { ApiError } from '../private-api'
 import { blockMethodology, localTrainingDate, moveTrainingDate, prescriptionExercisesFor } from './context-models'
 
-export function createTrainingService(database: TrainingDatabase, now = () => new Date(), garmin: GarminClient = {list:getGarminActivities,fit:id=>getGarminActivityFit(id,30,120,0,0,20,true)}) {
+export function createTrainingService(database: TrainingDatabase, now = () => new Date(), garmin: GarminClient = {list:getGarminActivities,fit:id=>fitPages()(id,30,120,0,0,20,true), pages:fitPages}) {
   return {
     sources: createSourceEvidenceService(database,garmin,now),
     async results(principal: TrainingPrincipal, sessionId: unknown, history=false, limit=50, offset=0, reviewOffset?:number) {
@@ -82,7 +83,8 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
             'SELECT request_hash,result FROM stunna.write_requests WHERE athlete_id=$1 AND idempotency_key=$2', [athleteId, command.idempotencyKey])
           if (prior[0]) {
             if (prior[0].request_hash !== hash) throw new ApiError(409, 'Idempotency key was already used for different input')
-            return prior[0].result
+            const {normalized:_,...result}=prior[0].result as WriteResult & {normalized?:unknown}
+            return result
           }
           const audit = async (entity: string, entityId: string, before: number | null, after = 1) => {
             await tx.query(`INSERT INTO stunna.audit_events
@@ -90,9 +92,9 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
             [randomUUID(), athleteId, principal.subject, command.operation, entity, entityId, before, after, command.reason, principal.source])
           }
-          const result = await execute(tx, athleteId, command, principal, audit, now)
+          const {normalized,...result} = await execute(tx, athleteId, command, principal, audit, now) as WriteResult & {normalized?:unknown}
           await tx.query('INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4)',
-            [athleteId, command.idempotencyKey, hash, JSON.stringify(result)])
+            [athleteId, command.idempotencyKey, hash, JSON.stringify({...result,normalized})])
           return result
         })
       } catch (error) {
@@ -259,6 +261,7 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     await tx.query(`INSERT INTO stunna.body_measurements(id,athlete_id,kind,value,unit,measured_at,time_zone,source)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, [id, athleteId, m.kind, m.value, m.unit, m.measuredAt, m.timeZone, source])
     result.measurementId = id
+    Object.assign(result,{normalized:{version:1,kind:m.kind,...measurementPoint({...m,id,measured_at:m.measuredAt,time_zone:m.timeZone})}})
     await audit('body_measurement', id, null)
   }
   if (command.session) {

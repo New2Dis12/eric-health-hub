@@ -4,8 +4,8 @@
   "spec": "972efbf8bf2eae2fad0260294d8c6f23067973496ded5274b15425f24d7c0a72",
   "epoch": 2,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T20:54:59.643415+00:00",
-  "expires": "2026-12-13T21:49:59.643415+00:00",
-  "checkpoint": "Production read-only inventory isolated. Reproduced legacy FIT timing and evidence projection gaps. Implementing shared ingestion."
+  "state": "review",
+  "heartbeat": "2026-12-13T21:05:58.736811+00:00",
+  "expires": "2026-12-13T22:00:58.736811+00:00",
+  "checkpoint": "Candidate ready for independent review. Private source completeness remains gated."
 }

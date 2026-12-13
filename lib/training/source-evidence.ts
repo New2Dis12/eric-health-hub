@@ -1,4 +1,6 @@
 import 'server-only'
+import { fullFit } from './cardio/coverage'
+import { demonstrated } from './cardio/windows'
 import { standaloneCardio } from './standalone-cardio'
 import { randomUUID, createHash } from 'node:crypto'
 import { GarminRequestError } from '../garmin'
@@ -159,8 +161,19 @@ export function createSourceEvidenceService(database: TrainingDatabase, garmin: 
       const candidate=page.candidates.find(a=>a.activityId===command.activityId)
       if (!candidate) throw new ApiError(422,'Activity unavailable in bounded candidate list; re-read candidates')
       let evidence: ReturnType<typeof normalizeGarminFit>
-      try { evidence=normalizeGarminFit(await garmin.fit(command.activityId),command.activityId,principal.subject,now(),candidate.manufacturer) }
+      const pages=garmin.pages?.()
+      try { evidence=normalizeGarminFit(await (pages?pages(command.activityId,30,120,0,0,20,true):garmin.fit(command.activityId)),command.activityId,principal.subject,now(),candidate.manufacturer) }
       catch(e) { if(e instanceof ApiError) throw e; throw new ApiError(422,'Garmin FIT unavailable, invalid or exceeds limits') }
+      // Reuse the same downloaded archive, outside the owner lock. Missing
+      // continuous watts must never prevent saving the original recording.
+      if(evidence.modality==='bike' && pages){
+        const dense=await fullFit(evidence,pages)
+        if(dense.evidence){
+          const windows=demonstrated(dense.evidence).map(({seconds,mean,start})=>({seconds,mean,start}))
+          const candidate={...evidence,powerWindows:{sha256:evidence.contentSha256,windows}}
+          if(windows.length && Buffer.byteLength(JSON.stringify(candidate))<=64000)evidence=candidate
+        }
+      }
       const snapshot = await database.transaction(principal.subject,tx=>readSourceResult(tx,c.athlete,command.sessionId))
       const partner = snapshot.evidence.find(row=>row.evidence.provider==='garmin' && row.evidence.sourceId!==evidence.sourceId)
       const corroborated = partner && await withHistoricalBounds(partner.evidence,garmin)

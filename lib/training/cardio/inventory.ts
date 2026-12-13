@@ -11,11 +11,12 @@ import { standaloneCardio } from '../standalone-cardio'
 import type { SessionSnapshot } from '../session'
 import { garminDateRange } from '../../garmin'
 import { actualValues, version } from './capacity'
-import { discover, linked, resolve, fullFit } from './coverage'
-import { series, best } from './windows'
+import { discover, linked, resolve, fullFit, recoverDetail, reviewedEvidence, type DeviceReview } from './coverage'
+import { demonstrated } from './windows'
 import type { SourceEvidence } from '../source-evidence-models'
 
 type Session = {
+  device?: DeviceReview
   id: string
   at: Date
   kind: string
@@ -53,33 +54,7 @@ function auditSource(e: SourceEvidence) {
     summary: e.summary.filter((m) => m.value != null),
   }
 }
-export function demonstrated(e: SourceEvidence) {
-  if (e.coverage.samplesTruncated || e.coverage.sampleIntervalSeconds !== 1) return []
-  const elapsed = e.summary.find((x) => x.field === 'elapsedSeconds')?.value
-  const timer = e.summary.find((x) => x.field === 'timerSeconds')?.value
-  // Without timer event boundaries we cannot safely locate a recorded pause.
-  if (elapsed != null && timer != null && Math.abs(elapsed - timer) > 0.001) return []
-  const bike = e.modality === 'bike'
-  if (!bike && e.modality !== 'run') return []
-  const speed = series(e, bike ? 'powerWatts' : 'speedMetersPerSecond')
-  const distance = bike ? [] : series(e, 'distanceMeters')
-  return (bike ? [5, 60, 300, 1200] : [60, 300, 600, 1200]).flatMap((seconds) => {
-    const measured = best(speed, seconds)
-    const winner = measured ?? best(distance, seconds)
-    if (!winner || (!bike && winner.mean <= 0)) return []
-    return [
-      {
-        source: e.sourceId,
-        seconds,
-        ...winner,
-        unit: bike ? 'W' : 'm/s',
-        basis: bike ? 'power' : measured ? 'speed' : 'distance delta',
-        ...(!bike && { meters: winner.mean * seconds, paceSecondsPerKm: 1000 / winner.mean }),
-      },
-    ]
-  })
-}
-
+export { demonstrated } from './windows'
 // Private inventory only. Resolve effective history under RLS before fetching
 // anything externally. Narrow periods on overflow instead of silently paging
 // partial exposure groups. Only one owned session can request native detail.
@@ -103,7 +78,7 @@ export async function inventory(
     const args = [owner.id, startDate, endDate, owner.time_zone]
     const sessions = (
       await tx.query<Session>(
-        `SELECT a.id,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
+        `SELECT a.id,correction.event->'device' AS device,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
  a.prescription_snapshot AS snapshot,correction.event IS NOT NULL AS corrected
  FROM stunna.actual_sessions a JOIN stunna.planned_sessions p ON p.athlete_id=a.athlete_id AND p.id=a.planned_session_id ${eventJoin}
  WHERE a.athlete_id=$1 AND (${performed} AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
@@ -133,6 +108,7 @@ export async function inventory(
     const workouts = []
     for (const s of sessions) {
       const { evidence } = await readSourceResult(tx, owner.id, s.id)
+      for (const r of evidence) r.evidence = reviewedEvidence(r.evidence, s.device)
       const intervals = entries
         .filter((x) => x.session_id === s.id)
         .map(({ id, revision, occurrence_id, value }) => {
@@ -174,6 +150,11 @@ export async function inventory(
   if (!snapshot || (detailSession && !snapshot.workouts.some((s) => s.id === detailSession)))
     throw Error('Coverage unavailable')
   const listing = await provider.discover(startDate, endDate)
+  const target = snapshot.workouts.find((s) => s.id === detailSession && s.status === 'completed')
+  const { records, failed } = await recoverDetail(target?.evidence.map((e) => e.evidence) ?? [], provider.fullFit)
+  target?.evidence.forEach((r, i) => {
+    r.evidence = records[i]
+  })
   const groups = resolve([
     ...snapshot.workouts.flatMap((s) => s.evidence.map((r) => linked(s.id, r.evidence))),
     ...listing.rows,
@@ -189,20 +170,16 @@ export async function inventory(
           : (match.reason ?? (match.group.some((r) => r.sport !== workout.sport) ? 'sport mismatch' : null))
     const sources = []
     for (const { id, revision, evidence: e } of evidence) {
-      const hydrate =
-        !reason &&
-        workout.id === detailSession &&
-        (e.coverage.samplesTruncated || e.coverage.lapsTruncated || e.coverage.sampleIntervalSeconds !== 1)
-      const result = hydrate ? await provider.fullFit(e) : null
-      const native = result?.evidence ?? e
+      const native = e
+      const issue = failed.get(e.sourceId)
       const machine = evidence.some((x) => x.evidence.recording?.origin === 'peloton_import')
       const primary = !machine || e.recording?.origin === 'peloton_import'
       sources.push({
         id,
         revision,
         ...auditSource(native),
-        detailIssue: result?.reason ?? null,
-        windows: !reason && primary && workout.id === detailSession && !result?.reason ? demonstrated(native) : [],
+        detailIssue: issue ?? null,
+        windows: !reason && primary && workout.id === detailSession && !issue ? demonstrated(native) : [],
       })
     }
     workouts.push({ ...workout, reason, sources, candidates: match?.candidates })

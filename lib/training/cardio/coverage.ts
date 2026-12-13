@@ -196,7 +196,14 @@ export async function fullFit(saved: SourceEvidence, fetchFit = fitPages()) {
           reason: null,
           evidence: {
             ...saved,
-            ...(!saved.subSport && p.nativeSummary?.subSport && {subSport:p.nativeSummary.subSport}),
+            ...(!saved.recordBounds &&
+              samples.length > 1 && {
+                recordBounds: p.recordBounds ?? {
+                  firstUtc: String(samples[0][0]),
+                  lastUtc: String(samples.at(-1)![0]),
+                },
+              }),
+            ...(!saved.subSport && p.nativeSummary?.subSport && { subSport: p.nativeSummary.subSport }),
             laps,
             sensors: { ...saved.sensors, samples, sampleFields: fields },
             coverage: {
@@ -213,4 +220,42 @@ export async function fullFit(saved: SourceEvidence, fetchFit = fitPages()) {
   } catch {
     return { reason: 'incomplete FIT response' }
   }
+}
+
+// Always resolve a detail request against verified clocks, including older
+// stored summaries without record endpoints. Never change the saved receipt.
+export function needsDetail(r: SourceEvidence) {
+  return r.coverage.samplesTruncated || r.coverage.lapsTruncated || r.coverage.sampleIntervalSeconds !== 1
+}
+export async function recoverDetail(records: SourceEvidence[], hydrate = fullFit) {
+  const failed = new Map<string, string>()
+  const resolved = []
+  for (const r of records) {
+    if (!needsDetail(r) && r.recordBounds) {
+      resolved.push(r)
+      continue
+    }
+    const result = await hydrate(r)
+    if (!result.evidence) failed.set(r.sourceId, result.reason ?? 'Incomplete FIT')
+    resolved.push(result.evidence ?? r)
+  }
+  return { records: resolved, failed }
+}
+
+// Corrections apply only to the exact immutable evidence that was reviewed.
+// A replacement FIT automatically invalidates the old derived values.
+export type DeviceReview = {
+  bounds?: { sha256: string; firstUtc: string; lastUtc: string }
+  power?: NonNullable<SourceEvidence['powerWindows']> & { source: string }
+}
+export function reviewedEvidence(e: SourceEvidence, device?: DeviceReview) {
+  const b = device?.bounds,
+    p = device?.power
+  if (b && !e.recordBounds && e.recording?.origin === 'garmin_device' && b.sha256 === e.contentSha256) {
+    const candidate = { ...e, recordBounds: { firstUtc: b.firstUtc, lastUtc: b.lastUtc } }
+    if (comparisonWindow(candidate)) return candidate
+  }
+  if (p && p.sha256 === e.contentSha256 && p.source === 'garmin:' + e.sourceId && e.modality === 'bike')
+    return { ...e, powerWindows: p }
+  return e
 }

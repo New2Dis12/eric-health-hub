@@ -1,4 +1,6 @@
 import { eventJoin, performed, modality, measurementReview } from '../lib/training/effective-history'
+import { reviewedPower, nativePower } from '../lib/training/cardio/native-power'
+import { normalizeActual } from '../lib/training/canonical'
 import { strengthActual } from '../lib/training/logging-models'
 import { isDeepStrictEqual } from 'node:util'
 import { readSourceResult } from '../lib/training/source-evidence'
@@ -9,7 +11,7 @@ import { z } from 'zod'
 import { assertTrainingAccess, type TrainingPrincipal } from '../lib/training/auth'
 import type { TrainingDatabase, Queryable } from '../lib/training/database'
 import { blockMethodology, contextDate, localTrainingDate } from '../lib/training/context-models'
-import {cardioContext} from '../lib/training/cardio/context'
+import { cardioContext } from '../lib/training/cardio/context'
 import { observation, reference, disposition } from '../lib/training/observation'
 import { canonicalKey, matchingKeys } from '../lib/training/identity'
 import { currentMeasurement, currentBenchmark, historicalStatus } from '../lib/training/effective-history'
@@ -33,7 +35,11 @@ const fact = z.discriminatedUnion('kind', [
   z.strictObject({
     ...session,
     kind: z.literal('event'),
-    cardio:cardioContext.optional(),
+    nativePower: nativePower.optional(),
+    watchBounds: z
+      .strictObject({ sha256: z.string().regex(/^[a-f0-9]{64}$/), firstUtc: instant, lastUtc: instant })
+      .optional(),
+    cardio: cardioContext.optional(),
     planId: z.uuid(),
     planRevision: revision,
     originalKind: reference,
@@ -62,6 +68,7 @@ const fact = z.discriminatedUnion('kind', [
     at: z.iso.datetime({ offset: true }).optional(),
     confirmed: z.boolean(),
     actual: observation,
+    nativePower: nativePower.optional(),
     independentOf: z.array(z.uuid()).default([]),
   }),
   z.strictObject({
@@ -141,6 +148,7 @@ async function apply(
     [athlete, f.source],
   )
   check(!used.rows.length && !f.source.includes(' · '), 'Source reference collision or stale revision')
+  let normalized: unknown
   let review: Record<string, unknown> | undefined
   let entity: string,
     id: string,
@@ -179,13 +187,55 @@ async function apply(
         'Wrong original event',
       )
       check(
-        f.reverse ? previous && !f.modality && !f.date && !f.at && !f.cardio : (f.modality || f.date || f.cardio) && (!f.at || f.date),
+        f.reverse
+          ? previous && !f.modality && !f.date && !f.at && !f.cardio && !f.nativePower && !f.watchBounds
+          : (f.modality || f.date || f.cardio || f.nativePower || f.watchBounds) && (!f.at || f.date),
         'Provide complete event correction or explicit reversal',
       )
-      const priorEvent=f.reverse ? undefined : row.previous_event
-      const effectiveKind=f.modality??priorEvent?.modality??row.kind
-      if(f.cardio)check(f.cardio.sport===effectiveKind || effectiveKind==='other'&&f.cardio.sport==='row','Wrong cardio context')
-      const at = f.at ?? (f.date ? await noon(tx, f.date) : priorEvent?.at??new Date(row.started_at).toISOString())
+      const priorEvent = f.reverse ? undefined : row.previous_event
+      const effectiveKind = f.modality ?? priorEvent?.modality ?? row.kind
+      if (f.cardio)
+        check(
+          f.cardio.sport === effectiveKind || (effectiveKind === 'other' && f.cardio.sport === 'row'),
+          'Wrong cardio context',
+        )
+      const device = { ...priorEvent?.device }
+      if (f.nativePower || f.watchBounds || f.cardio?.mainLaps) {
+        const saved = (await readSourceResult(tx, athlete, id)).evidence.map((r) => r.evidence)
+        const watch = saved.find((r) => r.recording?.origin === 'garmin_device')
+        if (f.cardio?.mainLaps)
+          check(
+            watch &&
+              watch.contentSha256 === f.cardio.mainLaps.sha256 &&
+              f.cardio.mainLaps.indices.every((i) => i < watch.coverage.nativeLaps),
+            'Stale lap evidence',
+          )
+        if (f.watchBounds) {
+          const b = f.watchBounds
+          check(
+            watch && watch.contentSha256 === b.sha256 && Date.parse(b.firstUtc) < Date.parse(b.lastUtc),
+            'Stale watch evidence',
+          )
+          device.bounds = b
+        }
+        if (f.nativePower) {
+          const r = f.nativePower
+          const machine = saved.find((s) => s.sourceId === String(r.id))
+          check(
+            effectiveKind === 'bike' &&
+              machine?.modality === 'bike' &&
+              machine.startUtc &&
+              machine.contentSha256 === r.sha256 &&
+              machine.coverage.records === r.samples.length &&
+              machine.summary.find((x) => x.field === 'elapsedSeconds')?.value === r.elapsed &&
+              machine.summary.find((x) => x.field === 'timerSeconds')?.value === r.timer,
+            'Stale power evidence',
+          )
+          device.power = reviewedPower(r, machine.startUtc, [{ metric: 'duration', unit: 's', value: r.elapsed }])
+        }
+      }
+      const at =
+        f.at ?? (f.date ? await noon(tx, f.date) : (priorEvent?.at ?? new Date(row.started_at).toISOString()))
       const date = localTrainingDate(new Date(at), zone)
       check(date <= cutover && (!f.date || date === f.date), 'Invalid effective training date')
       review = {
@@ -193,12 +243,13 @@ async function apply(
         originalAt: f.originalAt,
         originalKind: f.originalKind,
         planId: f.planId,
-        ...(priorEvent?.at && {at:priorEvent.at,anchor:priorEvent.anchor}),
-        ...(priorEvent?.modality && {modality:priorEvent.modality}),
-        ...(priorEvent?.cardio?.sport===effectiveKind && {cardio:priorEvent.cardio}),
+        ...(Object.keys(device).length && { device }),
+        ...(priorEvent?.at && { at: priorEvent.at, anchor: priorEvent.anchor }),
+        ...(priorEvent?.modality && { modality: priorEvent.modality }),
+        ...(priorEvent?.cardio?.sport === effectiveKind && { cardio: priorEvent.cardio }),
         ...(f.date && { at, anchor: f.at ? 'recorded' : 'chicago-noon' }),
         ...(f.modality && { modality: f.modality }),
-        ...(f.cardio && {cardio:f.cardio}),
+        ...(f.cardio && { cardio: f.cardio }),
         reversed: !!f.reverse,
       }
     } else {
@@ -230,6 +281,9 @@ async function apply(
       )
       review = {
         ...review,
+        ...(f.actual && {
+          normalized: normalizeActual(occurrence.key, f.actual, snapshot.exercises[occurrence.exercise].equipment),
+        }),
         occurrenceId: f.occurrenceId,
         ordinal: f.ordinal,
         entryId: f.entryId,
@@ -245,6 +299,32 @@ async function apply(
       f.at ??
       (await tx.query("SELECT ($1::date+time '12:00') AT TIME ZONE 'America/Chicago' AS t", [f.date])).rows[0].t
     check(localTrainingDate(new Date(instant), zone) === f.date, 'Anchor conflicts with athlete date')
+    normalized = normalizeActual(a.originalKey, { ...(a.set ?? a.interval), source: 'user_reported' }, a.equipment)
+    if (f.nativePower) {
+      check(
+        f.confirmed &&
+          a.status === 'completed' &&
+          a.precision === 'exact' &&
+          a.cardio?.sport === 'bike' &&
+          a.cardio.phase === 'whole' &&
+          a.interval &&
+          a.context === 'training' &&
+          f.at,
+        'Verified whole ride required',
+      )
+      const source = 'garmin:' + f.nativePower.id
+      const duplicate = await tx.query(
+        `SELECT b.id FROM stunna.exercise_benchmarks b JOIN stunna.write_requests w ON w.athlete_id=b.athlete_id AND w.idempotency_key=b.id
+        WHERE b.athlete_id=$1 AND ${currentBenchmark} AND b.id IS DISTINCT FROM $2 AND
+        (w.result#>>'{normalized,recording,source}'=$3 OR w.result#>>'{normalized,recording,sha256}'=$4)`,
+        [athlete, a.supersedes ?? null, source, f.nativePower.sha256],
+      )
+      check(!duplicate.rows.length, 'Recording already normalized')
+      normalized = {
+        ...normalizeActual(a.originalKey, { ...a.interval, source: 'user_reported' }),
+        recording: reviewedPower(f.nativePower, f.at, a.interval.metrics),
+      }
+    }
     const key = canonicalKey(a.originalKey)
     const ref = f.source + (f.at ? '' : ':noon')
     const { rows } = await tx.query(
@@ -273,8 +353,12 @@ async function apply(
       [athlete, zone, f.date, matchingKeys(key)],
     )
     check(
-      live.rows.every((r) => f.independentOf.includes(r.id) && a.exposure !== r.id &&
-        (!f.at || Date.parse(f.at) !== new Date(r.effective_at).getTime())),
+      live.rows.every(
+        (r) =>
+          f.independentOf.includes(r.id) &&
+          a.exposure !== r.id &&
+          (!f.at || Date.parse(f.at) !== new Date(r.effective_at).getTime()),
+      ),
       'Unresolved live overlap',
     )
     await tx.query(
@@ -423,7 +507,7 @@ async function apply(
   )
   await tx.query(
     'INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4)',
-    [athlete, f.id, digest, JSON.stringify({ entity, id, next, review })],
+    [athlete, f.id, digest, JSON.stringify({ entity, id, next, review, normalized })],
   )
   return 'appended'
 }

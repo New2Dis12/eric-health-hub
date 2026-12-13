@@ -1,5 +1,5 @@
 import {canonicalKey} from './identity'
-import {currentMeasurement,currentBenchmark,measurementReview,reviewedSets} from './effective-history'
+import {currentMeasurement,currentBenchmark,measurementReview,normalizedMeasurement,reviewedSets} from './effective-history'
 import 'server-only'
 import {assertTrainingAccess, type TrainingPrincipal} from './auth'
 import {getTrainingDatabase} from './database'
@@ -35,13 +35,13 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
         OR (o->>'type'='interval' AND e.kind='interval'))) observed WHERE key IS NOT NULL ORDER BY key`,[athlete.id])).rows : []
     const observed = new Set(keys.map(({key}) => canonicalKey(key)))
     const exercises = predictorKeys.filter(key => observed.has(key)).map(key => ({ key }))
-    const rows=view==='body' && !noBlock ? (await tx.query<BodyMeasurement>(`SELECT id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review
+    const rows=view==='body' && !noBlock ? (await tx.query<BodyMeasurement>(`SELECT id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review,${normalizedMeasurement} AS normalized
       FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement}
       AND ($2::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date >= $2)
       AND (measured_at AT TIME ZONE time_zone)::date <= $3
       ORDER BY (measured_at AT TIME ZONE time_zone)::date,measured_at,id`,[athlete.id,start,today])).rows : []
     const last:Partial<Record<BodyMeasurement['kind'],string>>={}
-    const prior=view==='body' && !noBlock && start ? (await tx.query<BodyMeasurement>(`SELECT DISTINCT ON (kind) id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review
+    const prior=view==='body' && !noBlock && start ? (await tx.query<BodyMeasurement>(`SELECT DISTINCT ON (kind) id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review,${normalizedMeasurement} AS normalized
         FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement} AND (measured_at AT TIME ZONE time_zone)::date < $2
         ORDER BY kind,(measured_at AT TIME ZONE time_zone)::date DESC, measured_at DESC,id DESC`,[athlete.id,start])).rows:[]
     for(const row of prior)last[row.kind]=localTrainingDate(new Date(row.measured_at),row.time_zone)

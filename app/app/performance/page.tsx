@@ -1,3 +1,4 @@
+import {measurementPoint} from '@/lib/training/canonical'
 import { readCardio } from '@/lib/training/cardio/read'
 import { Cardio } from './cardio'
 import { canonicalKey } from '@/lib/training/identity'
@@ -47,11 +48,7 @@ function Measurement({
 }) {
   const title = kind === 'weight' ? 'Bodyweight' : 'Waist circumference'
   const unit = kind === 'weight' ? 'lb' : 'in'
-  const points = rows.map((row) => ({
-    id: row.id,
-    date: localTrainingDate(new Date(row.measured_at), row.time_zone),
-    value: imperial(Number(row.value), row.unit),
-  }))
+  const points = rows.map(measurementPoint)
   return (
     <section className={s.card}>
       {points.length ? (
@@ -63,11 +60,7 @@ function Measurement({
             start={start}
             baseline={
               points.filter((p) => p.date === start).at(-1) ??
-              (prior && {
-                id: prior.id,
-                date: localTrainingDate(new Date(prior.measured_at), prior.time_zone),
-                value: imperial(Number(prior.value), prior.unit),
-              })
+              (prior && measurementPoint(prior))
             }
           />
           <details className={s.history}>

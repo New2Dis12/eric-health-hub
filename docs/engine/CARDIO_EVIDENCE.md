@@ -41,3 +41,9 @@ Native interval and recovery flags supply boundaries. Timer and wall spans are d
 ### Logged interval precedence
 
 Use the latest saved revision per item, retaining the pinned occurrence, entry ID, revision, original units and interval order. Numeric interval observations are distinct from session totals, rolling windows and native lap classifications. Never sum logged repetitions into a session or promote a single saved segment of a multi-segment prescription. If a single logged occurrence spans the full reported elapsed duration, matching logged fields take priority and superseded device summary values remain in history. Without equivalent scope, keep the actual interval and the device session explicitly separate. Manual intervals alone cannot prove continuous telemetry, maximality, or exact UTC recovery boundaries.
+
+### Normalization at capture
+
+The immutable write receipt can include a versioned projection of the accepted actual or measurement. Read the current revision under the owner policy and apply effective event context. Older receipts use the same projection on demand. Missing metadata never implies failure effort. A later recording supplements the workout without replacing its execution.
+
+Reduce eligible power samples to demonstrated windows before dropping detail. A reviewed historical import requires the operator to verify the native recording digest, timestamps and sample sequence against the private source before approving the manifest. The importer checks timing and derives windows, but cannot authenticate a FIT binary from an extracted series. Keep the input private. Store only derived windows and source references. For existing links bind reviewed context to the saved digest. Do not match workouts by date alone or promote performance to a prediction without independent eligibility evidence.

@@ -8,6 +8,8 @@ export type SourceEvidence = {
   recording?: { origin: RecordingOrigin; fitManufacturer: string | number | null; listManufacturer: string | number | null }
   recordBounds?: {firstUtc: string; lastUtc: string}
   startField?: 'session.startTime' | 'record.timestamp' | null
+  // Derived only from verified full-resolution bytes before bounded storage.
+  powerWindows?: {sha256:string; windows:{seconds:number;mean:number;start:number}[]}
   subSport?:string; modality: string | null; startUtc: string | null; endUtc: string | null
   summary: SourceMeasurement[]
   laps: { intensity?: string; index: number; startUtc: string | null; endUtc: string | null; metrics: SourceMeasurement[] }[]

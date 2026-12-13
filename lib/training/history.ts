@@ -1,4 +1,5 @@
-import {eventJoin,performed,modality,measurementReview,reviewedSets} from './effective-history'
+import {measurementPoint} from './canonical'
+import {eventJoin,performed,modality,measurementReview,normalizedMeasurement,reviewedSets} from './effective-history'
 import 'server-only'
 import {matchingKeys, canonicalKey} from './identity'
 import {currentMeasurement,currentBenchmark,historicalStatus} from './effective-history'
@@ -177,13 +178,15 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
         session_id AS grouping, occurrence_id AS occurrence, set_ordinal AS ordinal,
         jsonb_build_object('sessionId',session_id,'sessionStatus',status,'occurrenceId',occurrence_id,
           'exerciseKey',movement->>'key','canonicalKey',$2::text,'setOrdinal',set_ordinal,'actual',value,'revision',revision,
-          'recordedAt',recorded_at,'plannedDate',plan_day,'originalStartedAt',original_at,'eventCorrection',event,'setCorrection',patch,'originalEntryId',entry_id,'originalActual',original,'comparisonContext',movement->>'comparisonContext',
+          'recordedAt',recorded_at,'plannedDate',plan_day,'originalStartedAt',original_at,'eventCorrection',event,'setCorrection',patch,'normalized',CASE WHEN patch IS NOT NULL THEN patch->'normalized' ELSE
+          (SELECT w.result->'normalized' FROM stunna.write_requests w WHERE w.athlete_id=$1 AND w.result->>'entryId'=matched.entry_id::text LIMIT 1) END,'originalEntryId',entry_id,'originalActual',original,'comparisonContext',movement->>'comparisonContext',
           'equipment',movement->>'equipment','variant',movement->>'variant','performanceContext',movement->>'performanceContext','purpose',purpose,'plannedSessionId',planned_session_id) AS details
       FROM matched
       UNION ALL
       SELECT id, performed_at, 'benchmark', exercise_key, source, source_reference,
         CASE WHEN performance->>'anchor'='recorded' THEN 'recorded' WHEN source='reviewed_import' AND strpos(source_reference,':noon')>0 THEN 'standardized_noon' ELSE 'stored' END,
         id,NULL::uuid,0,jsonb_build_object('canonicalKey',$2::text,'performance',performance,'verificationStatus',verification_status,
+          'normalized',(SELECT w.result->'normalized' FROM stunna.write_requests w WHERE w.athlete_id=$1 AND w.idempotency_key=b.id),
           'comparisonContext',comparison_context)
       FROM stunna.exercise_benchmarks b WHERE athlete_id=$1 AND exercise_key=ANY($10::text[]) AND ${currentBenchmark}
         AND ($3::date IS NULL OR (performed_at AT TIME ZONE $5)::date >= $3)
@@ -267,7 +270,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       }
       if (filters.category === 'all' || filters.category === 'measurements') {
         const { rows } = await tx.query<MeasurementRow>([
-          `SELECT id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review`,
+          `SELECT id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review,${normalizedMeasurement} AS normalized`,
           `FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement}`,
           'AND ($2::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date >= $2::date)',
           'AND ($3::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date <= $3::date)',
@@ -278,7 +281,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
           id: r.id, category: 'measurement', date: itemDate(r.measured_at, r.time_zone),
           timestamp: instant(r.measured_at), timePrecision:r.review?.anchor==='chicago-noon'?'standardized_noon':'stored',
           label: r.kind, source: r.source, sourceReference:r.review?.source??null,
-          details: { value: r.value, unit: r.unit, revision: r.revision, measurementTimeZone: r.time_zone },
+          details: { value: r.value, unit: r.unit, revision: r.revision, measurementTimeZone: r.time_zone, imperial:measurementPoint(r).value, imperialUnit:r.kind==='weight'?'lb':'in' },
         })
       }
       if (filters.category === 'all' || filters.category === 'blocks') {

@@ -39,3 +39,7 @@ export const reviewedSets = `SELECT DISTINCT ON (h.entity_id,h.entity_type)
  ON w.athlete_id=h.athlete_id AND w.idempotency_key=h.id
  WHERE h.athlete_id=$1 AND h.entity_type LIKE 'review-set:%'
  ORDER BY h.entity_id,h.entity_type,h.after_revision DESC`
+
+// A measurement correction has a new ID and can never inherit the old point.
+export const normalizedMeasurement = `(SELECT w.result->'normalized' FROM stunna.write_requests w
+ WHERE w.athlete_id=m.athlete_id AND w.result->>'measurementId'=m.id::text AND w.result ? 'normalized' LIMIT 1)`
