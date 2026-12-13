@@ -71,6 +71,7 @@ function nativeLap(lap: FitRecord, index: number, evidenceFields: boolean) {
     // Keep file order and the native message index separately. Neither implies
     // a distance-based split, and multisport files can reset messageIndex.
     lapIndex: index,
+    ...(evidenceFields && typeof lap.intensity === 'string' && {intensity:lap.intensity}),
     messageIndex: safeNumber(lap.messageIndex),
     startTimestampUtc: isoTimestamp(lap.startTime),
     endTimestampUtc: isoTimestamp(lap.timestamp),

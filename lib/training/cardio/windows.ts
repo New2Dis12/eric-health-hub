@@ -8,7 +8,7 @@ export type Span = { start: number; end: number; value: number }
 export type Window = { start: number; end: number }
 export function series(
   source: SourceEvidence,
-  field: 'heartRateBpm' | 'powerWatts' | 'speedMetersPerSecond' | 'distanceMeters',
+  field: 'heartRateBpm' | 'powerWatts' | 'speedMetersPerSecond' | 'distanceMeters' | 'cadenceCyclesPerMinute',
 ) {
   const bounds = comparisonWindow(source)
   const { columns, samples, units } = source.sensors
@@ -19,7 +19,14 @@ export function series(
     !bounds ||
     x < 0 ||
     y < 0 ||
-    units[y] !== { heartRateBpm: 'bpm', powerWatts: 'W', speedMetersPerSecond: 'm/s', distanceMeters: 'm' }[field]
+    units[y] !==
+      {
+        cadenceCyclesPerMinute: 'cycles/min',
+        heartRateBpm: 'bpm',
+        powerWatts: 'W',
+        speedMetersPerSecond: 'm/s',
+        distanceMeters: 'm',
+      }[field]
   )
     return result
   for (let i = 1; i < samples.length; i++) {

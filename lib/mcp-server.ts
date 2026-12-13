@@ -8,6 +8,7 @@ import { readRecoveryRange } from '@/lib/oura-dashboard'
 import { getOuraTestResultFromStore } from '@/lib/oura-data'
 import { garminDateRange, getGarminActivities, getGarminActivityFit } from '@/lib/garmin'
 import { getTrainingContext } from '@/lib/training/context'
+import { readCardio,cardioFields } from '@/lib/training/cardio/read'
 import { inventory, inventoryFields } from '@/lib/training/cardio/inventory'
 import { createTrainingHistoryReader, historyFields } from '@/lib/training/history'
 import { contextDate } from '@/lib/training/context-models'
@@ -172,6 +173,21 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
 
   const principal = options.trainingPrincipal
   if (process.env.STUNNA_ENABLED === 'true' && process.env.GARMIN_MCP_ENABLED === 'true' && principal?.healthScopes?.includes('garmin.read')) {
+    if (principal.scopes.includes('training.read')) server.registerTool('get_cardio_performance', {
+      title: 'Read cardiovascular performance',
+      description: 'Stunna cardio metrics by sport and period. Request detail for a returned session with hydrate=true to retrieve full FIT windows. Never infer maximality, missing values or combine different setups. Predictions retain original anchor dates.',
+      inputSchema: cardioFields.shape,
+      _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['training.read', 'garmin.read'] }] },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    }, async input => {
+      try {
+        const {rows,...result}=await readCardio(principal,input)
+        const response=input.detail?{version:result.version,detail:rows.find(r=>r.id===input.detail)}:result
+        const text=JSON.stringify(response)
+        if(Buffer.byteLength(text)>128*1024)return errorResult('Select a shorter cardio period or individual detail.')
+        return {structuredContent:response,content:[{type:'text' as const,text}]}
+      }catch{return errorResult('Cardio report unavailable. Check period, access and session.')}
+    })
     if (principal.scopes.includes('training.read')) server.registerTool('get_cardio_coverage', {
       title: 'Check Stunna cardiovascular evidence',
       description: 'Read an inclusive maximum of 31 days of athlete-owned cardiovascular evidence. Optionally request native detail for one returned session ID. Check providerIssue, exclusions and completeness before comparison. Never count candidates or imported facts as separate workouts without resolving identity. Windows are observed capacity only, not proof of maximal effort.',

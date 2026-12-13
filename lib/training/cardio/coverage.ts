@@ -1,5 +1,5 @@
 import 'server-only'
-import { getGarminActivities, getGarminActivityFit } from '../../garmin'
+import { getGarminActivities, fitPages } from '../../garmin'
 import { garminModality, garminUtc, origin, metrics } from '../garmin-evidence'
 import type { RecordingOrigin, SourceEvidence } from '../source-evidence-models'
 import { comparisonWindow } from '../paired-evidence'
@@ -128,7 +128,7 @@ export async function discover(startDate: string, endDate: string, list = getGar
 
 // Independent cursors: once one stream ends, discard its repeated last page.
 // Never append to truncated storage or mix downloads across FIT revisions.
-export async function fullFit(saved: SourceEvidence, fetchFit = getGarminActivityFit) {
+export async function fullFit(saved: SourceEvidence, fetchFit = fitPages()) {
   const id = Number(saved.sourceId)
   let sample: number | null = 0,
     lap: number | null = 0,
@@ -177,6 +177,7 @@ export async function fullFit(saved: SourceEvidence, fetchFit = getGarminActivit
           if (l.lapIndex !== laps.length) throw Error()
           laps.push({
             index: l.lapIndex,
+            intensity: l.intensity,
             startUtc: l.startTimestampUtc,
             endUtc: l.endTimestampUtc,
             metrics: metrics(l),

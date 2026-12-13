@@ -28,15 +28,16 @@ export function Trend({
   const reference = baseline ?? first
   const delta = latest.value - reference.value
   const estimated = title === 'Estimated 1RM'
-  const format = (n: number) => n.toFixed(unit === 'reps' ? 0 : 1)
+  const digits = unit.endsWith('/bpm') ? 4 : unit === 'm/s' || unit === 'W/kg' ? 2 : 1
+  const format = (n: number) => n.toFixed(unit === 'reps' ? 0 : digits)
   const change = (delta > 0 ? '+' : '') + format(delta) + ' ' + unit
   const times = points.map((p) => Date.parse(p.date))
   const start = times[0],
     end = times[times.length - 1]
   const best = points.reduce((high, p) => Math.max(high, p.value), first.value)
   const low = points.reduce((min, p) => Math.min(min, p.value), first.value)
-  const padding = Math.max((best - low) * 0.14, unit === 'reps' ? 1 : 0.25)
-  const bottom = Math.max(0, low - padding),
+  const padding = Math.max((best - low) * 0.14, unit === 'reps' ? 1 : digits === 4 ? 0.001 : 0.25)
+  const bottom = low < 0 ? low - padding : Math.max(0, low - padding),
     top = best + padding
   const coords = points.map((p, i) => ({
     x: end === start ? 180 : 54 + (252 * (times[i] - start)) / (end - start),
@@ -65,7 +66,7 @@ export function Trend({
           <g key={i}>
             <line x1="54" x2="306" y1={25 + 40 * i} y2={25 + 40 * i} stroke="#40564b" strokeDasharray="3 4" />
             <text x="46" y={29 + 40 * i} textAnchor="end">
-              {(top - (i * (top - bottom)) / 3).toFixed(1)}
+              {(top - (i * (top - bottom)) / 3).toFixed(digits)}
             </text>
           </g>
         ))}

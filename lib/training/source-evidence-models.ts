@@ -10,7 +10,7 @@ export type SourceEvidence = {
   startField?: 'session.startTime' | 'record.timestamp' | null
   modality: string | null; startUtc: string | null; endUtc: string | null
   summary: SourceMeasurement[]
-  laps: { index: number; startUtc: string | null; endUtc: string | null; metrics: SourceMeasurement[] }[]
+  laps: { intensity?: string; index: number; startUtc: string | null; endUtc: string | null; metrics: SourceMeasurement[] }[]
   sensors: { columns: string[]; units: string[]; nativeFields?: string[]; nativeUnits?: string[]
     sampleFields?: { speed: string | null; cadence: string | null }[]; samples: (string | number | null)[][] }
   coverage: { records: number; nativeLaps: number; samplesTruncated: boolean; lapsTruncated: boolean; sampleIntervalSeconds: number; warnings: string[] }

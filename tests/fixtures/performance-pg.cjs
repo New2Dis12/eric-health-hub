@@ -126,6 +126,27 @@ pg.Pool.prototype.connect = async () => ({
                 },
               },
             ]
+    else if (sql.includes('has_table_privilege')) rows=[{available:true}]
+    else if (sql.includes('SELECT id,performed_at AS at,performance')) rows=[31,22,16,10,6,3].map((ago,i)=>({
+      id:'actual'+i,at:event(ago),verification_status:'verified',performance:{
+        version:'actual-v1',originalKey:'outdoor-run',exposure:'run'+i,ordinal:1,status:'completed',precision:'exact',
+        context:i===3?'event':'training',equipment:'Outdoor track',anchor:'recorded',revision:1,
+        ...(i===3&&{evidence:'continuous maximal race'}),
+        interval:{rpe:null,metrics:[{metric:'duration',value:[1700,1600,1500,1320,1550,1450][i],unit:'s'},{metric:'distance',value:5,unit:'km'}]}
+      }
+    }))
+    else if (sql.includes('AS entries') && sql.includes('AS records')) {
+      const sport=values[3]
+      rows=sport==='run'?[]:[25,18,12,5,1].map((ago,i)=>{
+        const at=event(ago),time=s=>new Date(+at+s*1000).toISOString()
+        return {id:'ride'+i,at,kind:sport,status:'completed',entries:[],records:[{
+          sourceId:String(300+i),recording:{origin:'peloton_import'},contentSha256:'hash'+i,modality:sport,
+          startField:'session.startTime',startUtc:time(0),endUtc:time(300),
+          summary:Object.entries({elapsedSeconds:300,timerSeconds:300,distanceMeters:sport==='bike'?2500:1000+i*50,avgPowerWatts:140+i*6,avgCadenceCyclesPerMinute:sport==='row'?24:80}).map(([field,value])=>({field,value})),
+          coverage:{sampleIntervalSeconds:1},laps:[],sensors:{columns:['timestampUtc','powerWatts'],units:['UTC','W'],samples:Array.from({length:301},(_,n)=>[time(n),130+i*8+(n<40?75:0)])}
+        }]}
+      })
+    }
     else if (sql.includes('SELECT DISTINCT key')) rows = keys.map((key) => ({ key }))
     else if (sql.includes('FROM stunna.body_measurements')) {
       if (sql.includes('DISTINCT ON (kind)')) rows = ['weight','waist'].map((kind,i)=>({

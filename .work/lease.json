@@ -4,8 +4,8 @@
   "spec": "d8631456126f92a423f3ce85cf5cfd87efb3407847d92d0645cb1cbe5efa7802",
   "epoch": 2,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T12:43:50.902477+00:00",
-  "expires": "2026-12-13T13:38:50.902477+00:00",
-  "checkpoint": "Recover expired checkpoint after environment restart. Preflight confirmed, synthetic integration."
+  "state": "review",
+  "heartbeat": "2026-12-13T12:53:17.533054+00:00",
+  "expires": "2026-12-13T13:48:17.533054+00:00",
+  "checkpoint": "Preflight 7664925301. Integrated Performance and MCP. Local 194 app, 61 UI, 20 workflow, typecheck, build, 402px browser and whitespace passed. Await exact-head review."
 }

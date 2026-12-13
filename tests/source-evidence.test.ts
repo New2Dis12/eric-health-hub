@@ -388,6 +388,20 @@ test('delayed native end needs full-record corroboration across sports, even wit
   }
 })
 
+test('cardio Performance reads latest owned pairs once and rejects missing Garmin scope before retrieval',async()=>{
+ const {readCardio}=await import('../lib/training/cardio/read')
+ const read=(sport:string)=>readCardio(principal,{sport,range:'all'},()=>database,()=>new Date(end))
+ await assert.rejects(readCardio({...principal,healthScopes:[]},{sport:'run',range:'all'},()=>database),reject(403))
+ for(const [sport,id] of [['run',run],['bike',bike],['row',row]]){
+ const result=await read(sport)
+ const observed=result.history.filter(e=>e.id===id)
+ assert.equal(observed.length,1)
+ if(sport==='run')assert.deepEqual(observed[0].notes,['ambiguous activity'])
+ else assert.equal(observed[0].metrics.find(m=>m.title==='Distance')?.value,9000,sport+JSON.stringify(observed[0]))
+ assert.ok(!JSON.stringify(result).includes('timestampUtc'))
+ }
+})
+
 test('legacy delayed anchor recovers bounds only from identical bytes without rewriting history',async()=>{
   const list=async()=>[metadata(801),metadata(802)]
   let historical=true,changed=false
@@ -414,4 +428,11 @@ test('legacy delayed anchor recovers bounds only from identical bytes without re
   assert.deepEqual((await sources.candidates(principal,discoverySession,true)).suggestedPair,[801,802])
   await sources.link(principal,pair)
   assert.deepEqual((await service.results(principal,discoverySession)).sourceResult!.evidence[0],before)
+})
+
+
+test('conflicting private source links at identical times prevent double counting',async()=>{
+ const {readCardio}=await import('../lib/training/cardio/read')
+ const {history}=await readCardio(principal,{sport:'run',range:'all'},()=>database,()=>new Date(end))
+ assert.deepEqual(history.find(e=>e.id===run)?.notes,['ambiguous activity'])
 })

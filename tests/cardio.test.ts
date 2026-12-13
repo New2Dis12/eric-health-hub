@@ -292,3 +292,149 @@ test('unlocated pause in native summary prevents a continuous capacity claim', (
   }))
   assert.deepEqual(demonstrated(fit), [])
 })
+
+import { imported } from '../lib/training/cardio/read'
+import { fitMetrics, type Exposure } from '../lib/training/cardio/report'
+import { report } from '../lib/training/cardio/aggregate'
+test('historical projection separates actual dates from prediction anchors and uses comparable prior baseline', () => {
+  const fact = (n: number, evidence: string) => ({
+    id: '' + n,
+    at: new Date(start + n * 86400000),
+    verification_status: 'verified',
+    performance: {
+      version: 'actual-v1',
+      equipment: 'outdoor track',
+      exposure: 'e' + n,
+      originalKey: 'run',
+      ordinal: 1,
+      revision: 1,
+      anchor: 'recorded',
+      status: 'completed',
+      context: 'event',
+      precision: 'exact',
+      evidence,
+      interval: {
+        rpe: 10,
+        metrics: [
+          { metric: 'distance', unit: 'km', value: 5 },
+          { metric: 'duration', unit: 's', value: 1200 + n },
+        ],
+      },
+    },
+  })
+  const rows = imported(
+    [
+      fact(0, 'continuous maximal race'),
+      fact(2, 'race'),
+      fact(3, 'not a maximal continuous race'),
+      fact(5, 'continuous maximal race'),
+    ],
+    'run',
+    'UTC',
+  )
+  const r = report(rows, 'run', '2026-01-03', '2026-01-04')
+  assert.deepEqual(
+    r.history.map((x) => x.date),
+    ['2026-01-04', '2026-01-03'],
+  )
+  assert.equal(r.predictions.length, 1)
+  assert.equal(r.predictions[0].ageDays, 3)
+  assert.equal(r.trends[0].baseline?.date, '2026-01-03')
+  assert.equal(report(rows, 'run', '2026-01-02', '2026-01-04').trends[0].baseline?.date, date)
+})
+test('paired lap boundaries use watch time with machine distance and sparse HR remains unavailable', () => {
+  const watch = recording(),
+    machine = recording()
+  const origin = (origin: 'peloton_import' | 'garmin_device') => ({
+    origin,
+    listManufacturer: null,
+    fitManufacturer: null,
+  })
+  watch.recording = origin('garmin_device')
+  machine.recording = origin('peloton_import')
+  watch.modality = machine.modality = 'run'
+  machine.sensors = {
+    columns: ['timestampUtc', 'distanceMeters'],
+    units: ['UTC', 'm'],
+    samples: Array.from({ length: 61 }, (_, i) => [iso(i), 3 * i]),
+  }
+  watch.sensors = {
+    columns: ['timestampUtc', 'heartRateBpm'],
+    units: ['UTC', 'bpm'],
+    samples: [
+      [iso(0), 120],
+      [iso(60), 140],
+    ],
+  }
+  watch.laps = [0, 20, 40].map((n, index) => ({
+    index,
+    startUtc: iso(n),
+    endUtc: iso(n + 20),
+    intensity: 'interval',
+    metrics: [{ field: 'timerSeconds', value: 20, unit: 's', nativeField: 'totalTimerTime', nativeUnit: 's' }],
+  }))
+  const exposure = (): Exposure => ({
+    id: 'paired',
+    date,
+    at: start,
+    sport: 'run',
+    setup: 'Tread',
+    source: 'synthetic',
+    notes: [],
+    metrics: [],
+  })
+  const e = exposure()
+  fitMetrics(e, [watch, machine], [])
+  assert.equal(e.metrics.find((m) => m.duration === 60)?.value, 3)
+  assert.equal(e.metrics.find((m) => m.title.startsWith('Work mean'))?.value, 3)
+  assert.equal(e.metrics.find((m) => m.title.startsWith('Repeatability'))?.value, 0)
+  assert.equal(e.stable, undefined)
+  watch.laps[0].metrics[0].value = 15
+  const partial = exposure()
+  fitMetrics(partial, [watch, machine], [])
+  assert.equal(
+    partial.metrics.find((m) => m.title.startsWith('Repeatability')),
+    undefined,
+  )
+})
+
+test('only explicitly identified stable main laps can support durability and only with continuous watch HR', () => {
+  const watch = recording(),
+    machine = recording()
+  watch.recording = { origin: 'garmin_device', fitManufacturer: 1, listManufacturer: null }
+  machine.recording = { origin: 'peloton_import', fitManufacturer: 340, listManufacturer: null }
+  watch.endUtc = machine.endUtc = iso(1200)
+  machine.sensors.samples = Array.from({ length: 1201 }, (_, i) => [iso(i), 180])
+  watch.sensors = {
+    columns: ['timestampUtc', 'heartRateBpm'],
+    units: ['UTC', 'bpm'],
+    samples: Array.from({ length: 1201 }, (_, i) => [iso(i), i < 600 ? 135 : 145]),
+  }
+  watch.laps = [
+    {
+      index: 0,
+      intensity: 'active',
+      startUtc: iso(0),
+      endUtc: iso(1200),
+      metrics: [{ field: 'timerSeconds', value: 1200, unit: 's', nativeField: 'totalTimerTime', nativeUnit: 's' }],
+    },
+  ]
+  const read = (notes: string) => {
+    const e: Exposure = {
+      id: 'paired',
+      date,
+      at: start,
+      sport: 'bike',
+      setup: 'Peloton',
+      source: 'synthetic',
+      notes: [],
+      metrics: [],
+    }
+    fitMetrics(e, [watch, machine], [], notes)
+    return e
+  }
+  assert.equal(read('hard class').stable, undefined)
+  assert.ok(read('steady main effort').stable?.durability)
+  watch.sensors.samples.splice(200, 10)
+  assert.equal(read('steady main effort').stable, undefined)
+})
