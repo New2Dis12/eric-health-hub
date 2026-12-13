@@ -4,8 +4,8 @@
   "spec": "d8631456126f92a423f3ce85cf5cfd87efb3407847d92d0645cb1cbe5efa7802",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T02:47:58.158341+00:00",
-  "expires": "2026-12-13T03:42:58.158341+00:00",
-  "checkpoint": "Verified owner receipt and main. Synthetic eligibility work pending coordinator preflight."
+  "state": "blocked",
+  "heartbeat": "2026-12-13T02:56:20.381200+00:00",
+  "expires": "2026-12-13T03:51:20.381200+00:00",
+  "checkpoint": "Coordinator private coverage matrix required before chart code. Synthetic inventory and calculation checkpoint. Local 189 app, 61 UI, 20 workflow tests, typecheck, build and existing 402px Performance checks passed. No PR yet."
 }

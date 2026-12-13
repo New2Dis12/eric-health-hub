@@ -8,6 +8,7 @@ import { readRecoveryRange } from '@/lib/oura-dashboard'
 import { getOuraTestResultFromStore } from '@/lib/oura-data'
 import { garminDateRange, getGarminActivities, getGarminActivityFit } from '@/lib/garmin'
 import { getTrainingContext } from '@/lib/training/context'
+import { inventory, inventoryFields } from '@/lib/training/cardio/inventory'
 import { createTrainingHistoryReader, historyFields } from '@/lib/training/history'
 import { contextDate } from '@/lib/training/context-models'
 import type { TrainingPrincipal } from '@/lib/training/auth'
@@ -171,6 +172,21 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
 
   const principal = options.trainingPrincipal
   if (process.env.STUNNA_ENABLED === 'true' && process.env.GARMIN_MCP_ENABLED === 'true' && principal?.healthScopes?.includes('garmin.read')) {
+    if (principal.scopes.includes('training.read')) server.registerTool('get_cardio_coverage', {
+      title: 'Check Stunna cardiovascular evidence',
+      description: 'Read an inclusive maximum of 31 days of athlete-owned cardiovascular evidence. Optionally request native detail for one returned session ID. Check providerIssue, exclusions and completeness before comparison. Never count candidates or imported facts as separate workouts without resolving identity. Windows are observed capacity only, not proof of maximal effort.',
+      inputSchema: inventoryFields.shape,
+      _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['training.read', 'garmin.read'] }] },
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true },
+    }, async input => {
+      try {
+        const result = await inventory(principal, input)
+        const text = JSON.stringify(result)
+        if (Buffer.byteLength(text, 'utf8') > 128 * 1024)
+          return errorResult('Coverage response too large. Narrow the dates.')
+        return { structuredContent: result, content: [{ type: 'text' as const, text }] }
+      } catch { return errorResult('Coverage unavailable. Check access and select at most 31 days.') }
+    })
     if (principal.scopes.includes('training.read')) server.registerTool('get_workout_garmin_candidates', {
       title:'Find Garmin activity for a completed workout',
       description:'Read up to eight recent candidate IDs for an athlete-owned completed pinned workout. All matches require explicit owner selection/confirmation; dates and modalities are hints. No background polling.',

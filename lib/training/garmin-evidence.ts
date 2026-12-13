@@ -46,7 +46,7 @@ const fields: [string,string,string,string?][] = [
   ['avgVerticalOscillationCm','cm','avgVerticalOscillation','mm'],['avgGroundContactTimeBalancePercent','%','avgStanceTimeBalance'],
   ['avgVerticalRatioPercent','%','avgVerticalRatio'],['avgStepLengthCm','cm','avgStepLength','mm'],['avgGroundContactTimePercent','%','avgStanceTimePercent'],
 ]
-function metrics(row: Record<string,unknown>): SourceMeasurement[] {
+export function metrics(row: Record<string,unknown>): SourceMeasurement[] {
   const nativeNames = row.metricFields as Record<string,string> | undefined
   return fields.map(([field,unit,nativeField,nativeUnit])=>({field,value:finite(row[field]),unit,nativeField:nativeNames?.[field]??nativeField,nativeUnit:nativeUnit??unit}))
 }
