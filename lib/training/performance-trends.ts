@@ -106,8 +106,7 @@ function observe(key: string, source: TrainingHistoryItem): Observation {
         ? { scale: rpeScale, value: rpe }
         : null
   const estimate = estimateWorkingSet(curve, reps, load, effort)
-  if (/\b(recovery|deload)\b/i.test(String(d.purpose ?? ''))) row.note = 'Recovery exposure'
-  else if (rir != null && rpeScale && rpe != null && rir !== 10 - rpe) row.note = 'Conflicting reserve records'
+  if (rir != null && rpeScale && rpe != null && rir !== 10 - rpe) row.note = 'Conflicting reserve records'
   else if (!curve) row.note = 'Recorded progression only for this movement'
   else if (!effort) row.note = 'Set reserve or lifting RPE scale unavailable'
   else if (!estimate) row.note = 'Outside eligible load, effort or repetition range'
@@ -126,6 +125,25 @@ function observe(key: string, source: TrainingHistoryItem): Observation {
 
 function meters(value: number, unit: string) {
   return unit === 'mi' ? value * 1609.344 : unit === 'km' ? value * 1000 : value
+}
+
+// Older prescriptions lack a typed context. Look for a session label, not
+// coaching prose such as "progress if recovery permits" or "after the race".
+function excludedContext(details: TrainingHistoryItem['details']) {
+  const context = details.performanceContext
+  if (context) return context === 'training' ? null : context
+  const purpose = String(details.purpose ?? '').trim()
+  const label = /^(?:(?:active|easy|planned|intentional|light|strength|mock|partner|post[- ]event|upper body|lower body|full body)\s+)?(recovery|deload|event|race|competition)\b/i
+  // A legacy title can be followed by punctuation or a free-form qualifier.
+  // Keep conditions such as "Recovery permitting" distinct from session titles.
+  const condition = /^[\s-]*(?:permit(?:s|ting)?|allows?|dependent|contingent|is|looks|check|status|readiness)\b/i
+  for (const part of purpose.split(/\s+[–—-]\s+|[:;|([\]]/)) {
+    const heading = part.trim()
+    const match = label.exec(heading)
+    if (!match || condition.test(heading.slice(match[0].length))) continue
+    return match[1].toLowerCase()
+  }
+  return null
 }
 
 function actualRow(key: string, source: TrainingHistoryItem) {
@@ -175,12 +193,12 @@ function actualRow(key: string, source: TrainingHistoryItem) {
   } else if (d.sessionStatus && d.sessionStatus !== 'completed') {
     row.values = {}
     row.note = 'Excluded · ' + d.sessionStatus
-  } else if (
-    (d.performanceContext && d.performanceContext !== 'training') ||
-    /\b(event|race|recovery|deload)\b/i.test(String(d.purpose ?? ''))
-  ) {
-    row.values = {}
-    row.note = 'Excluded · ' + (d.performanceContext || 'event or recovery')
+  } else {
+    const exclusion = excludedContext(d)
+    if (exclusion) {
+      row.values = {}
+      row.note = 'Excluded · ' + exclusion
+    }
   }
   return row
 }

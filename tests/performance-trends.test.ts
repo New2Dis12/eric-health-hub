@@ -136,3 +136,64 @@ test('reviewed spellings share exact history while technique and load remain sep
   assert.equal(variants[0].points[0].id, 'two')
   assert.equal(variants[0].rows.length, 2)
 })
+
+test('primary lift aliases resolve exactly, without joining presses, rows or different mechanics', async () => {
+  const { canonicalKey } = await import('../lib/training/identity')
+  for (const [canonical, ...aliases] of [
+    ['standing-overhead-press', 'ohp', 'standing-ohp', 'standing-barbell-ohp'],
+    ['barbell-row', 'barbell-row-final', 'barbell-row-final-set'],
+    ['romanian-deadlift', 'rdl', 'barbell-rdl'],
+    ['bench-press', 'barbell-flat-bench-press', 'bench-press-secondary'],
+    ['back-squat', 'barbell-back-squat'],
+    ['front-squat', 'barbell-front-squat'],
+  ]) {
+    for (const key of aliases) {
+      assert.equal(canonicalKey(key), canonical)
+      const example = set('one', 'example', '2026-03-01', 115)
+      assert.deepEqual(strengthTrends(key, [example])[0].points, strengthTrends(canonical, [example])[0].points)
+    }
+  }
+  for (const key of ['seated-ohp', 'pendlay-row', 'dumbbell-rdl', 'incline-bench', 'goblet-squat']) {
+    assert.equal(canonicalKey(key), key)
+  }
+})
+
+test('classify the exposure once, never infer effort or exclude development based on recovery guidance', () => {
+  const cases = [
+    ['Build strength if recovery permits', undefined, true],
+    ['Recovery permitting, advance load', undefined, true],
+    ['Strength work after the race', 'training', true],
+    ['Recovery day', undefined, false],
+    ['Upper A — recovery', undefined, false],
+    ['Strength development after recovery day', undefined, true],
+    ['Deload (lower body)', undefined, false],
+    ['Recovery / mobility', undefined, false],
+    ['Recovery-focused strength', undefined, false],
+    ['Race: time trial', undefined, false],
+    ['Upper A (deload)', undefined, false],
+    ['Recovery-focused strength', 'training', true],
+    ['Build strength (if recovery permits)', undefined, true],
+    ['Recovery-dependent progression', undefined, true],
+    ['Active recovery', undefined, false],
+    ['Lower body deload session', undefined, false],
+    ['Post-event recovery', undefined, false],
+    ['Deload lower body', undefined, false],
+    ['Race day', undefined, false],
+    ['Event simulation', undefined, false],
+    ['Development', 'event', false],
+    ['Development', 'recovery', false],
+  ] as const
+  for (const [purpose, performanceContext, eligible] of cases) {
+    const final = set('final', 'one', '2026-04-03', 130)
+    Object.assign(final.details, { purpose, performanceContext, setOrdinal: 2, occurrenceId: 'last' })
+    const first = set('first', 'one', '2026-04-03', 150)
+    Object.assign(first.details.actual as object, { rpe: null })
+    Object.assign(first.details, { purpose, performanceContext, setOrdinal: 1, sessionRpe: 8 })
+    const prior = set('prior', 'previous', '2026-03-10', 120)
+    const [series] = strengthTrends('barbell-row', [final, first, prior], '2026-04-01')
+    assert.equal(series.rows.length, 2)
+    assert.equal(series.rows[1].values.estimate, undefined)
+    assert.deepEqual(series.points.map(p => p.id), eligible ? ['final'] : [], purpose)
+    if (eligible) assert.equal(series.baseline?.id, 'prior')
+  }
+})

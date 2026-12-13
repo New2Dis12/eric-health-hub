@@ -7,6 +7,12 @@ import {localTrainingDate,moveTrainingDate} from './context-models'
 import {strategicContext} from './strategy'
 import type {BodyMeasurement} from './models'
 
+// Limit only the picker. Shared history and reconciliation retain every movement.
+const predictorKeys = [
+  'bench-press', 'back-squat', 'front-squat',
+  'romanian-deadlift', 'standing-overhead-press', 'barbell-row',
+]
+
 export async function readPerformance(principal:TrainingPrincipal, period:string, view:string, database=getTrainingDatabase, now=()=>new Date()) {
   assertTrainingAccess(principal,'training.read')
   return database().transaction(principal.subject, async tx=>{
@@ -27,14 +33,8 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
       AND e.occurrence_id::text=o->>'id'
       WHERE a.athlete_id=$1 AND ((o->>'type'='exercise' AND e.kind='strength_set')
         OR (o->>'type'='interval' AND e.kind='interval'))) observed WHERE key IS NOT NULL ORDER BY key`,[athlete.id])).rows : []
-    const exercises=Array.from(new Set(keys.map(e=>canonicalKey(e.key))),key=>({key}))
-    const primary=['bench-press','barbell-bench-press','back-squat','standing-overhead-press','barbell-row','romanian-deadlift','front-squat','conventional-deadlift','barbell-hip-thrust','pull-ups','dips']
-    function rank(key:string){
-      const anchor=block?.plan.evidenceReferences.map(canonicalKey).includes(key)
-      const index=primary.indexOf(key)
-      return anchor ? -1 : index<0 ? primary.length : index
-    }
-    exercises.sort((a,b)=>rank(a.key)-rank(b.key)||a.key.localeCompare(b.key))
+    const observed = new Set(keys.map(({key}) => canonicalKey(key)))
+    const exercises = predictorKeys.filter(key => observed.has(key)).map(key => ({ key }))
     const rows=view==='body' && !noBlock ? (await tx.query<BodyMeasurement>(`SELECT id,kind,value,unit,measured_at,time_zone,source,revision,${measurementReview} AS review
       FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement}
       AND ($2::date IS NULL OR (measured_at AT TIME ZONE time_zone)::date >= $2)
