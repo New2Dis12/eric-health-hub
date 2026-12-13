@@ -46,7 +46,7 @@ const fields: [string,string,string,string?][] = [
   ['avgVerticalOscillationCm','cm','avgVerticalOscillation','mm'],['avgGroundContactTimeBalancePercent','%','avgStanceTimeBalance'],
   ['avgVerticalRatioPercent','%','avgVerticalRatio'],['avgStepLengthCm','cm','avgStepLength','mm'],['avgGroundContactTimePercent','%','avgStanceTimePercent'],
 ]
-function metrics(row: Record<string,unknown>): SourceMeasurement[] {
+export function metrics(row: Record<string,unknown>): SourceMeasurement[] {
   const nativeNames = row.metricFields as Record<string,string> | undefined
   return fields.map(([field,unit,nativeField,nativeUnit])=>({field,value:finite(row[field]),unit,nativeField:nativeNames?.[field]??nativeField,nativeUnit:nativeUnit??unit}))
 }
@@ -69,7 +69,7 @@ export function normalizeGarminFit(fit: Awaited<ReturnType<typeof getGarminActiv
     recording:{origin:recordingOrigin,fitManufacturer,listManufacturer},
     modality:garminModality(summary?.sport),startUtc:summary?.startTimestampUtc??fit.startTimestamp,
     endUtc:summary?.endTimestampUtc??null,summary:summary?metrics(summary):[],
-    laps:fit.laps.map(l=>({index:l.lapIndex,startUtc:l.startTimestampUtc,endUtc:l.endTimestampUtc,metrics:metrics(l)})),
+    laps:fit.laps.map(l=>({index:l.lapIndex,...(l.intensity && {intensity:l.intensity}),startUtc:l.startTimestampUtc,endUtc:l.endTimestampUtc,metrics:metrics(l)})),
     sensors:{columns,units:indices.map(i=>units[i]),nativeFields:indices.map(i=>nativeFields[i]),
       nativeUnits:indices.map(i=>nativeUnits[i]),sampleFields:fit.sampleFields?.slice(),samples:fit.samples.map(row=>indices.map(i=>row[i]))},
     coverage:{records:fit.fitRecordCount,nativeLaps:fit.fitLapCount,samplesTruncated:fit.truncated,lapsTruncated:fit.lapsTruncated,

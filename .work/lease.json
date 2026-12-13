@@ -1,19 +1,19 @@
 {
-  "issue": 112,
-  "owner": "codex-d6a7dcb1-3168-4243-a03d-f67ea351ba51",
-  "spec": "f3cfe215ed95b398e3ce16b029ad7d531d0a72a3eadf7d8fd1644bce3bdb5654",
-  "epoch": 2,
+  "issue": 114,
+  "owner": "codex-29a72dc6-3f49-49f2-a202-3673afc5dc90",
+  "spec": "d8631456126f92a423f3ce85cf5cfd87efb3407847d92d0645cb1cbe5efa7802",
+  "epoch": 3,
   "attempts": 1,
   "state": "review",
-  "heartbeat": "2026-12-13T01:41:35.937098+00:00",
-  "expires": "2026-12-13T02:36:35.937098+00:00",
-  "checkpoint": "Correction 1: legacy exclusion labels with punctuation. Reproduced before fix, 32 focused tests, typecheck and whitespace passed. Await current-head CI and review.",
+  "heartbeat": "2026-12-13T13:02:38.599725+00:00",
+  "expires": "2026-12-13T13:57:38.599725+00:00",
+  "checkpoint": "Correction 1: latest manual interval metrics and pinned identity, including overlapping FIT summary precedence. 77 focused tests, typecheck and whitespace passed. Await fresh review.",
   "corrections": [
     {
       "attempt": 1,
-      "reviewedHead": "c92b8462af0ac71f2b2caf0066feb4c9577cc6de",
+      "reviewedHead": "a6d0db94c92e35840fe47b8fd55f4b2f9f26f3eb",
       "findings": [
-        "legacy-context-punctuation-exclusions"
+        "manual-cardio-actuals-missing-metrics"
       ]
     }
   ]

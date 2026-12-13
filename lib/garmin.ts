@@ -231,3 +231,16 @@ export async function getGarminActivityFit(
   const archive = await garminGet(`/download-service/files/activity/${activityId}`, true) as Buffer
   return { activityId, ...decodeGarminFitArchive(archive, everySeconds, maxSamples, startSeconds, lapStartIndex, maxLaps, evidenceFields) }
 }
+
+// One owner-authorized read can span multiple native sample/lap pages.
+// Keep the archive only inside that read, never in a global or persistent cache.
+export function fitPages():typeof getGarminActivityFit {
+  let bytes:Buffer|undefined
+  let id:number|undefined
+  return async (activityId,every=1,count=1000,start=0,lap=0,maxLaps=100,evidence=false)=>{
+    if(!Number.isSafeInteger(activityId)||activityId<=0||id!==undefined&&id!==activityId)throw Error('Invalid activity')
+    id=activityId
+    bytes??=await garminGet(`/download-service/files/activity/${activityId}`,true) as Buffer
+    return {activityId,...decodeGarminFitArchive(bytes,every,count,start,lap,maxLaps,evidence)}
+  }
+}

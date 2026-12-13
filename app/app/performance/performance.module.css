@@ -252,3 +252,43 @@ div.section svg {
   display: inline-flex;
   align-items: center;
 }
+.metric {
+  display: grid;
+  gap: 6px;
+  color: #c3d2c9;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+.metric select {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 8px;
+  border: 1px solid #526b5c;
+  border-radius: 12px;
+  background: #24362e;
+  color: white;
+  font-size: 16px;
+  text-overflow: ellipsis;
+}
+.switcher {
+  min-height: 44px;
+  color: #c9f779;
+  font-size: 14px;
+  margin-bottom: 8px;
+}
+.race {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  gap: 6px;
+  align-items: center;
+  padding: 12px 0;
+  border-bottom: 1px solid #344a40;
+}
+.race span {
+  font-size: 13px;
+  color: #c3d2c9;
+}
+.race b {
+  color: #c9f779;
+}

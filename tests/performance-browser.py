@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as work, socket.socket() as port_socket:
     mode.write_text("complete")
     env = dict(PATH=os.environ["PATH"], HOME=work, AUTH0_DOMAIN="tenant.invalid", AUTH0_CLIENT_ID="synthetic",
                AUTH0_SECRET="ab"*32, AUTH0_CLIENT_SECRET="synthetic", APP_BASE_URL="https://dashboard.invalid",
-               AUTH0_ALLOWED_SUB="synthetic-owner", STUNNA_ENABLED="true", NEXT_TELEMETRY_DISABLED="1",
+               AUTH0_ALLOWED_SUB="synthetic-owner", STUNNA_ENABLED="true", GARMIN_MCP_ENABLED="true", NEXT_TELEMETRY_DISABLED="1",
                UPSTASH_REDIS_KV_REST_API_URL="https://redis.invalid", UPSTASH_REDIS_KV_REST_API_TOKEN="synthetic",
                DASHBOARD_FIXTURE_MODE=str(mode), DATABASE_URL="postgresql://localhost/synthetic")
     server = subprocess.Popen(["node", "--require", "./tests/fixtures/dashboard-provider.cjs", "--require", "./tests/fixtures/performance-pg.cjs",
@@ -76,7 +76,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                     assert bounds[3] == (name == "closed") and bounds[6], bounds
                     if name != "closed":
                         assert bounds[4] <= 1 and bounds[5] <= 1, bounds
-                if width == 402 and name in ("expanded","strength","body"):
+                if width == 402 and name in ("expanded","strength","body","running","cycling","rowing"):
                     page.screenshot(path=output/f"{name}-{width}.png",full_page=True)
                 print(width,name,overflow,flush=True)
             def chart(title,count):
@@ -100,6 +100,26 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 link("Performance")
                 page.get_by_role("link",name="Strength",exact=True).wait_for()
                 shot("landing")
+                link("Cardiovascular")
+                chart("Average speed",5)
+                assert page.get_by_text("Race equivalents").is_visible()
+                assert page.get_by_text("22:00",exact=True).is_visible()
+                assert not page.locator("details").first.evaluate("el=>el.open")
+                shot("running")
+                link("Current block")
+                chart("Average speed",4)
+                link("All history")
+                chart("Average speed",6)
+                link("Four weeks")
+                link("Cycling")
+                chart("1 min power",5)
+                page.get_by_role("button",name="Show power–duration curve").click()
+                chart("Demonstrated capacity",3)
+                shot("cycling")
+                link("Rowing")
+                chart("500 m split",5)
+                shot("rowing")
+                link("Performance")
                 link("Strength")
                 picker=page.locator("button[aria-controls=exercise-list]")
                 picker.wait_for()

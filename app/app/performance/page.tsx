@@ -1,3 +1,5 @@
+import { readCardio } from '@/lib/training/cardio/read'
+import { Cardio } from './cardio'
 import { canonicalKey } from '@/lib/training/identity'
 import { Activity, ArrowLeft, ChevronRight, Dumbbell, HeartPulse, Layers, Scale, Timer } from 'lucide-react'
 import { notFound, redirect } from 'next/navigation'
@@ -22,7 +24,7 @@ const periods = [
 ]
 const sections = [
   ['Strength', Dumbbell, 'strength'],
-  ['Cardiovascular', HeartPulse, null],
+  ['Cardiovascular', HeartPulse, 'cardio'],
   ['Training load', Activity, null],
   ['Recovery', Timer, null],
   ['Body composition', Scale, 'body'],
@@ -77,7 +79,8 @@ function Measurement({
                     {displayDay(points[i].date)} · {points[i].value.toFixed(1)} {unit}
                   </h3>
                   <small>
-                    Recorded {Number(row.value)} {row.unit} · {row.source}{row.review?.anchor==='chicago-noon' && ' · Date only'}
+                    Recorded {Number(row.value)} {row.unit} · {row.source}
+                    {row.review?.anchor === 'chicago-noon' && ' · Date only'}
                   </small>
                 </article>
               ))
@@ -99,13 +102,14 @@ function Measurement({
   )
 }
 
-type Params = { view?: string; range?: string; exercise?: string; variant?: string }
+type Params = { sport?: string; view?: string; range?: string; exercise?: string; variant?: string }
 export default async function Performance({ searchParams }: { searchParams: Promise<Params> }) {
   if (process.env.STUNNA_ENABLED !== 'true') notFound()
   const subject = await getWebSubject()
   if (!subject) redirect('/auth/login?returnTo=%2Fapp%2Fperformance')
   const params = await searchParams
-  const view = params.view === 'body' || params.view === 'strength' ? params.view : ''
+  const sport = params.sport === 'bike' || params.sport === 'row' ? params.sport : 'run'
+  const view = params.view === 'cardio' || params.view === 'body' || params.view === 'strength' ? params.view : ''
   const range = params.range === 'all' || params.range === 'block' ? params.range : 'four'
   const principal = { subject, scopes: ['training.read'] as const, source: 'browser' as const }
   const { block, measurements, exercises, start, today, last, prior } = await readPerformance(
@@ -113,6 +117,10 @@ export default async function Performance({ searchParams }: { searchParams: Prom
     range,
     view,
   )
+  const cardio =
+    view === 'cardio' && (range !== 'block' || block)
+      ? await readCardio(principal, { range, sport }).catch(() => null)
+      : null
   const exercise = typeof params.exercise === 'string' ? canonicalKey(params.exercise) : undefined
   const history =
     view === 'strength' && exercise && exercises.some((m) => m.key === exercise) && (range !== 'block' || block)
@@ -121,6 +129,7 @@ export default async function Performance({ searchParams }: { searchParams: Prom
   const variant = typeof params.variant === 'string' ? params.variant : history?.trends[0]?.id
   function link(destination: string, period = range) {
     const query = new URLSearchParams({ range: period })
+    if (destination === 'cardio') query.set('sport', sport)
     if (destination) query.set('view', destination)
     if (exercise) query.set('exercise', exercise)
     if (variant) query.set('variant', variant)
@@ -148,7 +157,15 @@ export default async function Performance({ searchParams }: { searchParams: Prom
               Performance
             </a>
           )}
-          <h1>{view === 'strength' ? 'Strength' : view === 'body' ? 'Body composition' : 'Performance'}</h1>
+          <h1>
+            {view === 'cardio'
+              ? 'Cardiovascular'
+              : view === 'strength'
+                ? 'Strength'
+                : view === 'body'
+                  ? 'Body composition'
+                  : 'Performance'}
+          </h1>
         </header>
         {!view ? (
           <div className={shell.schedule}>
@@ -206,6 +223,19 @@ export default async function Performance({ searchParams }: { searchParams: Prom
               <section className={shell.empty}>
                 No current strategic block. <a href={link(view, 'all')}>View all history</a>
               </section>
+            ) : view === 'cardio' ? (
+              cardio ? (
+                <Cardio
+                  key={sport + range}
+                  sport={sport}
+                  range={range}
+                  start={cardio.start}
+                  today={cardio.today}
+                  initial={cardio.rows}
+                />
+              ) : (
+                <p role="alert">Cardio evidence unavailable. Check your connection and retry.</p>
+              )
             ) : view === 'body' ? (
               <div className={shell.schedule}>
                 {(['weight', 'waist'] as const).map((kind) => (

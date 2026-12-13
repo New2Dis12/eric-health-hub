@@ -727,3 +727,23 @@ test('picker filters canonical movements while exact and excluded histories rema
   assert.deepEqual(await labels('barbell-row'),['barbell-row','barbell-row-final'])
   assert.deepEqual(await labels('indoor-row'),['indoor-row'])
 })
+
+test('cardio inventory enforces subject and Garmin scope before private reads, omits non-actual benchmarks',async()=>{
+ const {inventory}=await import('../lib/training/cardio/inventory')
+ process.env.GARMIN_MCP_ENABLED='true'
+ const input={startDate:'2026-10-01',endDate:'2026-10-31'}
+ const allowed:TrainingPrincipal={...principal,healthScopes:['garmin.read']}
+ let requests=0
+ const providers={discover:async()=>{requests++;return {rows:[],reason:null}},fullFit:async()=>{throw Error()}}
+ const read=(p:TrainingPrincipal)=>inventory(p,input,()=>database,providers)
+ try{
+ await assert.rejects(read(principal),reject(403))
+ await assert.rejects(read({...allowed,subject:other}),reject(403))
+ await assert.rejects(read({...allowed,scopes:[]}),reject(403))
+ await assert.rejects(inventory(allowed,{...input,detailSession:randomUUID()},()=>database,providers))
+ assert.equal(requests,0)
+ const result=await read(allowed)
+ assert.equal(requests,1)
+ assert.deepEqual(result.imported,[])
+ }finally{delete process.env.GARMIN_MCP_ENABLED}
+})
