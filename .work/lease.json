@@ -1,27 +1,11 @@
 {
-  "issue": 118,
-  "owner": "codex-638a3f44-0b7b-46c9-9ce4-051e30b3f876",
-  "spec": "972efbf8bf2eae2fad0260294d8c6f23067973496ded5274b15425f24d7c0a72",
-  "epoch": 4,
-  "attempts": 2,
-  "state": "review",
-  "heartbeat": "2026-12-14T00:12:34.906925+00:00",
-  "expires": "2026-12-14T01:07:34.906925+00:00",
-  "checkpoint": "Correction 2 restores verified historical native lap aggregates. Targeted parity check, typecheck and private period comparison passed.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "ffcd95d935df96c28fd5ec8c9207a0782dbd048f",
-      "findings": [
-        "combined-device-review-drops-power"
-      ]
-    },
-    {
-      "attempt": 2,
-      "reviewedHead": "442654538e1e68425cd35aab30a9bd37619f9864",
-      "findings": [
-        "imported-steady-run-native-lap-projection-gap"
-      ]
-    }
-  ]
+  "issue": 120,
+  "owner": "codex-ebd5f22f-f6e5-42a3-9023-c0562945fca9",
+  "spec": "11fd8a14d53805e83e9cbe87e2a7a721c5ad51429f7acacc8ea71dfd8e8a9a50",
+  "epoch": 1,
+  "attempts": 0,
+  "state": "in-progress",
+  "heartbeat": "2026-12-14T02:22:15.664667+00:00",
+  "expires": "2026-12-14T03:17:15.664667+00:00",
+  "checkpoint": "Verified approved scope and sole writer. Isolated forward replay only."
 }
