@@ -1,3 +1,4 @@
+import { automaticContext, componentOnly } from './forward'
 import type { reviewedRun } from './native-laps'
 import 'server-only'
 import { type CanonicalActual } from '../canonical'
@@ -520,7 +521,11 @@ export async function readCardio(
     )
       continue
     const parsed = cardioContext.safeParse(s.context)
-    const ctx = parsed.success && parsed.data.sport === sport ? parsed.data : undefined
+    const ctx = parsed.success && parsed.data.sport === sport
+      ? parsed.data
+      : s.context == null && !manual.some((item) => !item.phase || item.phase === 'work')
+        ? automaticContext(s.records, sport, s.notes ?? '')
+        : undefined
     const machine = s.records.some((r) => r.recording?.origin === 'peloton_import')
     const e: Exposure = {
       sport,
@@ -627,6 +632,10 @@ export async function readCardio(
       continue
     }
     fitMetrics(e, s.records, masses, s.notes ?? '', ctx, planned)
+    if (planned && componentOnly(s.snapshot, e.trial?.meters)) {
+      delete e.trial
+      e.notes.push('Recording too short to confirm primary benchmark')
+    }
     apply()
     if (e.setup === 'Unverified setting') e.notes.push('Unknown or conflicting setup')
     if (planned && !e.trial)

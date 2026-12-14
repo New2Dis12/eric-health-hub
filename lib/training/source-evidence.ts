@@ -1,3 +1,4 @@
+import { steadyEvidence } from './cardio/forward'
 import 'server-only'
 import { fullFit } from './cardio/coverage'
 import { demonstrated } from './cardio/windows'
@@ -201,6 +202,8 @@ export function createSourceEvidenceService(database: TrainingDatabase, garmin: 
             const reason = pairRejection(comparison,evidence,live.session,modalities(live.session.prescription_snapshot))
             if (reason) throw new ApiError(409,reason)
           }
+          const steady=steadyEvidence(live.session.prescription_snapshot,evidence)
+          if(steady && Buffer.byteLength(JSON.stringify({...evidence,steady}))<=64000)evidence.steady=steady
           if (command.pairedWithEvidenceId) evidence.match.pairedWithEvidenceId=command.pairedWithEvidenceId
           const remember=async(evidenceId:string,evidenceRevision:number)=>{
             const result={evidenceId,evidenceRevision,actualSessionId:command.sessionId}

@@ -1,3 +1,4 @@
+import { publishingProblem } from './executable'
 import {currentMeasurement,historicalStatus} from './effective-history'
 import 'server-only'
 import {measurementPoint} from './canonical'
@@ -178,6 +179,8 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     return { blockId, plannedSessionIds }
   }
   if (command.operation === 'publish_approved_workout') {
+    const problem = publishingProblem(command.exercises)
+    if (problem) throw new ApiError(400, problem)
     let plannedSessionId = command.plannedSessionId
     if (command.newPlan) {
       if (command.expectedPrescriptionRevision !== 0) throw new ApiError(409, 'New workout must start at revision zero')

@@ -9,6 +9,7 @@ export type SourceEvidence = {
   recordBounds?: {firstUtc: string; lastUtc: string}
   startField?: 'session.startTime' | 'record.timestamp' | null
   // Derived only from verified full-resolution bytes before bounded storage.
+  steady?: {version:1;sport:"run"|"bike"|"row";mainLaps:{sha256:string;indices:number[]}}
   powerWindows?: {sha256:string; windows:{seconds:number;mean:number;start:number}[]}
   subSport?:string; modality: string | null; startUtc: string | null; endUtc: string | null
   summary: SourceMeasurement[]
