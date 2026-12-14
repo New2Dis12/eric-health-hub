@@ -2,10 +2,20 @@
   "issue": 120,
   "owner": "codex-ebd5f22f-f6e5-42a3-9023-c0562945fca9",
   "spec": "11fd8a14d53805e83e9cbe87e2a7a721c5ad51429f7acacc8ea71dfd8e8a9a50",
-  "epoch": 1,
-  "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-14T02:28:36.923481+00:00",
-  "expires": "2026-12-14T03:23:36.923481+00:00",
-  "checkpoint": "Forward correction ready for independent review. Private pipeline and unchanged projection checks passed."
+  "epoch": 2,
+  "attempts": 1,
+  "state": "in-progress",
+  "heartbeat": "2026-12-14T02:33:34.170143+00:00",
+  "expires": "2026-12-14T03:28:34.170143+00:00",
+  "checkpoint": "Reserve #120 correction 1 for sparse legacy segments and timed guidance regression",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "ad87055c7bed52cbf600564e64a4ef57b5fcdcee",
+      "findings": [
+        "legacy-segment-targets-crash",
+        "forward-transition-assertion-conflicts-with-publication-contract"
+      ]
+    }
+  ]
 }
