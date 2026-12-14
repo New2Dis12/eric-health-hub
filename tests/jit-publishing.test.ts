@@ -449,3 +449,10 @@ test('approved strategy revisions, linked week, early close and successor surviv
   assert.equal(next.strategicBlocks.priorCloseout?.strategy.aar,'Synthetic final AAR')
   assert.equal((await db.query('SELECT revision FROM stunna.block_context_revisions WHERE block_id=$1',[blockId])).rows.length,4)
 })
+
+test('both publisher entry points direct logistics to notes without creating a plan',async()=>{
+ const cue={phase:'transition',modality:'other',label:'Acquire GPS outdoors',durationSeconds:null,targets:[],rpe:null}
+ const input=request({operation:'publish_approved_workout',newPlan:{date:'2027-02-15',timeZone:'UTC',kind:'run',purpose:'Synthetic transition'},expectedPrescriptionRevision:0,title:'Test',overview,approvalNote:'Synthetic owner-approved example',exercises:[{...run[0],intervalBlocks:[{repeat:1,segments:[cue,...run[0].intervalBlocks[0].segments]}]}]})
+ await assert.rejects(publisher.publish(owner,asMcp(input) as never),/exercise notes/)
+ await assert.rejects(service.write(owner,input as never),/exercise notes/)
+})

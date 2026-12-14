@@ -4,8 +4,8 @@
   "spec": "11fd8a14d53805e83e9cbe87e2a7a721c5ad51429f7acacc8ea71dfd8e8a9a50",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-14T02:22:15.664667+00:00",
-  "expires": "2026-12-14T03:17:15.664667+00:00",
-  "checkpoint": "Verified approved scope and sole writer. Isolated forward replay only."
+  "state": "review",
+  "heartbeat": "2026-12-14T02:28:36.923481+00:00",
+  "expires": "2026-12-14T03:23:36.923481+00:00",
+  "checkpoint": "Forward correction ready for independent review. Private pipeline and unchanged projection checks passed."
 }

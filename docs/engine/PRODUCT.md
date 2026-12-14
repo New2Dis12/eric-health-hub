@@ -102,3 +102,7 @@ Standalone running, cycling and rowing share a direct prescription view, one edi
 A contiguous movement and variation in one intended execution block has one stable exercise key, one accordion, one Exercise Notes field and an ordered list of independently logged working sets. Differences in load, reps, RPE, duration or rest belong to the sets. Warm-ups stay with the exercise. Preserve distinct variations and intentionally separate blocks in their prescribed order. Historical split exercises retain their original identities, notes and results.
 
 Cardio prescription tables always show Time and Segment. Show a metric column only when at least one displayed segment prescribes a finite numeric target for it. Zero counts as prescribed. Leave individual missing cells blank. Cycling phase cards share the columns prescribed across the ride. Exercise-wide instructions and recorded results retain their own scope.
+
+### Executable work and coaching notes
+
+Publish only owner-approved executable work. Put location changes, device setup, signal acquisition and technique guidance in exercise notes. Preserve physical transitions, timed recovery and structured warmups/cooldowns with their doses. The shared writer rejects instruction-only rows for correction before publication. Older pinned instructions remain intact. Planned effort, session RPE and actual set RPE are distinct. Only confirmed test effort can qualify a prediction.

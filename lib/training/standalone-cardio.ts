@@ -1,3 +1,4 @@
+import { instructionOnly } from './executable'
 import type {SessionSnapshot} from './session'
 
 type Prescription = Pick<SessionSnapshot, 'kind' | 'exercises'>
@@ -19,6 +20,7 @@ export function standaloneCardio(prescription:Prescription|null): Sport|null {
     const blocks = exercise.intervalBlocks ?? []
     if (kind === 'other' && !blocks.some(block=>block.segments.length)) return null
     for (const segment of [...(exercise.warmups ?? []), ...blocks.flatMap(block=>block.segments)]) {
+      if (instructionOnly(segment)) continue
       if (!supported(segment.modality) || segment.strength || (sport && sport !== segment.modality)) return null
       sport = segment.modality
     }
