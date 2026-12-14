@@ -1,3 +1,4 @@
+import type { reviewedRun } from './native-laps'
 import 'server-only'
 import { type CanonicalActual } from '../canonical'
 import type { reviewedPower } from './native-power'
@@ -35,7 +36,9 @@ import { cardioContext, qualify, setting, intent, type Context } from './context
 import { report, reconcile } from './aggregate'
 import type { Rep } from './windows'
 
-type Stored = CanonicalActual & { recording?: ReturnType<typeof reviewedPower> }
+type Stored = CanonicalActual & {
+  recording?: ReturnType<typeof reviewedPower> | ReturnType<typeof reviewedRun>
+}
 type Fact = {
   normalized?: Stored
   source_reference?: string
@@ -138,8 +141,30 @@ export function imported(rows: Fact[], sport: Sport, zone: string) {
     ;(e.actuals ??= []).push({ label: 'Actual ' + f.ordinal + ' · ' + f.context, metrics: f.interval.metrics })
     if (auxiliary || ['mixed', 'partial'].includes(f.cardio?.phase ?? '')) continue
     if (e.setup !== setup) group.conflict = true
-    if (record?.recording && sport === 'bike') {
-      const { source, sha256, windows } = record.recording
+    const native = record?.recording
+    if (
+      native &&
+      'speed' in native &&
+      sport === 'run' &&
+      f.context === 'training' &&
+      f.cardio?.phase === 'steady' &&
+      f.cardio.mainLaps?.sha256 === native.sha256 &&
+      native.used.length &&
+      native.used.every((i) => f.cardio?.mainLaps?.indices.includes(i)) &&
+      positive(native.speed)
+    ) {
+      e.links.push(native.source, native.sha256)
+      add(
+        e,
+        'Aerobic',
+        'Native lap near 140 bpm',
+        native.speed,
+        'm/s',
+        'Measured watch lap aggregate · watch HR 135–145 bpm',
+      )
+    }
+    if (native && 'windows' in native && sport === 'bike') {
+      const { source, sha256, windows } = native
       e.links.push(source, sha256)
       for (const w of windows)
         add(

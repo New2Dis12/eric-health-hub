@@ -4,10 +4,10 @@
   "spec": "972efbf8bf2eae2fad0260294d8c6f23067973496ded5274b15425f24d7c0a72",
   "epoch": 4,
   "attempts": 2,
-  "state": "in-progress",
-  "heartbeat": "2026-12-13T23:59:41.016023+00:00",
-  "expires": "2026-12-14T00:54:41.016023+00:00",
-  "checkpoint": "Reserve correction 2 for imported steady run lap projection",
+  "state": "review",
+  "heartbeat": "2026-12-14T00:12:34.906925+00:00",
+  "expires": "2026-12-14T01:07:34.906925+00:00",
+  "checkpoint": "Correction 2 restores verified historical native lap aggregates. Targeted parity check, typecheck and private period comparison passed.",
   "corrections": [
     {
       "attempt": 1,

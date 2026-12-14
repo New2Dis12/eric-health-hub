@@ -1,4 +1,13 @@
-import { positive, relativePower, rowTimes, type Mass, type Sport, type Trial, actualValues } from './capacity'
+import { timedLap, matchedLap } from './native-laps'
+import {
+  positive,
+  relativePower,
+  rowTimes,
+  type Mass,
+  type Sport,
+  type Trial,
+  actualValues,
+} from './capacity'
 import { aerobic, repeatability, series, type Rep, type Span } from './windows'
 import type { SourceEvidence, SourceMeasurement } from '../source-evidence-models'
 import { setting, qualify, type Context } from './context'
@@ -239,13 +248,7 @@ export function fitMetrics(
         (end > start ? ' · ' + (end - start) + ' s elapsed' : '') +
         (positive(pulse) ? ' · ' + pulse + ' bpm' : ''),
     )
-    if (
-      !(end > start) ||
-      !positive(active) ||
-      Math.abs(active - (end - start)) > 1 ||
-      watch.coverage.lapsTruncated
-    )
-      continue
+    if (!timedLap(start, end, active) || watch.coverage.lapsTruncated) continue
     const dense = !external.coverage.samplesTruncated && external.coverage.sampleIntervalSeconds === 1
     const wattsOrSpeed = dense ? (mean(output, start, end) ?? mean(distance, start, end)) : null
     // A recorded lap mean is an aggregate. Require the same clock on both
@@ -265,17 +268,7 @@ export function fitMetrics(
     const hrOutput = hrPower
       ? ((dense ? mean(hrPower, start, end) : null) ?? (aligned ? get(aligned.metrics, 'avgPowerWatts') : null))
       : measured
-    if (
-      mainLap &&
-      steady &&
-      !paused &&
-      active >= 300 &&
-      positive(pulse) &&
-      Math.abs(pulse - 140) <= 5 &&
-      hrOutput != null &&
-      Number.isFinite(hrOutput) &&
-      hrOutput >= 0
-    ) {
+    if (matchedLap(steady, mainLap, paused, active, pulse, hrOutput)) {
       matchedTime += active
       matchedOutput += hrOutput * active
     }

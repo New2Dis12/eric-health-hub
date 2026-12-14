@@ -582,3 +582,106 @@ test('reviewed native windows require contiguous recorded output and the same de
   assert.equal(r.recordBounds, undefined)
   assert.equal(r.powerWindows, undefined)
 })
+
+test('reviewed historical running laps match the same live aggregate and reject stale evidence', async () => {
+  const { nativeRun, reviewedRun } = await import('../lib/training/cardio/native-laps')
+  const { normalizeActual } = await import('../lib/training/canonical')
+  const sha256 = 'b'.repeat(64)
+  const ctx = {
+    sport: 'run' as const,
+    environment: 'indoor' as const,
+    phase: 'steady' as const,
+    mainLaps: { sha256, indices: [1, 2] },
+  }
+  const r = nativeRun.parse({
+    id: 42,
+    sha256,
+    sport: 'running',
+    origin: 'garmin_device',
+    start: iso(0),
+    elapsed: 1200,
+    timer: 1200,
+    laps: [0, 1, 2, 3].map((index) => ({
+      index,
+      start: iso(index * 300),
+      end: iso(index * 300 + 300),
+      seconds: 300,
+      bpm: 140,
+      mps: index + 1,
+      intensity: index === 1 ? 'warmup' : null,
+    })),
+  })
+  const check = (input: typeof r) => reviewedRun(input, ctx, iso(0), 1200)
+  const projection = check(r)
+  assert.deepEqual(projection.used, [2])
+  assert.equal(projection.speed, 3)
+  for (const change of [
+    { sha256: 'a'.repeat(64) },
+    { timer: 1190 },
+    { laps: r.laps.slice(0, 2) },
+    ...[
+      { bpm: null },
+      { bpm: 146 },
+      { mps: null },
+      { intensity: 'recovery' },
+      { seconds: 299 },
+      { end: iso(895) },
+    ].map((p) => ({ laps: r.laps.map((l) => (l.index === 2 ? { ...l, ...p } : l)) })),
+  ])
+    assert.throws(() => check({ ...r, ...change }))
+  const interval = { rpe: null, metrics: [{ metric: 'duration', unit: 's', value: 1200 }] }
+  const normalized = normalizeActual('run', { ...interval, source: 'user_reported' })
+  assert.ok(normalized?.kind === 'interval')
+  const fact = {
+    id: 'import',
+    at: new Date(start),
+    verification_status: 'verified',
+    normalized: { ...normalized, recording: projection },
+    performance: {
+      version: 'actual-v1',
+      originalKey: 'run',
+      exposure: 'workout',
+      revision: 1,
+      ordinal: 1,
+      anchor: 'recorded',
+      status: 'completed',
+      context: 'training',
+      precision: 'exact',
+      interval,
+      cardio: ctx,
+    },
+  }
+  const rows = imported([fact], 'run', 'UTC')
+  const live: Exposure = {
+    id: 'live',
+    date,
+    at: start,
+    sport: 'run',
+    setup: 'Treadmill',
+    source: 'watch',
+    notes: [],
+    metrics: [],
+  }
+  const watch = recording()
+  watch.contentSha256 = sha256
+  watch.modality = 'run'
+  watch.recording = { origin: 'garmin_device', fitManufacturer: 1, listManufacturer: null }
+  watch.laps = r.laps.map((l) => ({
+    index: l.index,
+    startUtc: l.start,
+    endUtc: l.end,
+    intensity: l.intensity ? 'warmup' : undefined,
+    metrics: ['timerSeconds', 'avgSpeedMetersPerSecond', 'avgHeartRateBpm'].map((field, i) => ({
+      field,
+      value: [l.seconds, l.mps, l.bpm][i],
+      unit: ['s', 'm/s', 'bpm'][i],
+      nativeField: field,
+      nativeUnit: 'native',
+    })),
+  }))
+  fitMetrics(live, [watch], [], '', ctx)
+  const value = (e: Exposure) => e.metrics.find((m) => m.title === 'Native lap near 140 bpm')?.value
+  assert.equal(value(live), 3)
+  assert.equal(value(rows[0]), value(live))
+  assert.equal(value(imported([{ ...fact, verification_status: 'unverified' }], 'run', 'UTC')[0]), undefined)
+})

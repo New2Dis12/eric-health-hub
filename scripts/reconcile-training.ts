@@ -1,3 +1,4 @@
+import { nativeRun, reviewedRun } from '../lib/training/cardio/native-laps'
 import { eventJoin, performed, modality, measurementReview } from '../lib/training/effective-history'
 import { reviewedPower, nativePower } from '../lib/training/cardio/native-power'
 import { normalizeActual } from '../lib/training/canonical'
@@ -68,6 +69,7 @@ const fact = z.discriminatedUnion('kind', [
     at: z.iso.datetime({ offset: true }).optional(),
     confirmed: z.boolean(),
     actual: observation,
+    nativeRun: nativeRun.optional(),
     nativePower: nativePower.optional(),
     independentOf: z.array(z.uuid()).default([]),
   }),
@@ -299,30 +301,51 @@ async function apply(
       f.at ??
       (await tx.query("SELECT ($1::date+time '12:00') AT TIME ZONE 'America/Chicago' AS t", [f.date])).rows[0].t
     check(localTrainingDate(new Date(instant), zone) === f.date, 'Anchor conflicts with athlete date')
-    normalized = normalizeActual(a.originalKey, { ...(a.set ?? a.interval), source: 'user_reported' }, a.equipment)
-    if (f.nativePower) {
+    normalized = normalizeActual(
+      a.originalKey,
+      { ...(a.set ?? a.interval), source: 'user_reported' },
+      a.equipment,
+    )
+    const native = f.nativePower ?? f.nativeRun
+    if (native) {
       check(
         f.confirmed &&
           a.status === 'completed' &&
           a.precision === 'exact' &&
-          a.cardio?.sport === 'bike' &&
-          a.cardio.phase === 'whole' &&
           a.interval &&
           a.context === 'training' &&
-          f.at,
-        'Verified whole ride required',
+          f.at &&
+          a.anchor === 'recorded' &&
+          a.cardio &&
+          !(f.nativePower && f.nativeRun),
+        'Verified recording required',
       )
-      const source = 'garmin:' + f.nativePower.id
+      const projection = normalizeActual(a.originalKey, { ...a.interval, source: 'user_reported' })
+      check(projection?.kind === 'interval', 'Invalid interval')
+      const source = 'garmin:' + native.id
       const duplicate = await tx.query(
         `SELECT b.id FROM stunna.exercise_benchmarks b JOIN stunna.write_requests w ON w.athlete_id=b.athlete_id AND w.idempotency_key=b.id
         WHERE b.athlete_id=$1 AND ${currentBenchmark} AND b.id IS DISTINCT FROM $2 AND
         (w.result#>>'{normalized,recording,source}'=$3 OR w.result#>>'{normalized,recording,sha256}'=$4)`,
-        [athlete, a.supersedes ?? null, source, f.nativePower.sha256],
+        [athlete, a.supersedes ?? null, source, native.sha256],
       )
       check(!duplicate.rows.length, 'Recording already normalized')
-      normalized = {
-        ...normalizeActual(a.originalKey, { ...a.interval, source: 'user_reported' }),
-        recording: reviewedPower(f.nativePower, f.at, a.interval.metrics),
+      if (f.nativeRun) {
+        const linked = await tx.query(
+          `SELECT 1 FROM stunna.source_links l JOIN stunna.source_evidence_revisions e ON e.athlete_id=l.athlete_id AND e.link_id=l.id WHERE l.athlete_id=$1 AND (l.source_id=$2 OR e.evidence->>'contentSha256'=$3) LIMIT 1`,
+          [athlete, String(native.id), native.sha256],
+        )
+        check(!linked.rows.length, 'Already linked recording')
+        normalized = {
+          ...projection,
+          recording: reviewedRun(f.nativeRun, a.cardio, f.at, projection.values.seconds),
+        }
+      } else {
+        check(
+          f.nativePower && a.cardio.sport === 'bike' && a.cardio.phase === 'whole',
+          'Verified whole ride required',
+        )
+        normalized = { ...projection, recording: reviewedPower(f.nativePower, f.at, a.interval.metrics) }
       }
     }
     const key = canonicalKey(a.originalKey)
