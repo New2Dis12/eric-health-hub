@@ -1,4 +1,5 @@
 import {historicalStatus,eventJoin,reviewedSets} from './effective-history'
+import {normalizeActual} from './canonical'
 import {canonicalKey} from './identity'
 import 'server-only'
 import { readSourceResult } from './source-evidence'
@@ -96,5 +97,7 @@ export async function logResult(tx: Queryable, athlete: string, command: LogInpu
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,[id,athlete,command.sessionId,key,item.kind,occurrenceId,ordinal,revision,sessionRevision,JSON.stringify(value),before===null?null:JSON.stringify(before),actor,source,reason])
   if (item.kind==='workout_note') await tx.query('UPDATE stunna.actual_sessions SET notes=$1,revision=$2,updated_at=now() WHERE athlete_id=$3 AND id=$4',[item.notes,sessionRevision,athlete,command.sessionId])
   else await tx.query('UPDATE stunna.actual_sessions SET revision=$1,updated_at=now() WHERE athlete_id=$2 AND id=$3',[sessionRevision,athlete,command.sessionId])
-  return { entryId:id,itemRevision:revision,actualSessionId:command.sessionId,sessionRevision }
+  const movement=occurrence&&snapshot.exercises[occurrence.exercise]
+  const normalized=movement&&'actual' in item?normalizeActual(movement.key,item.actual,movement.equipment):undefined
+  return { entryId:id,itemRevision:revision,actualSessionId:command.sessionId,sessionRevision,normalized }
 }

@@ -12,6 +12,12 @@ export const cardioContext = z.strictObject({
   protocol: z.enum(['race', 'time trial', '20 min FTP test']).optional(),
   setup: z.string().trim().min(1).max(48).optional(),
   grade: z.number().min(-50).max(50).optional(),
+  mainLaps: z
+    .strictObject({
+      sha256: z.string().regex(/^[a-f0-9]{64}$/),
+      indices: z.array(z.int().nonnegative()).min(1).max(100),
+    })
+    .optional(),
   format: z.string().trim().min(1).max(48).optional(),
 })
 export type Context = z.infer<typeof cardioContext>

@@ -3,15 +3,10 @@ import { observation } from './observation'
 import type { TrainingHistoryItem } from './history'
 import { benchmarkPerformance } from './context-models'
 import { intervalActual, strengthActual } from './logging-models'
-import { estimateWorkingSet, selectCurve } from './strength-estimate'
+import { normalizeActual, imperial, type CanonicalActual } from './canonical'
+export { imperial } from './canonical'
 
 export type Point = { date: string; value: number; id: string }
-export function imperial(value: number, unit: string) {
-  if (unit === 'kg') return value / 0.45359237
-  if (unit === 'cm') return value / 2.54
-  return value
-}
-
 export function movementName(key: string) {
   return key
     .split('-')
@@ -96,30 +91,21 @@ function observe(key: string, source: TrainingHistoryItem): Observation {
   ]
     .filter(Boolean)
     .join(' · ')
-  if (reps != null) row.values.reps = reps
-  if (load && load.basis !== 'bodyweight') row.values.load = imperial(load.value, load.unit)
-  const curve = selectCurve(key, d.equipment)
-  const effort =
-    rir != null
-      ? { scale: 'rir' as const, value: rir }
-      : rpe != null && rpeScale
-        ? { scale: rpeScale, value: rpe }
-        : null
-  const estimate = estimateWorkingSet(curve, reps, load, effort)
-  if (rir != null && rpeScale && rpe != null && rir !== 10 - rpe) row.note = 'Conflicting reserve records'
-  else if (!curve) row.note = 'Recorded progression only for this movement'
-  else if (!effort) row.note = 'Set reserve or lifting RPE scale unavailable'
-  else if (!estimate) row.note = 'Outside eligible load, effort or repetition range'
-  else {
-    row.values.estimate = imperial(estimate.value, estimate.load.unit)
+  const saved = d.normalized as CanonicalActual | undefined
+  const fact = saved?.version === 1 && saved.key === key ? saved : normalizeActual(key, set.data, d.equipment)
+  if (fact?.kind !== 'strength_set') return row
+  if (fact.reps != null) row.values.reps = fact.reps
+  if (fact.loadLb != null) row.values.load = fact.loadLb
+  if (fact.estimate) {
+    row.values.estimate = fact.estimate.lb
     row.note =
-      estimate.version +
+      fact.estimate.version +
       ' · ' +
-      estimate.adjustment.effectiveReps +
+      fact.estimate.effectiveReps +
       ' effective reps · ' +
-      row.values.estimate.toFixed(1) +
+      fact.estimate.lb.toFixed(1) +
       ' lb'
-  }
+  } else row.note = fact.reason ?? 'Incomplete set record'
   return row
 }
 
@@ -133,7 +119,8 @@ function excludedContext(details: TrainingHistoryItem['details']) {
   const context = details.performanceContext
   if (context) return context === 'training' ? null : context
   const purpose = String(details.purpose ?? '').trim()
-  const label = /^(?:(?:active|easy|planned|intentional|light|strength|mock|partner|post[- ]event|upper body|lower body|full body)\s+)?(recovery|deload|event|race|competition)\b/i
+  const label =
+    /^(?:(?:active|easy|planned|intentional|light|strength|mock|partner|post[- ]event|upper body|lower body|full body)\s+)?(recovery|deload|event|race|competition)\b/i
   // A legacy title can be followed by punctuation or a free-form qualifier.
   // Keep conditions such as "Recovery permitting" distinct from session titles.
   const condition = /^[\s-]*(?:permit(?:s|ting)?|allows?|dependent|contingent|is|looks|check|status|readiness)\b/i
@@ -205,7 +192,7 @@ function actualRow(key: string, source: TrainingHistoryItem) {
 
 // Group split working sets within the same session and comparable series.
 function exposureOf({ source: { details: d, id } }: Observation) {
-  if (d.exposure) return JSON.stringify(['import', d.exposure])
+  if (d.exposure) return JSON.stringify([d.exposure, 'working sets'])
   return d.sessionId && d.occurrenceId
     ? JSON.stringify([d.sessionId, d.setOrdinal ? 'working sets' : d.occurrenceId])
     : id

@@ -4,7 +4,7 @@ import { ApiError } from '../private-api'
 import type { getGarminActivityFit } from '../garmin'
 import type { SourceEvidence, SourceMeasurement, GarminCandidate, RecordingOrigin } from './source-evidence-models'
 
-export type GarminClient = { list: (limit: number) => Promise<unknown>; fit: (id: number) => ReturnType<typeof getGarminActivityFit> }
+export type GarminClient = { pages?:()=>typeof getGarminActivityFit; list: (limit: number) => Promise<unknown>; fit: (id: number) => ReturnType<typeof getGarminActivityFit> }
 export function garminModality(sport: unknown): string | null {
   return typeof sport === 'string' ? ({ running:'run', treadmill_running:'run', track_running:'run', trail_running:'run',
     cycling:'bike', indoor_cycling:'bike', virtual_ride:'bike', rowing:'row', indoor_rowing:'row' } as Record<string,string>)[sport] ?? null : null

@@ -227,3 +227,42 @@ export function repeatability(reps: Rep[], heart: Span[]) {
     }
   })
 }
+
+export function demonstrated(e: SourceEvidence) {
+  if (e.coverage.samplesTruncated || e.coverage.sampleIntervalSeconds !== 1) {
+    const saved = e.powerWindows
+    if (e.modality !== 'bike' || !saved || saved.sha256 !== e.contentSha256) return []
+    return saved.windows.map((w) => ({
+      ...w,
+      end: w.start + w.seconds,
+      source: e.sourceId,
+      unit: 'W',
+      basis: 'power',
+      meters: undefined,
+      paceSecondsPerKm: undefined,
+    }))
+  }
+  const elapsed = e.summary.find((x) => x.field === 'elapsedSeconds')?.value
+  const timer = e.summary.find((x) => x.field === 'timerSeconds')?.value
+  // Without timer event boundaries we cannot safely locate a recorded pause.
+  if (elapsed != null && timer != null && Math.abs(elapsed - timer) > 0.001) return []
+  const bike = e.modality === 'bike'
+  if (!bike && e.modality !== 'run') return []
+  const speed = series(e, bike ? 'powerWatts' : 'speedMetersPerSecond')
+  const distance = bike ? [] : series(e, 'distanceMeters')
+  return (bike ? [5, 60, 300, 1200] : [60, 300, 600, 1200]).flatMap((seconds) => {
+    const measured = best(speed, seconds)
+    const winner = measured ?? best(distance, seconds)
+    if (!winner || (!bike && winner.mean <= 0)) return []
+    return [
+      {
+        source: e.sourceId,
+        seconds,
+        ...winner,
+        unit: bike ? 'W' : 'm/s',
+        basis: bike ? 'power' : measured ? 'speed' : 'distance delta',
+        ...(!bike && { meters: winner.mean * seconds, paceSecondsPerKm: 1000 / winner.mean }),
+      },
+    ]
+  })
+}
