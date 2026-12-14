@@ -22,13 +22,13 @@ function logistics(label: string) {
 }
 
 function undosed(s: Segment) {
-  return s.durationSeconds == null && !s.targets.some((t) => t.range) && !s.strength && !s.rpe
+  return s.durationSeconds == null && !s.targets?.some((t) => t.range) && !s.strength && !s.rpe
 }
 
 // Legacy snapshots must remain byte-for-byte intact. Ambiguous transitions
 // still prevent single-sport classification.
 export function instructionOnly(s: Segment) {
-  return undosed(s) && !physical(s.label) && logistics(s.label)
+  return typeof s.label === 'string' && undosed(s) && !physical(s.label) && logistics(s.label)
 }
 
 export function publishingProblem(exercises: SessionSnapshot['exercises']) {

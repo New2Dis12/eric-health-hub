@@ -4,10 +4,10 @@
   "spec": "11fd8a14d53805e83e9cbe87e2a7a721c5ad51429f7acacc8ea71dfd8e8a9a50",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-14T02:33:34.170143+00:00",
-  "expires": "2026-12-14T03:28:34.170143+00:00",
-  "checkpoint": "Reserve #120 correction 1 for sparse legacy segments and timed guidance regression",
+  "state": "review",
+  "heartbeat": "2026-12-14T02:34:51.285946+00:00",
+  "expires": "2026-12-14T03:29:51.285946+00:00",
+  "checkpoint": "Correction 1 handles sparse pinned segments and distinguishes timed logistics. Focused tests, typecheck, private pipeline replay and period parity passed.",
   "corrections": [
     {
       "attempt": 1,

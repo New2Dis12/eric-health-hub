@@ -28,8 +28,11 @@ test('legacy cues cannot change primary sport or erase a physical transition', (
   const original = plan(cue, work)
   assert.equal(standaloneCardio(original), 'run')
   assert.ok(publishingProblem(original.exercises))
+  const timedSetup = plan(work, { ...cue, durationSeconds: 90 })
+  assert.equal(standaloneCardio(timedSetup), null)
+  assert.ok(publishingProblem(timedSetup.exercises))
   for (const step of [
-    { ...cue, durationSeconds: 90 },
+    { ...cue, label: 'Walk to next station', durationSeconds: 90 },
     { ...cue, label: 'Carry equipment to next station' },
     segment('work', 600, 'row'),
     segment('recovery', 60, 'other'),
@@ -39,6 +42,15 @@ test('legacy cues cannot change primary sport or erase a physical transition', (
     assert.equal(publishingProblem(mixed.exercises), undefined)
   }
   assert.equal(original.exercises[0].intervalBlocks![0].segments.length, 2)
+})
+test('sparse pinned segments retain sport without manufacturing a dose or changing evidence', () => {
+  const legacy = { ...plan({ modality: 'row' }), kind: 'other' as const }
+  const before = structuredClone(legacy)
+  assert.equal(standaloneCardio(legacy), 'row')
+  assert.equal(steadyEvidence(legacy, { ...watch, modality: 'row' }), undefined)
+  assert.deepEqual(legacy, before)
+  assert.equal(standaloneCardio(plan(work, { modality: 'other' })), null)
+  assert.equal(componentOnly(plan(segment('warmup', 300), { ...work, targets: undefined }), 500), false)
 })
 const iso = (n: number) => new Date(n * 1000).toISOString()
 const watch = {

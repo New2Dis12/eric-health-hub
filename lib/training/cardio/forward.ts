@@ -43,7 +43,7 @@ export function steadyEvidence(snapshot: SessionSnapshot, watch: SourceEvidence)
     return
   const output = sport === 'run' ? 'speed' : 'power'
   if (
-    !work.targets.some((t) => t.range && (t.metric === output || (sport === 'run' && t.metric === 'pace'))) &&
+    !work.targets?.some((t) => t.range && (t.metric === output || (sport === 'run' && t.metric === 'pace'))) &&
     !/\b(steady|conversational|easy|endurance)\b/i.test(snapshot.title + ' ' + work.label)
   )
     return
@@ -124,7 +124,7 @@ export function componentOnly(snapshot: SessionSnapshot | undefined, meters: num
   for (const b of blocks)
     for (const s of b.segments) {
       if (s.phase !== 'work' || s.modality !== 'run') continue
-      const d = s.targets.find((t) => t.metric === 'distance')
+      const d = s.targets?.find((t) => t.metric === 'distance')
       if (d?.range)
         minimum += b.repeat * d.range.min * (d.unit === 'mi' ? 1609.344 : d.unit === 'km' ? 1000 : 1)
     }
