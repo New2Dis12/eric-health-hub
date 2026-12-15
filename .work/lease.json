@@ -4,8 +4,8 @@
   "spec": "3b7534a58f1238838f4f493eab7623d2d6f456418889305ebd125db5dc028615",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-15T11:26:13.990445+00:00",
-  "expires": "2026-12-15T12:21:13.990445+00:00",
-  "checkpoint": "Claim #104 and exclude branch from automatic deployment"
+  "state": "review",
+  "heartbeat": "2026-12-15T11:34:15.279032+00:00",
+  "expires": "2026-12-15T12:29:15.279032+00:00",
+  "checkpoint": "Shared cardio phases, compact single-row cues and incline selection. 64 UI tests, 402px browser, typecheck and optimized build passed."
 }

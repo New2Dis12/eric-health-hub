@@ -246,8 +246,8 @@ for (const modality of ['run','bike','row'] as const) for (const status of ['in_
       }
       try {
         await act(async()=>{tree=create(<WorkoutPlayer workout={session}/>)})
-        if(modality==='bike') assert.equal(tree.root.findAllByType('table').filter(t=>t.props['aria-label']==='Prescribed cycling').length,1)
-        else assert.equal(tree.root.findByProps({role:'table'}).props['data-cardio'],modality)
+        const tableLabel=modality==='bike'?'Prescribed cycling':modality==='run'?'Prescribed running':'Prescribed rowing'
+        assert.equal(tree.root.findAllByType('table').filter(t=>t.props['aria-label']===tableLabel).length,1)
         assert.equal(tree.root.findAllByType('button').some(b=>b.props['aria-controls']),false)
         assert.deepEqual(tree.root.findAllByType('textarea').map(n=>n.props.value),
           [saved.notes])

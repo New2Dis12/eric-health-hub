@@ -258,6 +258,9 @@
 .bikeScroll { width:100%; overflow-x:auto; padding-bottom:6px }
 .bikeLegend { display:block; padding:5px 8px; color:#c9d9ce }
 .bikeGrid td.segmentLabel { white-space:normal; overflow-wrap:anywhere; min-width:4em }
-.bikeGrid td.segmentDetails { white-space:normal; overflow-wrap:anywhere; color:#d4e1d7; padding-inline:6px }
+.player .cueLink { background:transparent; color:#c9f779; text-decoration:underline dotted; text-underline-offset:4px; margin:0; padding:0 2px; font:inherit; min-width:2em; overflow-wrap:anywhere }
+.cue { margin:auto; width:min(20rem,90vw); padding:16px; border:1px solid #496451; border-radius:14px; background:#192b21; color:#f4f7f4; overflow-wrap:anywhere }
+.cue::backdrop { background:#0008 }
 .bikeGrid [data-columns="5"] :is(th,td) { padding:.25em 1.5px .25em 0 }
+.bikeGrid [data-sport="row"][data-columns="5"] :is(th,td) { padding-right:5px }
 .bikeGrid [data-columns="5"] :is(th,td):last-child { padding-right:0 }

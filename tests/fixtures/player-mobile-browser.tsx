@@ -26,7 +26,7 @@ function session(name: string, segment: Segment, finalized = false): WorkoutSess
       exercises: [{
         key: "exercise", name, sets: null, reps: null, durationSeconds: null, target: null, restSeconds: null, notes: null,
         ...(segment.modality === "run" ? { warmups: [{ ...segment, phase: "warmup", durationSeconds: 3540 }] } : {}),
-        intervalBlocks: [{ repeat: 3, segments: [segment, { ...segment, phase: "recovery", durationSeconds: segment.modality === "row" ? 90 : 75, targets: [] }] }],
+        intervalBlocks: [{ repeat: 3, segments: [segment, { ...segment, label: "Easy recovery", phase: "recovery", durationSeconds: segment.modality === "row" ? 90 : 75, targets: [] }] }],
       }],
     },
   };
@@ -166,8 +166,23 @@ if(mode==="wide"){
     target("cycling_cadence","rpm",123.456789,234.567891),target("resistance","%",12.3456789,98.7654321)]
 }
 example.intervalBlocks.push({repeat:1,segments:[{...bike,phase:"cooldown",label:"Gradually ease off",durationSeconds:300,targets:[]}]});
+const sport=query.get("phase");
+const phased=sport==="run" || sport==="row" || sport==="bike";
+const base=sport==="run"?run:sport==="row"?row:bike;
+const preview=session(({run:"Running",row:"Rowing",bike:"Cycling"}[sport??""]??"Cardio")+" intervals",base,query.get("status")==="finalized");
+if(phased){
+  const ex=preview.snapshot!.exercises[0];
+  const easy=sport==="run"?[target("speed","mph",4),target("incline","%",0)]:
+    sport==="row"?[target("stroke_rate","spm",18)]:[target("power","W",100)];
+  ex.warmups=[{...base,label:sport==="run"?"Easy jog":sport==="bike"?"Easy spin":"Easy row",phase:"warmup",durationSeconds:240,targets:easy}];
+  const recovery:Segment={...base,phase:"recovery",label:"Easy recovery",durationSeconds:60,targets:[]};
+  const hard:Segment={...base,label:sport==="bike"?"Hard effort @ 120–160 W · RPE 8":"Hard effort",durationSeconds:120,rpe:{min:7,max:8}};
+  const moderate:Segment={...base,label:"Moderate effort",durationSeconds:90,targets:easy};
+  ex.intervalBlocks=[{repeat:2,segments:[hard,recovery,moderate,recovery]},
+    {repeat:1,segments:[{...base,label:"Ease off",phase:"cooldown",durationSeconds:180,targets:easy}]}];
+}
 createRoot(document.querySelector("#root")!).render(
-  mode?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={sample} data={result(sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout}>
+  mode||phased?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={phased?preview:sample} data={result(phased?preview:sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout}>
     {query.has("player")?<WorkoutPlayer workout={flow} returnHref={"?flow="+query.get("flow")}/>:<SessionStart workoutId={flow.id} prescriptionRevision={1}/>}
   </article></div></main>:<main className={shell.shell}><div className={shell.content}>
     {workouts.map(workout => <article className={shell.workout} key={workout.id}><div className={shell.startArea}>
