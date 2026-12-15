@@ -1,7 +1,7 @@
 "use client";
 import { workingSetLabel } from "@/lib/training/workout-summary";
-import { hasNumericTarget } from "./cardio-target";
-import { CyclingTable } from "./cycling-table";
+import { withoutRpe, hasNumericTarget, enablesColumn, steadyMetrics, formattedTarget, showRange } from "./cardio-target";
+import { CardioPhaseTable } from "./cardio-phase-table";
 import { intent } from "@/lib/training/cardio/context";
 import { standaloneCardio } from "@/lib/training/standalone-cardio";
 import { WorkoutSourceResults } from "./workout-source-results";
@@ -439,9 +439,6 @@ function Note({
     </fieldset>
   );
 }
-const showRange = ({ min, max }: { min: number; max: number }) =>
-  min === max ? String(min) : `${min}–${max}`;
-
 type CardioRow = { label: string; duration: number | null; targets: MetricTarget[] };
 const cardioKinds = ["run", "bike", "row", "ski", "swim"];
 const cardioColumns = {
@@ -465,23 +462,6 @@ function cardioLayout(kind: string, rows: CardioRow[], segments: Segment[]) {
   return "other";
 }
 
-function formattedTarget({ range, unit }: MetricTarget, omitUnit = false) {
-  if (!range) return "";
-  if (unit === "sec/500m") {
-    const splitTime = (seconds: number) => {
-      const [whole, fraction] = String(seconds).split(".");
-      return /^\d+$/.test(whole) && (!fraction || /^\d+$/.test(fraction))
-        ? elapsed(Number(whole)) + (fraction ? `.${fraction}` : "")
-        : null;
-    };
-    const start = splitTime(range.min), end = splitTime(range.max);
-    if (start === null || end === null) return `${showRange(range)} sec/500m`;
-    const split = range.min === range.max ? start : `${start}–${end}`;
-    return omitUnit ? split : `${split} /500m`;
-  }
-  return omitUnit ? showRange(range) : `${showRange(range)}${unit === "%" ? "%" : ` ${unit}`}`;
-}
-
 function CardioRows({ rows, clockStart, intervals, layout }: {
   rows: CardioRow[]; clockStart: number | null; intervals: boolean; layout: keyof typeof cardioColumns;
 }) {
@@ -489,7 +469,7 @@ function CardioRows({ rows, clockStart, intervals, layout }: {
   const numeric = rows.flatMap(row => row.targets.filter(hasNumericTarget));
   const definitions = cardioColumns[layout];
   const columns: {metric: MetricTarget["metric"] | "other"; label: string; weight: number}[] =
-    definitions.filter(([metric]) => numeric.some(t => t.metric === metric))
+    definitions.filter(([metric]) => numeric.some(t => t.metric === metric && enablesColumn(t)))
       .map(([metric, label, weight]) => ({metric, label, weight}));
   const extra = (target: MetricTarget) => !definitions.some(([metric]) => target.metric === metric);
   const [time, segment] = layout === "bike" ? [61, 64] : layout === "row" ? [56, 68] : [1.1, 1.2];
@@ -517,7 +497,7 @@ function CardioRows({ rows, clockStart, intervals, layout }: {
         return (
           <div className={styles.cardioRow} role="row" key={index}>
             <span role="cell" className={styles.clock} aria-label={time ? `${range ? "Planned elapsed range" : "Prescribed segment duration"} ${time}` : undefined}>{time}</span>
-            <span role="cell">{label}</span>
+            <span role="cell">{layout === "other" ? label : withoutRpe(label)}</span>
             {columns.map(({metric}) => <span role="cell" key={metric}>{targets
               .filter(t => hasNumericTarget(t) && (metric === "other" ? extra(t) : t.metric === metric))
               .map(t => metric === "other" ? t.metric.replaceAll("_", " ") + " " + formattedTarget(t)
@@ -587,7 +567,6 @@ export function PlayerView({
   if (!snapshot)
     return <p>Legacy session — prescription not pinned. Read only.</p>;
   const sport=standaloneCardio(snapshot);
-  const bike=sport==="bike";
   const disabled = data.status === "completed";
   const progress=completionSummary(workout,data);
   let clockStart: number | null = 0;
@@ -604,7 +583,7 @@ export function PlayerView({
         <p>{progress.prescribed>0 && <>{progress.recorded} of {progress.prescribed} working sets logged</>}</p>
       </header>
       {noteError && <p role="alert">{noteError}</p>}
-      {bike ? <CyclingTable snapshot={snapshot}/> : !sport && <div className={styles.columnLabels} aria-hidden="true"><span>Exercise</span><span>Sets × reps</span><span>RPE</span><span>✓</span><span /></div>}
+      {sport ? <CardioPhaseTable snapshot={snapshot} sport={sport}/> : <div className={styles.columnLabels} aria-hidden="true"><span>Exercise</span><span>Sets × reps</span><span>RPE</span><span>✓</span><span /></div>}
       {snapshot.exercises.map((exercise, index) => {
         const occurrence = snapshot.occurrences.find(
           (o) => o.exercise === index && o.type === "exercise",
@@ -622,12 +601,7 @@ export function PlayerView({
         const strength = strengthExercise(snapshot.kind, exercise);
         const warmups = exercise.warmups ?? [];
         const blocks = exercise.intervalBlocks ?? [];
-        const steadyTargets = [...(exercise.targets ?? [])];
-        if (exercise.target && (exercise.target.unit === "mph" || exercise.target.unit === "km/h") &&
-            !steadyTargets.some(target => target.metric === "speed" && target.unit === exercise.target?.unit && target.range?.min === exercise.target?.value && target.range?.max === exercise.target?.value)) {
-          steadyTargets.push({ metric: "speed", unit: exercise.target.unit,
-            range: { min: exercise.target.value, max: exercise.target.value } });
-        }
+        const steadyTargets = steadyMetrics(exercise);
         const phaseCount: Record<string, number> = {};
         const intervalRow = (segment: Segment) => {
           const phase = { warmup: "Warm-up", work: "Work", recovery: "Recovery", cooldown: "Cool-down", transition: "Transition" }[segment.phase];
@@ -637,7 +611,7 @@ export function PlayerView({
         };
         const warmupRows = warmups.map(segment => blocks.length ? intervalRow(segment) : segmentRow(segment));
         const steadyRow = { label: exercise.name, duration: exercise.durationSeconds, targets: steadyTargets };
-        const cardioRows = strength && !blocks.length ? [] : [
+        const cardioRows = sport || (strength && !blocks.length) ? [] : [
           ...warmupRows,
           ...(blocks.length ? blocks.flatMap(block =>
             Array.from({ length: block.repeat }, () => block.segments.map(intervalRow)).flat(),
@@ -723,7 +697,7 @@ export function PlayerView({
                 </ol>
               </div>
             )}
-            {!bike && cardioRows.length > 0 && <>
+            {!sport && cardioRows.length > 0 && <>
               {separateWarmups && <CardioRows rows={warmupRows} clockStart={start} intervals={false} layout={warmupLayout} />}
               <CardioRows rows={separateWarmups ? [steadyRow] : cardioRows} clockStart={start}
                 intervals={blocks.length > 0} layout={layout} />

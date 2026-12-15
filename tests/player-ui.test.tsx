@@ -1,4 +1,4 @@
-import { CyclingTable } from "../app/app/cycling-table";
+import { CardioPhaseTable } from "../app/app/cardio-phase-table";
 import React from "react";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -759,13 +759,11 @@ test("steady and interval sections share Time-first headings and accumulate plan
   await act(async () => {
     tree = create(<PlayerView workout={mixed} data={data} busy={false} save={async () => assert.fail("cardio write")} changed={() => {}} />);
   });
-  const rows = tree.root.findAll((node) => node.type === "div" && node.props.className === "cardioRow");
-  const column = rows.map((row) => {
-    const cell = row.children[0];
-    return typeof cell === "string" ? cell : cell.props.children;
-  });
-  assert.deepEqual(column, ["Time", "06:00", "Time", "06:00–07:00", "07:00–07:30", "07:30–08:30", "08:30–09:00"]);
-  assert.equal(rows.flatMap((row) => row.findAllByType("button")).length, 0);
+  const table=tree.root.findByType('table')
+  assert.equal(table.findAllByType('th')[0].children[0], 'Time')
+  assert.deepEqual(table.findByType('tbody').findAllByType('tr').map(r=>r.findAllByType('td')[0].children[0]),
+    ['00:00–06:00','06:00–07:00','07:00–07:30','07:30–08:30','08:30–09:00'])
+  assert.equal(table.findAllByType('button').length,0)
   await act(async () => tree.unmount());
 });
 
@@ -780,7 +778,7 @@ test("rowing has separate targets, exercise notes and exactly one overall note",
     { id: "work-1", exercise: 0, key: exercise.key, type: "interval", block: 0, repeat: 0, segment: 0 },
   ];
   const [work, recovery] = exercise.intervalBlocks![0].segments;
-  Object.assign(work, { modality: "row", durationSeconds: null, targets: [
+  Object.assign(work, { label:"Work", modality: "row", durationSeconds: null, targets: [
     { metric: "distance", unit: "m", range: { min: 400, max: 400 } },
     { metric: "rowing_split", unit: "sec/500m", range: { min: 165.5, max: 175.5 } },
     { metric: "stroke_rate", unit: "spm", range: { min: 20, max: 22 } },
@@ -798,14 +796,14 @@ test("rowing has separate targets, exercise notes and exactly one overall note",
     <PlayerView workout={planned} data={{ ...saved, status }} busy={false}
       save={async () => assert.fail("read-only observation must not write")} changed={() => {}} />;
   await act(async () => { tree = create(view("in_progress")); });
-  const table = tree.root.findByProps({ role: "table" });
-  const rows = table.findAllByProps({ role: "row" }).map(row => row.findAllByType("span").map(cell => cell.props.children));
-  assert.deepEqual(rows, [
-    ["Time", "Segment", "Distance", "SPM", "Split /500m"],
-    ["", "Work 1", "400 m", "20–22", "02:45.5–02:55.5"],
-    ["01:30", "Recovery 1", "", "", ""],
-    ["", "Work 2", "400 m", "20–22", "02:45.5–02:55.5"],
-    ["01:30", "Recovery 2", "", "", ""],
+  const table = tree.root.findByType("table");
+  const rows = table.findAllByType("tr").map(row=>row.findAllByType("td").map(cell=>cell.children.join("")));
+  assert.deepEqual(table.findAllByType("th").map(cell=>cell.children[0]), ["Time","Seg.","Distance","SPM","Split /500m"]);
+  assert.deepEqual(rows.slice(1), [
+    ["—", "W1", "400 m", "20–22", "02:45.5–02:55.5"],
+    ["01:30", "R1", "", "", ""],
+    ["—", "W2", "400 m", "20–22", "02:45.5–02:55.5"],
+    ["01:30", "R2", "", "", ""],
   ]);
   assert.equal(table.findAllByType("button").length, 0);
   assert.match(text(tree), /Workout Notes/);
@@ -814,7 +812,7 @@ test("rowing has separate targets, exercise notes and exactly one overall note",
   assert.equal(tree.root.findAllByType("textarea").at(-1)!.props.value, "Saved overall note");
   await act(async () => tree.update(view("completed")));
   assert.equal(tree.root.findAllByType("fieldset").at(-1)?.props.disabled, true);
-  assert.equal(tree.root.findByProps({ role: "table" }).findAllByType("button").length, 0);
+  assert.equal(tree.root.findByType("table").findAllByType("button").length, 0);
   assert.deepEqual(saved, before);
   await act(async () => tree.unmount());
 });
@@ -1127,12 +1125,12 @@ test("cycling groups contiguous native phases, retaining unknown clocks, instruc
     intervalBlocks:[{repeat:2,segments:[segment('work','First cue',30,'%'),segment('recovery','Ease back',10,'level')]},
       {repeat:1,segments:[segment('transition','Transition cue',null,'%'),segment('work','Second cue',60,'level'),segment('cooldown','Finish',20,'%')]}]}]
   let tree!:ReactTestRenderer
-  await act(async()=>{tree=create(<CyclingTable snapshot={snapshot}/>)})
+  await act(async()=>{tree=create(<CardioPhaseTable sport="bike" snapshot={snapshot}/>)})
   const phases=tree.root.findAllByType('summary').filter(node=>node.findAllByType('strong').length)
   const header=(n:typeof phases[number])=>n.findAllByType('span').map(span=>span.children.filter(c=>typeof c==='string').join('').trim())
   assert.deepEqual(phases.map(n=>n.findByType('strong').children[0]),['Main Set','Transition','Main Set','Cooldown'])
   assert.deepEqual(phases.map(header),[['00:00–01:20','01:20'],['01:20–—','—'],['—–—','01:00'],['—–—','00:20']])
-  assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').filter(r=>r.findAllByType('td').length>1).map(r=>r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','Transition cue','W3','Finish'])
+  assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').filter(r=>r.findAllByType('td').length>1).map(r=>r.findAllByType('td')[1].findAllByType('button')[0]?.children[0] ?? r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','Transition cue','W3','Finish'])
   assert.match(text(tree),/75–86/);assert.doesNotMatch(text(tree),/RPM/);
   assert.match(text(tree),/Second cue/);assert.match(text(tree),/0 level/);assert.match(text(tree),/0 %/)
   await act(async()=>tree.unmount())
@@ -1154,13 +1152,15 @@ test("cycling codes count prescribed work and recovery independently across bloc
   last.targets.push({metric:'speed',unit:'km/h',range:{min:17,max:19}},{metric:'cycling_cadence',unit:'rpm',range:null})
   const original=structuredClone(snapshot)
   let tree!:ReactTestRenderer
-  await act(async()=>{tree=create(<CyclingTable snapshot={snapshot}/>)})
+  await act(async()=>{tree=create(<CardioPhaseTable sport="bike" snapshot={snapshot}/>)})
   const tbody=tree.root.findByType('tbody')
   const dataRows=tbody.findAllByType('tr').map(tr=>tr.findAllByType('td')).filter(cells=>cells.length>1)
-  assert.deepEqual(dataRows.map(cells=>cells[1].children[0]),['H1','R1','M2','R2','W3'])
-  assert.equal(dataRows[4][1].props['aria-label'],'W3 · '+label)
-  const cue=tbody.findByProps({id:dataRows[4][1].props['aria-describedby']})
-  assert.equal(cue.children.join(''),label+' · speed 17–19 km/h · cycling cadence Unspecified rpm · RPE 0–2')
+  assert.equal(tbody.findAllByType('tr').length,5)
+  assert.deepEqual(dataRows.map(cells=>cells[1].findAllByType('button')[0]?.children[0] ?? cells[1].children[0]),['H1','R1','M2','R2','W3'])
+  const button=tbody.findByType('button')
+  const cue=tree.root.findByProps({id:button.props.popoverTarget})
+  assert.equal(cue.findByType('p').children.join(''),label+' · speed 17–19 km/h · cycling cadence Unspecified rpm')
+  assert.doesNotMatch(text(tree),/RPE/)
   assert.equal(tbody.findAllByType('td').filter(td=>td.children.join('')==='123').length,5)
   assert.match(text(tree),/H = Hard · R = Recovery · M = Moderate · W = Work/)
   assert.doesNotMatch(text(tree),/Segment instructions/)
@@ -1180,7 +1180,9 @@ test("cardio columns use only finite pinned row targets across modalities and se
   const cases: [Segment["modality"] | "swim", Target[], string[], string[]][] = [
     ["run", [speed], ["Speed (mph)"], ["6–7"]],
     ["run", [pace], ["Pace"], ["540 sec/mi"]],
-    ["run", [incline], ["Incline"], ["0%"]],
+    ["run", [incline], [], []],
+    ["run", [speed, incline], ["Speed (mph)"], ["6–7"]],
+    ["run", [{...incline,range:{min:0,max:2}}], ["Incline"], ["0–2%"]],
     ["run", [speed,{...speed,unit:"km/h"},pace,distance], ["Speed","Pace","Target"], ["6–7 mph · 6–7 km/h","540 sec/mi","distance 400 m"]],
     ["run", [{...speed,range:null}], [], []],
     ["row", [distance], ["Distance"], ["400 m"]],
@@ -1217,3 +1219,85 @@ test("cardio columns use only finite pinned row targets across modalities and se
     }
   }
 });
+
+test("running uses one grade decision across repeated blocks and preserves missing versus zero", async()=>{
+  const snapshot=structuredClone(workout.snapshot!)
+  snapshot.kind="run"
+  const exercise=snapshot.exercises[1]
+  snapshot.exercises=[exercise]
+  const [work,rest]=exercise.intervalBlocks![0].segments
+  const grade=(min:number,max=min)=>({metric:'incline' as const,unit:'%' as const,range:{min,max}})
+  exercise.warmups=[{...work,phase:'warmup',label:'Easy jog',targets:[grade(0)]}]
+  exercise.intervalBlocks!.push({repeat:1,segments:[{...work,phase:'cooldown',label:'Ease off',targets:[]}]})
+  work.label='Hard effort · RPE 7–8'
+  work.rpe={min:7,max:8}
+  rest.durationSeconds=null
+  for(const target of [undefined,grade(0),grade(0,2),grade(-1,0)]){
+    work.targets=target?[target]:[]
+    const original=structuredClone(snapshot)
+    const show=target && (target.range.min!==0 || target.range.max!==0)
+    let tree!:ReactTestRenderer
+    await act(async()=>{tree=create(<CardioPhaseTable sport="run" snapshot={snapshot}/>)})
+    const tables=tree.root.findAllByType('table')
+    assert.equal(tables.length,3)
+    for(const table of tables)assert.deepEqual(table.findAllByType('th').map(c=>c.children[0]),show?['Time','Seg.','Incline']:['Time','Seg.'])
+    const cells=tables.map(t=>t.findByType('tbody').findAllByType('tr').map(r=>r.findAllByType('td').map(c=>c.children.join(''))))
+    assert.deepEqual(cells.map(rows=>rows.length),[1,4,1])
+    if(show){
+      assert.equal(cells[0][0][2],'0%')
+      assert.equal(cells[1][0][2],target.range.min===0?'0–2%':'-1–0%')
+      assert.equal(cells[1][1][2],'')
+      assert.equal(cells[2][0][2],'')
+    }
+    assert.equal(cells[1][2][0],'01:00')
+    assert.doesNotMatch(text(tree),/RPE|Hard effort/)
+    assert.deepEqual(snapshot,original)
+    await act(async()=>tree.unmount())
+  }
+})
+
+test('steady cardio keeps single speed targets and zero values, with one truthful card',async()=>{
+  for(const sport of ['run','bike','row'] as const){
+    const snapshot=structuredClone(workout.snapshot!)
+    snapshot.kind=sport
+    const exercise=snapshot.exercises[1]
+    snapshot.exercises=[exercise]
+    delete exercise.intervalBlocks
+    exercise.target=sport==='run'?{value:5,unit:'mph'}:null
+    exercise.targets=[sport==='run'?{metric:'speed',range:{min:5,max:5},unit:'mph'}:
+      sport==='bike'?{metric:'power',unit:'W',range:{min:0,max:0}}:{metric:'stroke_rate',unit:'spm',range:{min:0,max:0}}]
+    let tree!:ReactTestRenderer
+    await act(async()=>{tree=create(<CardioPhaseTable sport={sport} snapshot={snapshot}/>)})
+    assert.equal(tree.root.findByType('summary').findByType('strong').children[0],{run:'Steady Run',row:'Steady Row',bike:'Steady Ride'}[sport])
+    const cells=tree.root.findByType('tbody').findByType('tr').findAllByType('td')
+    assert.equal(cells[2].children[0],sport==='run'?'5':'0')
+    await act(async()=>tree.unmount())
+  }
+})
+
+test('compact codes omit duplicate targets without losing qualifications or additional metrics',async()=>{
+  const snapshot=structuredClone(workout.snapshot!)
+  const exercise=snapshot.exercises[1]
+  snapshot.exercises=[exercise]
+  const step=exercise.intervalBlocks![0].segments[0]
+  step.modality='bike'
+  step.targets=[{metric:'power',unit:'W',range:{min:200,max:200}}]
+  exercise.intervalBlocks=[{repeat:1,segments:[
+    {...step,label:'Hard effort @ 200 W · RPE 8'},
+    {...step,label:'Easy recovery',phase:'recovery'},
+    {...step,label:'Moderate effort (200 watts)'},
+    {...step,label:'Stay below 200 W if cadence drops'},
+    {...step,label:'Work at 210 W'},
+    {...step,label:'Work',targets:[...step.targets,{metric:'distance',unit:'km',range:{min:2,max:2}}]},
+  ]}]
+  const before=structuredClone(snapshot)
+  let tree!:ReactTestRenderer
+  await act(async()=>{tree=create(<CardioPhaseTable snapshot={snapshot} sport="bike"/>)})
+  const tbody=tree.root.findByType('tbody')
+  assert.equal(tbody.findAllByType('tr').length,6)
+  assert.deepEqual(tbody.findAllByType('button').map(button=>button.children[0]),['W3','W4','W5'])
+  assert.deepEqual(tree.root.findAllByType('p').map(p=>p.children[0]),['Stay below 200 W if cadence drops','Work at 210 W','distance 2 km'])
+  assert.doesNotMatch(text(tree),/RPE|Hard effort|Easy recovery|Moderate effort/)
+  assert.deepEqual(snapshot,before)
+  await act(async()=>tree.unmount())
+})

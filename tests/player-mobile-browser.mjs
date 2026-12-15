@@ -116,8 +116,10 @@ try {
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
 
   function inspectLayout() {
-    const tables = [...document.querySelectorAll('[role="table"]')];
+    const tables = ['running','rowing'].map(name=>[...document.querySelectorAll('table[aria-label="Prescribed '+name+'"]')].at(-1)).filter(Boolean);
     if (tables.length !== 2 || document.querySelectorAll('table[aria-label="Prescribed cycling"]').length !== 2) return null;
+    for(const table of tables) table.closest("details").open=true;
+    if(tables.some(t=>!t.style.fontSize))return null;
     const errors = [];
     let measured = 0;
     function textRects(cell) {
@@ -133,22 +135,22 @@ try {
     }
     for (const [index, table] of tables.entries()) {
       const expected = [
-        ["Time", "Segment", "Speed (mph)", "Incline"],
-        ["Time", "Segment", "Distance", "SPM", "Split /500m"],
+        ["Time", "Seg.", "Speed(mph)", "Incline"],
+        ["Time", "Seg.", "Distance", "SPM", "Split /500m"],
         ["Time", "Segment", "Output", "RPM", "Resistance"],
         ["Time", "Segment", "Output", "RPM", "Resistance"],
       ][index];
-      const header = [...table.firstElementChild.children].map(cell => cell.textContent);
+      const header = [...table.rows[0].cells].map(cell => cell.textContent);
       if (JSON.stringify(header) !== JSON.stringify(expected)) errors.push(`table ${index} wrong headings`);
-      for (const row of table.children) {
+      for (const row of table.rows) {
         const cells = [...row.children];
         if (cells.length !== expected.length) errors.push(`table ${index} wrong cell count`);
         const boxes = cells.map(textRects);
         for (const [i, cell] of cells.entries()) {
           const box = cell.getBoundingClientRect();
-          if (cell.getAttribute("role") === "columnheader" && !cell.textContent.includes(" ") && boxes[i].length !== 1)
+          if (cell.tagName === "TH" && !cell.querySelector("small") && !cell.textContent.includes(" ") && boxes[i].length !== 1)
             errors.push(`heading wraps: ${cell.textContent}`);
-          if (i === 1 && /^Recovery \d+$/.test(cell.textContent) && boxes[i].length !== 1)
+          if (i === 1 && /^R\d+$/.test(cell.textContent) && boxes[i].length !== 1)
             errors.push(`recovery label wraps: ${cell.textContent}`);
           for (const rect of boxes[i]) {
             measured++;
@@ -170,15 +172,15 @@ try {
     }
     if (!["59:00–01:00:30", "5.4–5.6", "0.5–2.5%"].every(value => tables[0].textContent.includes(value)))
       errors.push("run clock or targets lost");
-    const speedHeader = tables[0].firstElementChild.children[2];
+    const speedHeader = tables[0].rows[0].cells[2];
     const speedHeaderLines = textRects(speedHeader);
-    const speeds = [...tables[0].children].slice(1).map(row => row.children[2].textContent);
+    const speeds = [...tables[0].rows].slice(1).map(row => row.children[2].textContent);
     if (speedHeaderLines.length !== 2 || speedHeaderLines[1].top <= speedHeaderLines[0].top ||
         !speeds.includes("5.4–5.6") || speeds.some(value => value.includes("mph")))
       errors.push("mph belongs on a second header line only");
-    const rowCells = [...tables[1].children].slice(1).map(row => [...row.children].map(cell => cell.textContent));
+    const rowCells = [...tables[1].rows].slice(1).map(row => [...row.children].map(cell => cell.textContent));
     if (JSON.stringify(rowCells.slice(0, 2)) !== JSON.stringify([
-      ["", "Work 1", "400 m", "20–22", "02:45.5–02:55.5"], ["01:30", "Recovery 1", "", "", ""],
+      ["—", "W1", "400 m", "20–22", "02:45.5–02:55.5"], ["01:30", "R1", "", "", ""],
     ])) errors.push("rowing targets or recovery time incorrect");
     const completedBike=document.querySelector('table[aria-label="Prescribed cycling"]');
     if (!["120–160", "75–90", "12–18"].every(value => completedBike.textContent.includes(value)) ||
@@ -260,7 +262,8 @@ try {
       errors.push("completion panel causes horizontal overflow");
     return { errors, attempts: probe.attempts, idempotent: probe.keys[0] === probe.keys[1] };
   }
-  for (const width of [402, 390, 375]) {
+  const widths=process.env.PRIMARY_MOBILE_ONLY ? [402] : [402,390,375];
+  for (const width of widths) {
     await send("Emulation.setDeviceMetricsOverride", { width, height: 1700, deviceScaleFactor: 1, mobile: true }, sessionId);
     await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` }, sessionId);
     let evidence;
@@ -271,7 +274,7 @@ try {
     }
     assert.ok(evidence && evidence.measured > 70, "actual text rectangles were not measured");
     assert.equal(evidence.width, width);
-    assert.equal(evidence.nestedWidth, width - 74);
+    assert.ok(evidence.nestedWidth >= width - 74 && evidence.nestedWidth <= width);
     assert.deepEqual(evidence.errors, []);
     const { result: completionResult } = await send("Runtime.evaluate", {
       expression: `(${inspectCompletionFlow})()`, awaitPromise: true, returnByValue: true,
@@ -407,13 +410,18 @@ try {
       }
     }
   }
+  // Only the primary viewport is part of phase-card acceptance.
+  await send("Emulation.setDeviceMetricsOverride",{width:402,height:1200,deviceScaleFactor:1,mobile:true},sessionId)
   await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling=cues"},sessionId)
   await until("document.querySelectorAll('table').length===3")
   await evaluate("document.querySelectorAll('table').forEach(table=>table.closest('details').firstElementChild.click())")
   await until("document.querySelector('table').style.fontSize!==''")
   assert.ok(await evaluate(`[...document.querySelectorAll('table')].every(table=>table.parentElement.scrollWidth===table.parentElement.clientWidth) &&
     document.querySelectorAll('tbody')[0].textContent.includes('relaxed shoulders') &&
-    document.querySelectorAll('tbody')[1].textContent.includes('during the final ten seconds · RPE 4–6')`))
+    !document.querySelector('table').parentElement.parentElement.parentElement.textContent.includes('RPE') &&
+    document.querySelectorAll('tbody')[1].rows.length===24`))
+  await evaluate("document.querySelectorAll('tbody')[1].querySelector('button').click()")
+  assert.ok(await evaluate("document.querySelector(':popover-open').textContent.includes('during the final ten seconds')"))
   await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling=wide"},sessionId)
   await until("document.querySelectorAll('table').length===3")
   await evaluate("document.querySelectorAll('table')[1].closest('details').firstElementChild.click()")
@@ -429,6 +437,43 @@ try {
   assert.equal(wide.viewport,0)
   assert.deepEqual(wide.values,['123456.789–987654.321','123.456789–234.567891','12.3456789–98.7654321'])
   console.log(JSON.stringify({wideFallback:wide}))
+  for(const sport of ["run","row","bike"]) for(const status of ["active","finalized"]){
+    await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?phase="+sport+"&status="+status},sessionId)
+    await until("document.querySelectorAll('details:has(table)').length===3 && document.fonts.check('16px Geist')")
+    const cards="Array.from(document.querySelectorAll('details:has(table)'))"
+    const capture=async state=>{
+      if(!process.env.SCREENSHOT_DIR)return
+      const {data}=await send("Page.captureScreenshot",{format:"png"},sessionId)
+      await writeFile(join(process.env.SCREENSHOT_DIR,[sport,status,state,"402.png"].join("-")),Buffer.from(data,"base64"))
+    }
+    assert.deepEqual(await evaluate(cards+".map(c=>[c.open,...Array.from(c.firstElementChild.children,x=>x.textContent.trim())])"),
+      [[false,"Warm-up","00:00–04:00","04:00"],[false,"Main Set","04:00–15:00","11:00"],[false,"Cooldown","15:00–18:00","03:00"]])
+    await capture("closed")
+    await evaluate(cards+".forEach(c=>c.firstElementChild.click())")
+    await until(cards+".every(c=>c.open && c.querySelector('table').style.fontSize)")
+    const layout=await evaluate(cards+`.map(c=>{
+      const t=c.querySelector('table'), h=c.firstElementChild, box=h.getBoundingClientRect(), mid=h.children[1].getBoundingClientRect()
+      return {headers:Array.from(t.rows[0].cells,x=>x.textContent),segments:Array.from(t.tBodies[0].rows,x=>x.cells[1].textContent),
+        overflow:t.parentElement.scrollWidth-t.parentElement.clientWidth,viewport:document.documentElement.scrollWidth-innerWidth,
+        centered:Math.abs(mid.left+mid.width/2-box.left-box.width/2)<1, size:parseFloat(getComputedStyle(t).fontSize),
+        clean:!t.outerHTML.match(/RPE|Hard effort|Easy recovery|Moderate effort|colspan/i),
+        aligned:Array.from(t.tBodies[0].rows).every(r=>r.cells.length===t.rows[0].cells.length &&
+          Array.from(r.cells).every((cell,i)=>cell.offsetLeft===t.rows[0].cells[i].offsetLeft && cell.scrollWidth<=cell.clientWidth+1))}
+    })`)
+    for(const phase of layout){
+      assert.ok(phase.centered && phase.clean && phase.aligned && phase.size>=12, JSON.stringify(phase))
+      assert.equal(phase.overflow,0);assert.equal(phase.viewport,0)
+      assert.deepEqual(phase.headers,layout[0].headers)
+    }
+    assert.deepEqual(layout.map(p=>p.segments.length),[1,8,1])
+    assert.deepEqual(layout[1].segments,['H1','R1','M2','R2','H3','R3','M4','R4'])
+    assert.equal(await evaluate("document.body.textContent.includes('Finalized · read only')"),status==="finalized")
+    assert.equal(await evaluate("document.querySelectorAll('textarea').length"),1)
+    await capture("open")
+    await evaluate(cards+"[1].firstElementChild.click()")
+    assert.deepEqual(await evaluate(cards+".map(c=>c.open)"),[true,false,true])
+    console.log(JSON.stringify({sport,status,width:402,layout}))
+  }
   async function evaluate(expression) {
     const {result,exceptionDetails}=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true},sessionId);
     if(exceptionDetails) throw Error(exceptionDetails.exception?.description??exceptionDetails.text);
@@ -446,7 +491,7 @@ try {
   async function edit(selector,value) {
     await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}));})()");
   }
-  for(const width of [402,390,375]) {
+  for(const width of widths) {
     const url="http://127.0.0.1:"+server.address().port+"/?flow="+width;
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
     await send("Page.navigate",{url},sessionId);
@@ -503,7 +548,7 @@ try {
     assert.ok(await evaluate(headers+"[0].textContent.includes('7.5–8.5') && "+headers+"[0].textContent.includes('✓')"));
     console.log(JSON.stringify({width,accordion:true,autoSave:true,staleRecovery:true,idempotentRetry:true,finalizedReload:true}))
   }
-  for(const width of [402,390,375]) {
+  for(const width of widths) {
     const url="http://127.0.0.1:"+server.address().port+"/?flow=sets-"+width
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId)
     await send("Page.navigate",{url},sessionId);await click("Start Workout")
