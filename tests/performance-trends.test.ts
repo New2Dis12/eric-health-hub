@@ -197,3 +197,31 @@ test('classify the exposure once, never infer effort or exclude development base
     if (eligible) assert.equal(series.baseline?.id, 'prior')
   }
 })
+
+test('legacy incline receipts recover only eligible general estimates without changing historical evidence', async () => {
+  const { selectCurve } = await import('../lib/training/strength-estimate')
+  const key = 'incline-barbell-press'
+  assert.equal(selectCurve(key, undefined), 'general')
+  assert.equal(selectCurve('bench-press', 'Barbell'), 'bench')
+  for (const other of ['incline-dumbbell-press', 'incline-press', 'machine-incline-press'])
+    assert.equal(selectCurve(other, undefined), null)
+  const old = set('old', 'one', '2026-01-01', 100)
+  delete old.details.equipment
+  old.details.normalized = { version: 1, kind: 'strength_set', key, estimate: null,
+    reason: 'Recorded progression only for this movement' }
+  const unchanged = structuredClone(old)
+  const next = set('new', 'two', '2026-02-01', 110)
+  const [series] = strengthTrends(key, [next, old], '2026-01-15')
+  assert.equal(series.metric, 'estimate')
+  assert.equal(series.baseline?.id, 'old')
+  assert.equal(series.points.length, 1)
+  assert.deepEqual(old, unchanged)
+  const angled = (variant: string) => ({ ...old, details: { ...old.details, variant } })
+  assert.equal(strengthTrends(key, [old, angled('30 degrees'), angled('45 degrees')]).length, 3)
+  for (const details of [{ equipment: 'Machine' }, { equipment: 'Dumbbell' },
+    { actual: { ...old.details.actual as object, rpe: null } },
+    { actual: { ...old.details.actual as object, reps: 11 } }]) {
+    const [limited] = strengthTrends(key, [{ ...old, details: { ...old.details, ...details } }])
+    assert.notEqual(limited.metric, 'estimate')
+  }
+})

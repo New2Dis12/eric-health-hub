@@ -30,7 +30,7 @@ export function loadFraction(model:Curve, reps:number) {
   return null
 }
 
-const compound = new Set(['back-squat','barbell-back-squat','front-squat','barbell-front-squat','standing-overhead-press',
+const compound = new Set(['incline-barbell-press','back-squat','barbell-back-squat','front-squat','barbell-front-squat','standing-overhead-press',
   'standing-barbell-overhead-press','barbell-overhead-press','barbell-row','romanian-deadlift','barbell-romanian-deadlift',
   'conventional-deadlift','barbell-deadlift','barbell-hip-thrust'])
 export function selectCurve(key:string,equipment:unknown):Curve|null {

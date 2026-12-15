@@ -18,6 +18,8 @@ The HTTP training service already records weight and waist observations. The MCP
 
 ## Data foundation and private reconciliation (#108)
 
+Use `incline-barbell-press` for Incline Bench Press. Its estimated 1RM uses the general compound curve with the existing working-set eligibility rules. Preserve known angles in `variant`. Keep unspecified incline presses and other equipment separate.
+
 Use `bench-press` for flat barbell Bench Press. Reviewed aliases including `barbell-bench-press` are enumerated in lib/training/identity.ts. New publications normalize them and history searches the group by default. Pass `exactKey: true` to restrict results to the pinned spelling. Preserve different mechanical movements with distinct keys. Supply the equipment, actual load basis and a stable `variant` for setup differences such as unilateral or travel equipment. Keep free-form descriptions out of identity. Use `performanceContext` for race/event and recovery work. Do not pool candidate aliases until the owner confirms them.
 
 Save actuals on the correct occurrence and ordinal. Only supply lifting RPE scale when confirmed. A documented last-set RPE belongs on that ordinal alone. Session, exercise and interval efforts are separate evidence. Historical status overrides describe analytical eligibility while the original session receipt remains available in saved results. Check `historicalStatus` when present. An incomplete, missed or rest session cannot establish a performance point. Use the existing owner-confirmed `record_body_measurement` tool and verify the returned ID, time, zone, value and unit for each check-in. Do not leave measurements solely in conversation.
