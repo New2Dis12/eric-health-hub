@@ -1,5 +1,5 @@
 import { withoutRpe, enablesColumn, formattedTarget, hasNumericTarget, steadyMetrics } from './cardio-target'
-import { useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SessionSnapshot } from '@/lib/training/session'
 import type { MetricTarget, Segment } from '@/lib/training/context-models'
 import { durationClock } from '@/lib/training/duration'
@@ -39,8 +39,50 @@ const headings: Record<Metric, string> = {
 }
 type Step = Pick<Segment, 'phase' | 'label' | 'durationSeconds' | 'targets'>
 type Block = NonNullable<SessionSnapshot['exercises'][number]['intervalBlocks']>[number]
-type Row = Step & { block?: Block; ordinal: number; start: number | null; end: number | null }
+type Row = Step & {
+  timing?: string
+  block?: Block
+  ordinal: number
+  start: number | null
+  end: number | null
+}
 type Section = { name: string; rows: Row[]; duration: number | null }
+
+// A clock-shaped string can also describe a pace or an instruction. Only
+// discard a standalone annotation matching BOTH endpoints of this occurrence.
+const clockToken =
+  /(?<![\d.])(?<!\d:)((?:\d+\s*:\s*)?\d+\s*:\s*[0-5]\d)\s*[-–—]\s*((?:\d+\s*:\s*)?\d+\s*:\s*[0-5]\d)(?!\d|[.:]\d)/
+function clockSeconds(value: string) {
+  const parts = value.split(':').map(Number)
+  if (parts.length === 3 && parts[1] >= 60) return null
+  return parts.reduce((total, part) => total * 60 + part, 0)
+}
+
+function runningAction(label: string, start: number | null, end: number | null) {
+  const match = clockToken.exec(label)
+  if (!match) return { label }
+  const left = label.slice(0, match.index).trimEnd()
+  const right = label.slice(match.index + match[0].length).trimStart()
+  const wrapped = left.endsWith('(') && right.startsWith(')')
+  const before = wrapped ? left.slice(0, -1).trimEnd() : left
+  const after = wrapped ? right.slice(1).trimStart() : right
+  const ambiguous =
+    /(?:@|\b(?:at|from|until|during|for|between|pace|split|target|hold|last|first))[\s:;,·|=–—-]*$/i.test(before) ||
+    /^[\s:;,·|–—-]*(?:\/|per\b|min\b|minutes?\b|pace\b|split\b|seconds?\b)/i.test(after) ||
+    clockToken.test(before) ||
+    clockToken.test(after)
+  const isolated =
+    wrapped ||
+    (!before && (!after || /^(?:\s|[:;,·|–—-])/.test(label.slice(match[0].length)))) ||
+    (!after && /[\s:;,·|–—-]$/.test(label.slice(0, match.index)))
+  if (!isolated || ambiguous) return { label: '', timing: label }
+  const action = [before.replace(/[\s:;,·|–—-]+$/, ''), after.replace(/^[\s:;,·|–—-]+/, '')]
+    .filter(Boolean)
+    .join(' ')
+  if (start === null || end === null || clockSeconds(match[1]) !== start || clockSeconds(match[2]) !== end)
+    return { label: action, timing: label }
+  return { label: action }
+}
 
 function sectionsOf(snapshot: SessionSnapshot, sport: Sport) {
   const sections: Section[] = []
@@ -82,7 +124,9 @@ function sectionsOf(snapshot: SessionSnapshot, sport: Sport) {
       counts[step.phase] = ordinal
       const start: number | null = clock
       clock = start !== null && step.durationSeconds !== null ? start + step.durationSeconds : null
-      section.rows.push({ ...step, label: segmentLabel(step), block, ordinal, start, end: clock })
+      const label = segmentLabel(step)
+      const action = sport === 'run' ? runningAction(label, start, clock) : { label }
+      section.rows.push({ ...step, ...action, block, ordinal, start, end: clock })
       section.duration =
         section.duration !== null && step.durationSeconds !== null
           ? section.duration + step.durationSeconds
@@ -157,12 +201,62 @@ function routine(phase: Step['phase'], label: string) {
 }
 
 type Column = { metric: Metric; unit?: string }
+// Closed disclosures have no table geometry. Measure their full text in a
+// temporary hidden copy at the normal font size, without opening a card or
+// disturbing keyboard focus. Every Main Set must fit before any use full names.
+function useRunningLabels(sport: Sport, sections: Section[]) {
+  const grid = useRef<HTMLDivElement>(null)
+  const [full, setFull] = useState(false)
+  useLayoutEffect(() => {
+    const root = grid.current
+    if (sport !== 'run' || !root) return
+    let active = true
+    let lastWidth = -1
+    const measure = () => {
+      if (!active || !root.clientWidth) return
+      lastWidth = root.clientWidth
+      const tables = Array.from(root.querySelectorAll<HTMLTableElement>('table[data-run-main]'))
+      const fits =
+        tables.length > 0 &&
+        tables.every((table) => {
+          const width = table.closest('details')!.clientWidth
+          const probe = table.cloneNode(true) as HTMLTableElement
+          probe.style.cssText = 'position:absolute;visibility:hidden;font-size:16px;width:' + width + 'px'
+          probe.querySelectorAll<HTMLElement>('[data-full-label]').forEach((cell) => {
+            const content = cell.querySelector('button') ?? cell
+            content.textContent = cell.dataset.fullLabel!
+            content.style.whiteSpace = 'nowrap'
+            cell.style.paddingInline = '5px'
+          })
+          root.append(probe)
+          const fits = probe.scrollWidth <= width && probe.offsetWidth <= width
+          probe.remove()
+          return fits
+        })
+      setFull(fits)
+    }
+    const observer = new ResizeObserver(() => {
+      if (root.clientWidth !== lastWidth) measure()
+    })
+    observer.observe(root)
+    measure()
+    void document.fonts.ready.then(measure)
+    return () => {
+      active = false
+      observer.disconnect()
+    }
+  }, [sport, sections])
+  return { grid, full: sport === 'run' && full }
+}
+
 function PhaseTable({
+  full,
   section,
   metrics,
   sport,
   mixedIntensity,
 }: {
+  full: boolean
   mixedIntensity: boolean
   section: Section
   metrics: Column[]
@@ -192,7 +286,7 @@ function PhaseTable({
       observer.disconnect()
       details?.removeEventListener('toggle', fit)
     }
-  }, [section])
+  }, [section, full])
   const block = section.rows[0].block
   const wholeRepeat =
     section.name === 'Main Set' &&
@@ -207,19 +301,26 @@ function PhaseTable({
       if (row.phase === 'recovery') prefix = 'R'
       if (row.phase === 'work') prefix = (mixedIntensity && explicitIntensity(label)) || 'W'
     }
-    const segment = prefix ? prefix + row.ordinal : label || section.name + ' ' + row.ordinal
+    const fullLabel = prefix && sport === 'run' ? codeNames[prefix] + ' ' + row.ordinal : undefined
+    const segment =
+      full && fullLabel
+        ? fullLabel
+        : prefix
+          ? prefix + row.ordinal
+          : label || section.name + ' ' + row.ordinal
     const details: string[] = []
-    if (prefix && label && !routine(row.phase, label)) details.push(label)
+    if (row.timing) details.push(row.timing)
+    else if (prefix && label && !routine(row.phase, label)) details.push(label)
     for (const target of row.targets) {
       if (target.metric === 'incline' && !metrics.some((m) => m.metric === 'incline')) continue
       if (!target.range || !metrics.some((m) => m.metric === target.metric))
         details.push(target.metric.replaceAll('_', ' ') + ' ' + rangeText(target) + ' ' + target.unit)
     }
-    return { row, prefix, segment, details }
+    return { row, prefix, segment, details, fullLabel }
   })
-  const legend = [...new Set(rows.map((r) => r.prefix))]
-    .filter((p) => p !== null)
-    .map((p) => p + ' = ' + codeNames[p])
+  const legend = full
+    ? []
+    : [...new Set(rows.map((r) => r.prefix))].filter((p) => p !== null).map((p) => p + ' = ' + codeNames[p])
   return (
     <details className={styles.bikePhase}>
       <summary>
@@ -235,11 +336,16 @@ function PhaseTable({
         </small>
       )}
       <div className={styles.bikeScroll} ref={ref}>
-        <table aria-label={'Prescribed ' + names[sport]} data-sport={sport} data-columns={2 + metrics.length}>
+        <table
+          data-run-main={sport === 'run' && section.name === 'Main Set' ? true : undefined}
+          aria-label={'Prescribed ' + names[sport]}
+          data-sport={sport}
+          data-columns={2 + metrics.length}
+        >
           <thead>
             <tr>
               <th>Time</th>
-              <th>Seg.</th>
+              <th data-full-label={sport === 'run' ? 'Segment' : undefined}>{full ? 'Segment' : 'Seg.'}</th>
               {metrics.map(({ metric, unit }) => (
                 <th key={metric}>
                   {headings[metric]}
@@ -249,7 +355,7 @@ function PhaseTable({
             </tr>
           </thead>
           <tbody>
-            {rows.map(({ row: r, prefix, segment, details }, i) => (
+            {rows.map(({ row: r, prefix, segment, details, fullLabel }, i) => (
               <tr key={i}>
                 <td>
                   {r.start !== null && r.end !== null
@@ -258,7 +364,11 @@ function PhaseTable({
                       ? durationClock(r.durationSeconds)
                       : '—'}
                 </td>
-                <td className={prefix ? undefined : styles.segmentLabel}>
+                <td
+                  data-full-label={fullLabel}
+                  style={full && fullLabel ? { paddingInline: '5px' } : undefined}
+                  className={prefix ? undefined : styles.segmentLabel}
+                >
                   {details.length ? (
                     <button
                       type="button"
@@ -313,6 +423,7 @@ function PhaseTable({
 
 export function CardioPhaseTable({ snapshot, sport }: { snapshot: SessionSnapshot; sport: Sport }) {
   const sections = useMemo(() => sectionsOf(snapshot, sport), [snapshot, sport])
+  const { grid, full } = useRunningLabels(sport, sections)
   const intensities = new Set(
     sections.flatMap((section) =>
       section.rows
@@ -343,7 +454,7 @@ export function CardioPhaseTable({ snapshot, sport }: { snapshot: SessionSnapsho
       return { metric, unit }
     })
   return (
-    <div className={styles.bikeGrid}>
+    <div ref={grid} className={styles.bikeGrid}>
       {exerciseTargets.map((e, i) => (
         <details key={i}>
           <summary>{e.name} · Exercise targets</summary>
@@ -363,6 +474,7 @@ export function CardioPhaseTable({ snapshot, sport }: { snapshot: SessionSnapsho
       ))}
       {sections.map((section, i) => (
         <PhaseTable
+          full={full}
           mixedIntensity={mixedIntensity}
           key={i}
           section={section}

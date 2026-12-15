@@ -181,6 +181,26 @@ if(phased){
   ex.intervalBlocks=[{repeat:2,segments:[hard,recovery,moderate,recovery]},
     {repeat:1,segments:[{...base,label:"Ease off",phase:"cooldown",durationSeconds:180,targets:easy}]}];
 }
+// Isolate runner-specific cases from the unchanged cross-sport fixtures.
+const layout=query.get("labels")
+if(sport==="run" && layout){
+  const ex=preview.snapshot!.exercises[0]
+  const easy=[target("speed","mph",4),target("incline","%",0)]
+  const step=(phase:Segment["phase"],label:string,durationSeconds:number,targets=easy):Segment=>
+    ({...run,phase,label,durationSeconds,targets})
+  ex.warmups=[step("warmup","00:00–02:00 Walk",120),step("warmup","02:00 - 05:00: Easy jog",180)]
+  const dense=layout==="dense"
+  const work=step("work","Work",120,[target("speed","mph",6,7)])
+  const rest=step("recovery","Recovery",60)
+  const last=step("work","Work",120,dense?
+    [target("speed","mph",10.25,11.75),target("pace","sec/mi",310,340),target("incline","%",0.75,12.5)]:work.targets)
+  const repeats=layout==="long"?9:2
+  const end=repeats===9?"36:00–39:00":"15:00–18:00"
+  ex.intervalBlocks=[
+    {repeat:repeats,segments:[work,rest]},
+    {repeat:1,segments:[step("transition","Walk",60),last,rest,step("cooldown","Walk ("+end+")",180)]},
+  ]
+}
 createRoot(document.querySelector("#root")!).render(
   mode||phased?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={phased?preview:sample} data={result(phased?preview:sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout}>
     {query.has("player")?<WorkoutPlayer workout={flow} returnHref={"?flow="+query.get("flow")}/>:<SessionStart workoutId={flow.id} prescriptionRevision={1}/>}

@@ -135,7 +135,7 @@ try {
     }
     for (const [index, table] of tables.entries()) {
       const expected = [
-        ["Time", "Seg.", "Speed(mph)", "Incline"],
+        ["Time", table.querySelector("tbody td:nth-child(2)").textContent.includes(" ")?"Segment":"Seg.", "Speed(mph)", "Incline"],
         ["Time", "Seg.", "Distance", "SPM", "Split /500m"],
         ["Time", "Segment", "Output", "RPM", "Resistance"],
         ["Time", "Segment", "Output", "RPM", "Resistance"],
@@ -466,13 +466,66 @@ try {
       assert.deepEqual(phase.headers,layout[0].headers)
     }
     assert.deepEqual(layout.map(p=>p.segments.length),[1,8,1])
-    assert.deepEqual(layout[1].segments,['H1','R1','M2','R2','H3','R3','M4','R4'])
+    assert.deepEqual(layout[1].segments,sport==='run'?['Hard 1','Recovery 1','Moderate 2','Recovery 2','Hard 3','Recovery 3','Moderate 4','Recovery 4']:['H1','R1','M2','R2','H3','R3','M4','R4'])
     assert.equal(await evaluate("document.body.textContent.includes('Finalized · read only')"),status==="finalized")
     assert.equal(await evaluate("document.querySelectorAll('textarea').length"),1)
     await capture("open")
     await evaluate(cards+"[1].firstElementChild.click()")
     assert.deepEqual(await evaluate(cards+".map(c=>c.open)"),[true,false,true])
     console.log(JSON.stringify({sport,status,width:402,layout}))
+  }
+  // Measure the real pinned rows at the one acceptance viewport. The second
+  // Main Set alone constrains the dense case, even while it is collapsed.
+  for(const mode of ["simple","dense","long"]) {
+    const status=mode==="simple"?"active":"finalized"
+    await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?phase=run&labels="+mode+"&status="+status},sessionId)
+    await until("document.querySelectorAll('details:has(table)').length===5 && document.fonts.check('16px Geist')")
+    const cards="Array.from(document.querySelectorAll('details:has(table)'))"
+    await evaluate(cards+"[1].open=true")
+    await until(cards+"[1].querySelector('table').style.fontSize")
+    const compact=mode==="dense"
+    const first=await evaluate(cards+"[1].querySelector('tbody td:nth-child(2)').textContent")
+    assert.equal(first,compact?"W1":"Work 1")
+    await evaluate(cards+".forEach(c=>c.open=true)")
+    await until(cards+".every(c=>c.querySelector('table').style.fontSize)")
+    const phases=await evaluate(cards+`.map(card=>{
+      const table=card.querySelector('table'), head=table.rows[0], rows=[...table.tBodies[0].rows]
+      const widths=Array.from(head.cells,c=>c.getBoundingClientRect().width)
+      const range=document.createRange()
+      const fits=rows.every(r=>Array.from(r.cells).every((c,i)=>{
+        if(!c.textContent)return true
+        range.selectNodeContents(c)
+        const rect=range.getBoundingClientRect()
+        return range.getClientRects().length===1 && rect.width<=widths[i] && rect.left>=c.getBoundingClientRect().left-0.5 &&
+          rect.right<=c.getBoundingClientRect().right+0.5
+      }))
+      return {widths, fits, headers:Array.from(head.cells,c=>c.textContent),size:parseFloat(getComputedStyle(table).fontSize),
+        overflow:table.parentElement.scrollWidth-table.parentElement.clientWidth, viewport:document.documentElement.scrollWidth-innerWidth,
+        cues:table.querySelectorAll('button').length,legend:card.querySelector('summary + small')?.textContent||"",
+        rows:rows.map(r=>Array.from(r.cells,c=>c.textContent))}
+    })`)
+    const count=mode==="long"?10:3
+    assert.deepEqual(phases.map(p=>p.rows.length),[2,(count-1)*2,1,2,1])
+    for(const phase of phases){
+      assert.equal(phase.cues,0)
+      assert.ok(phase.fits && !phase.overflow && !phase.viewport,JSON.stringify(phase))
+      assert.equal(phase.headers[1],compact?"Seg.":"Segment")
+      assert.equal(phase.size,16)
+    }
+    assert.deepEqual(phases[0].rows.map(r=>r.slice(0,2)),[["00:00–02:00","Walk"],["02:00–05:00","Easy jog"]])
+    assert.deepEqual(phases[4].rows[0].slice(0,2),[count===10?"36:00–39:00":"15:00–18:00","Walk"])
+    assert.equal(phases[1].rows[0][1],first)
+    assert.equal(phases[3].rows[0][1],(compact?"W":"Work ")+count)
+    assert.equal(phases[3].rows[1][1],(compact?"R":"Recovery ")+count)
+    assert.deepEqual(phases[3].rows[0].slice(2),compact?["10.25–11.75","310–340","0.75–12.5%"]:["6–7"])
+    for(const i of [1,3])assert.equal(phases[i].legend.includes("W = Work · R = Recovery"),compact)
+    if(process.env.SCREENSHOT_DIR){
+      const {cssContentSize}=await send("Page.getLayoutMetrics",{},sessionId)
+      const {data}=await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
+        clip:{x:0,y:0,width:402,height:cssContentSize.height,scale:1}},sessionId)
+      await writeFile(join(process.env.SCREENSHOT_DIR,"running-"+mode+"-402.png"),Buffer.from(data,"base64"))
+    }
+    console.log(JSON.stringify({mode,status,width:402,phases}))
   }
   async function evaluate(expression) {
     const {result,exceptionDetails}=await send("Runtime.evaluate",{expression,returnByValue:true,awaitPromise:true},sessionId);
