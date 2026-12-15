@@ -1,11 +1,11 @@
 {
-  "issue": 104,
-  "owner": "codex-b68543bc-ff55-46b6-8c7e-b42accf8f8ec",
-  "spec": "3b7534a58f1238838f4f493eab7623d2d6f456418889305ebd125db5dc028615",
+  "issue": 127,
+  "owner": "codex-717e6ca1-0947-4869-a337-29b05dcfbb17",
+  "spec": "918596a93117c355bcd320163d2f8c0dced9d4678ba7eee5331d9c00c5b0cdc9",
   "epoch": 1,
   "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-15T11:34:15.279032+00:00",
-  "expires": "2026-12-15T12:29:15.279032+00:00",
-  "checkpoint": "Shared cardio phases, compact single-row cues and incline selection. 64 UI tests, 402px browser, typecheck and optimized build passed."
+  "state": "in-progress",
+  "heartbeat": "2026-12-15T12:59:03.116944+00:00",
+  "expires": "2026-12-15T13:54:03.116944+00:00",
+  "checkpoint": "Claim #127 and disable automatic deployments"
 }
