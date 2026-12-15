@@ -1,4 +1,4 @@
-import {canonicalKey} from './identity'
+import {canonicalKey,predictorKeys} from './identity'
 import {currentMeasurement,currentBenchmark,measurementReview,normalizedMeasurement,reviewedSets} from './effective-history'
 import 'server-only'
 import {assertTrainingAccess, type TrainingPrincipal} from './auth'
@@ -6,12 +6,6 @@ import {getTrainingDatabase} from './database'
 import {localTrainingDate,moveTrainingDate} from './context-models'
 import {strategicContext} from './strategy'
 import type {BodyMeasurement} from './models'
-
-// Limit only the picker. Shared history and reconciliation retain every movement.
-const predictorKeys = [
-  'bench-press', 'incline-barbell-press', 'back-squat', 'front-squat',
-  'romanian-deadlift', 'standing-overhead-press', 'barbell-row',
-]
 
 export async function readPerformance(principal:TrainingPrincipal, period:string, view:string, database=getTrainingDatabase, now=()=>new Date()) {
   assertTrainingAccess(principal,'training.read')

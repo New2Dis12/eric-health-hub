@@ -1,12 +1,13 @@
 // Evidence supplied by the caller must come from the actual working set.
 // An RPE observation is usable only when its recorded scale has RIR semantics.
 export type ActualEffort = {scale:'rir'|'lifting-rpe-rir'|'unknown'; value:number}
-export const strengthModelVersion='nuzzo-rir-v1'
+export const strengthModelVersion='nuzzo-rir-v2'
+export type StrengthPolicy = 'nuzzo-rir-v1' | typeof strengthModelVersion
 export function effectiveRepetitions(reps:number|null, effort:ActualEffort|null) {
   if(reps===null || !Number.isInteger(reps) || reps<1 || !effort ||
      effort.scale==='unknown' || !Number.isFinite(effort.value)) return null
   const rir=effort.scale==='rir'?effort.value:10-effort.value
-  if(rir<0 || rir>3 || reps+rir>12)return null
+  if(rir<0 || rir>3)return null
   return {reps,rir,effectiveReps:reps+rir,effort}
 }
 
@@ -20,7 +21,8 @@ const knots = {
 export type Curve = keyof typeof knots
 export function loadFraction(model:Curve, reps:number) {
   const points=knots[model]
-  if(!Number.isFinite(reps)||reps<points[0]||reps>12)return null
+  const upper = model === 'legPress' ? 12 : points[points.length - 1]
+  if (!Number.isFinite(reps) || reps < points[0] || reps > upper) return null
   for(let i=1;i<points.length;i++){
     if(reps<=points[i]){
       const t=(reps-points[i-1])/(points[i]-points[i-1])
@@ -40,10 +42,26 @@ export function selectCurve(key:string,equipment:unknown):Curve|null {
   if(['bench-press','barbell-bench-press','flat-barbell-bench-press'].includes(key))return 'bench'
   return compound.has(key)?'general':null
 }
-export function estimateWorkingSet(model:Curve|null,reps:number|null,load:{value:number;unit:string;basis:string}|null,effort:ActualEffort|null){
-  if(!model||load?.basis!=='total'||!['lb','kg'].includes(load.unit)||!Number.isFinite(load.value)||load.value<=0)return null
-  const adjustment=effectiveRepetitions(reps,effort)
-  if(!adjustment)return null
-  const fraction=loadFraction(model,adjustment.effectiveReps)
-  return fraction===null?null:{version:strengthModelVersion,model,load,adjustment,fraction,value:load.value/fraction}
+export function estimateWorkingSet(
+  model: Curve | null,
+  reps: number | null,
+  load: { value: number; unit: string; basis: string } | null,
+  effort: ActualEffort | null,
+  policy: StrengthPolicy = model === 'legPress' ? 'nuzzo-rir-v1' : strengthModelVersion,
+) {
+  if (!model || load?.basis !== 'total' || !['lb', 'kg'].includes(load.unit) ||
+      !Number.isFinite(load.value) || load.value <= 0) return null
+  const adjustment = effectiveRepetitions(reps, effort)
+  if (!adjustment || (policy === 'nuzzo-rir-v1' && adjustment.effectiveReps > 12)) return null
+
+  // Subtracting a decimal RPE from 10 can place an exact lower knot just
+  // below its boundary. Match the original RPE exactly, without a tolerance
+  // or rounding any previously eligible observation.
+  const lower = knots[model][0]
+  if (policy === strengthModelVersion && adjustment.effectiveReps < lower &&
+      adjustment.effort.scale === 'lifting-rpe-rir' && adjustment.effort.value === 10 + adjustment.reps - lower)
+    adjustment.effectiveReps = lower
+
+  const fraction = loadFraction(model, adjustment.effectiveReps)
+  return fraction === null ? null : { version: policy, model, load, adjustment, fraction, value: load.value / fraction }
 }

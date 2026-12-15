@@ -220,7 +220,7 @@ test('legacy incline receipts recover only eligible general estimates without ch
   assert.equal(strengthTrends(key, [old, angled('30 degrees'), angled('45 degrees')]).length, 3)
   for (const details of [{ equipment: 'Machine' }, { equipment: 'Dumbbell' },
     { actual: { ...old.details.actual as object, rpe: null } },
-    { actual: { ...old.details.actual as object, reps: 11 } }]) {
+    { actual: { ...old.details.actual as object, reps: 13 } }]) {
     const [limited] = strengthTrends(key, [{ ...old, details: { ...old.details, ...details } }])
     assert.notEqual(limited.metric, 'estimate')
   }

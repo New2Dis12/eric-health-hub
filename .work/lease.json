@@ -4,8 +4,8 @@
   "spec": "e7e5a6e0e92dbcc7bafee29acf0678b7121b420c95cfbf40d133554d8c9c42ba",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-15T02:18:21.614817+00:00",
-  "expires": "2026-12-15T03:13:21.614817+00:00",
-  "checkpoint": "Claim #124 on released main and disable automatic deployment"
+  "state": "review",
+  "heartbeat": "2026-12-15T02:22:13.748762+00:00",
+  "expires": "2026-12-15T03:17:13.748762+00:00",
+  "checkpoint": "Read-only real-data comparison passed across required lifts and periods. Typecheck and optimized build passed."
 }
