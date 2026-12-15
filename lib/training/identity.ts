@@ -50,3 +50,9 @@ export function matchingKeys(key: string) {
 export function canonicalKey(key: string) {
   return matchingKeys(key)[0]
 }
+
+// Shared picker order and scope of the curve-bound strength policy.
+export const predictorKeys: readonly string[] = [
+  'bench-press', 'incline-barbell-press', 'back-squat', 'front-squat',
+  'romanian-deadlift', 'standing-overhead-press', 'barbell-row',
+]

@@ -1,7 +1,7 @@
-import { canonicalKey } from './identity'
+import { canonicalKey, predictorKeys } from './identity'
 import { actualValues } from './cardio/capacity'
 import { intervalActual, strengthActual } from './logging-models'
-import { estimateWorkingSet, selectCurve } from './strength-estimate'
+import { estimateWorkingSet, selectCurve, strengthModelVersion } from './strength-estimate'
 import { localTrainingDate } from './context-models'
 
 // A revision-local projection, never a second event. The enclosing immutable
@@ -54,7 +54,9 @@ export function normalizeActual(originalKey: string, actual: unknown, equipment?
         ? { scale: rpeScale, value: rpe }
         : null
   const conflict = rir != null && rpeScale && rpe != null && rir !== 10 - rpe
-  const estimate = conflict ? null : estimateWorkingSet(curve, reps, load, effort)
+  // Other compound movements share the general curve but retain v1 eligibility.
+  const policy = predictorKeys.includes(key) ? strengthModelVersion : 'nuzzo-rir-v1'
+  const estimate = conflict ? null : estimateWorkingSet(curve, reps, load, effort, policy)
   const reason = conflict
     ? 'Conflicting reserve records'
     : !curve
@@ -68,6 +70,7 @@ export function normalizeActual(originalKey: string, actual: unknown, equipment?
     version: 1 as const,
     key,
     kind: 'strength_set' as const,
+    policy,
     basis: load?.basis ?? null,
     loadLb: load && load.basis !== 'bodyweight' ? imperial(load.value, load.unit) : null,
     reps,

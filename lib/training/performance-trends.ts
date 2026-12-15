@@ -3,7 +3,7 @@ import { observation } from './observation'
 import type { TrainingHistoryItem } from './history'
 import { benchmarkPerformance } from './context-models'
 import { intervalActual, strengthActual } from './logging-models'
-import { normalizeActual, imperial, type CanonicalActual } from './canonical'
+import { normalizeActual, imperial } from './canonical'
 export { imperial } from './canonical'
 
 export type Point = { date: string; value: number; id: string }
@@ -92,13 +92,9 @@ function observe(key: string, source: TrainingHistoryItem): Observation {
   ]
     .filter(Boolean)
     .join(' · ')
-  const saved = d.normalized as CanonicalActual | undefined
-  // Older incline receipts predate curve support. Re-evaluate only missing
-  // estimates from actual set evidence without changing stored receipts.
-  const legacyIncline = key === 'incline-barbell-press' && saved?.kind === 'strength_set' && !saved.estimate
-  const fact = saved?.version === 1 && saved.key === key && !legacyIncline
-    ? saved
-    : normalizeActual(key, set.data, d.equipment)
+  // Receipts preserve the policy in effect at capture, including absent
+  // estimates. Project all effective sets with one current policy on read.
+  const fact = normalizeActual(key, set.data, d.equipment)
   if (fact?.kind !== 'strength_set') return row
   if (fact.reps != null) row.values.reps = fact.reps
   if (fact.loadLb != null) row.values.load = fact.loadLb

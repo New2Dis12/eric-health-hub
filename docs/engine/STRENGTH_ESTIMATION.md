@@ -1,6 +1,6 @@
 # Strength estimates in Performance
 
-The version identifier is `nuzzo-rir-v1`. Its evidence level is **Estimated**. A calibrated result would require independent personal benchmark validation. A measured 1RM requires an actual maximum. Neither is derived from these estimates.
+The seven tracked lifts use `nuzzo-rir-v2`. Only the eligibility boundary changed. Immutable `nuzzo-rir-v1` receipts retain their original results. Chart reads apply the current policy to each effective set, including previously unestimated sets. Its evidence level is **Estimated**. A calibrated result would require independent personal benchmark validation. A measured 1RM requires an actual maximum. Neither is derived from these estimates.
 
 ## Calculation
 
@@ -15,9 +15,9 @@ The research coordinator inspected Nuzzo et al. (2024), figures 2–4, pp. 308�
 |75|12.37|11.51|15.79|
 |70|14.80|14.08|18.96|
 
-For actual completed working sets, effective reps equal completed reps plus recorded repetitions in reserve. Set lifting RPE with explicit RIR semantics contributes 10 minus RPE. Require reserve from 0 to 3, positive whole completed reps, effective reps at most 12, positive actual external load with known total basis, supported movement and units. An unmarked historical RPE has unknown scale. A change to reps or load alone must preserve the original effort semantics. Session and prescribed RPE never enter the calculation.
+For actual completed working sets, effective reps equal completed reps plus recorded repetitions in reserve. Set lifting RPE with explicit RIR semantics contributes 10 minus RPE. Require reserve from 0 to 3, positive whole completed reps, positive actual external load with known total basis, supported movement and units. An unmarked historical RPE has unknown scale. A change to reps or load alone must preserve the original effort semantics. Session and prescribed RPE never enter the calculation.
 
-For adjacent rep knots r0 and r1, interpolate load fraction p = p0 + (p1 − p0) × (r − r0) / (r1 − r0). The estimate equals load / p. Reject values below the first knot. Do not extrapolate or append a 100% knot. For bench press, 205 lb × 6 at documented lifting RPE 8 yields 8 effective reps, fraction 0.815830115830 and about 251.28 lb. Preserve full precision until presentation.
+For adjacent rep knots r0 and r1, interpolate load fraction p = p0 + (p1 − p0) × (r − r0) / (r1 − r0). The estimate equals load / p. For flat bench use 2.59–14.08 effective reps inclusive. For incline barbell press, back squat, front squat, Romanian deadlift, standing overhead press and barbell row use the general curve from 3.28 through 14.80 inclusive. Preserve fractional reserve when comparing to the knots. All other movements retain their previous eligibility, including the 12-effective-rep ceiling for leg press and other supported compound movements. Higher-repetition estimates are less certain because differences in endurance and reported reserve can influence the estimate. Do not extrapolate or append a 100% knot. For bench press, 205 lb × 6 at documented lifting RPE 8 yields 8 effective reps, fraction 0.815830115830 and about 251.28 lb. Preserve full precision until presentation.
 
 Use the highest eligible estimate within a session and exercise occurrence. Keep equipment, comparison context, load basis, units and exercise identity separate. Calculate on demand from latest saved revisions; the reader preserves set ID, revision, occurrence, session, date, original effort and original load. Recompute the entire window with one version. Recovery/deload exposures identified in the pinned purpose remain inspectable and are excluded from the estimate series.
 
