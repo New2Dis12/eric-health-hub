@@ -1301,3 +1301,44 @@ test('compact codes omit duplicate targets without losing qualifications or addi
   assert.deepEqual(snapshot,before)
   await act(async()=>tree.unmount())
 })
+
+test('only running removes matching elapsed annotations and retains uncertain timing as a cue', async () => {
+  const cases = [
+    ['00:00–02:00 Walk', 'Walk'],
+    ['Easy jog (0:00 — 2:00)', 'Easy jog'],
+    ['Walk:00:00-02:00', 'Walk'],
+    ['00 : 00 – 02 : 00 | Jog 30 seconds', 'Jog 30 seconds'],
+    ['00:00:00–00:02:00', 'Warm-up 1'],
+    ['00:00–03:00 Walk', 'Walk', 'cue'],
+    ['Walk until 00:00–02:00', 'Warm-up 1', 'cue'],
+    ['00:00–02:00 /mi split', 'Warm-up 1', 'cue'],
+    ['Run @ 00:00–02:00', 'Warm-up 1', 'cue'],
+    ['Target split — 00:00–02:00', 'Warm-up 1', 'cue'],
+    ['Pace 07:00–08:00 per mile', 'Warm-up 1', 'cue'],
+    ['Walk 30s then jog', 'Walk 30s then jog'],
+    ['00:00–02:00 Walk', 'Walk', 'unknown'],
+  ]
+  for (const sport of ['run','bike','row'] as const) {
+    for (const [label, action, exception] of cases) {
+      const snapshot=structuredClone(workout.snapshot!)
+      const exercise=snapshot.exercises[1]
+      snapshot.exercises=[exercise]
+      const step=exercise.intervalBlocks![0].segments[0]
+      exercise.warmups=[]
+      exercise.intervalBlocks=[{repeat:1,segments:[{...step,phase:'warmup',label,targets:[],
+        durationSeconds:exception==='unknown'?null:120}]}]
+      const original=structuredClone(snapshot)
+      let tree!:ReactTestRenderer
+      await act(async()=>{tree=create(<CardioPhaseTable snapshot={snapshot} sport={sport}/>)})
+      const cells=tree.root.findByType('tbody').findByType('tr').findAllByType('td')
+      assert.equal(cells[0].children.join(''),exception==='unknown'?'—':'00:00–02:00')
+      if (sport==='run' && exception) {
+        const trigger=cells[1].findByType('button')
+        assert.equal(trigger.children.join(''),action)
+        assert.equal(tree.root.findByProps({id:trigger.props.popoverTarget}).findByType('p').children.join(''),label)
+      } else assert.equal(cells[1].children.join(''),sport==='run'?action:label)
+      assert.deepEqual(snapshot,original)
+      await act(async()=>tree.unmount())
+    }
+  }
+})

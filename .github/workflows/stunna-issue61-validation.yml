@@ -26,6 +26,7 @@ on:
       - work/issue-122
       - work/issue-124
       - work/issue-104
+      - work/issue-127
 
 permissions:
   contents: read
