@@ -1,11 +1,11 @@
 {
-  "issue": 122,
-  "owner": "codex-2eb08f4d-1c5b-4888-86e1-ea33d7256bfe",
-  "spec": "d2f90a48feb933621ce4e132459b17ceea218cd90369fb5d04827512b9f09b38",
+  "issue": 124,
+  "owner": "codex-3e228e41-2d07-49d7-bb66-487f06fe15eb",
+  "spec": "e7e5a6e0e92dbcc7bafee29acf0678b7121b420c95cfbf40d133554d8c9c42ba",
   "epoch": 1,
   "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-15T01:15:40.131294+00:00",
-  "expires": "2026-12-15T02:10:40.131294+00:00",
-  "checkpoint": "Incline canonical picker and receipt compatibility. Read-only private parity, mobile, focused tests, typecheck and build passed."
+  "state": "in-progress",
+  "heartbeat": "2026-12-15T02:18:21.614817+00:00",
+  "expires": "2026-12-15T03:13:21.614817+00:00",
+  "checkpoint": "Claim #124 on released main and disable automatic deployment"
 }
