@@ -747,3 +747,37 @@ test('cardio inventory enforces subject and Garmin scope before private reads, o
  assert.deepEqual(result.imported,[])
  }finally{delete process.env.GARMIN_MCP_ENABLED}
 })
+
+test('a completed incline press appears once after a log retry and remains distinct from flat bench', async () => {
+  const { readPerformance } = await import('../lib/training/performance')
+  const { strengthTrends } = await import('../lib/training/performance-trends')
+  const key = 'incline-barbell-press'
+  const writer = { ...principal, scopes: ['training.read', 'training.write'] as const }
+  const service = createTrainingService(database, () => new Date('2026-04-03T15:00Z'))
+  const write = (v: object) => service.write(writer, { reason: 'Synthetic incline workout', idempotencyKey: randomUUID(), ...v })
+  const { plannedSessionId } = await write({
+    operation: 'publish_approved_workout', expectedPrescriptionRevision: 0,
+    newPlan: { date: '2026-04-03', timeZone: 'America/Chicago', kind: 'strength', purpose: 'Normal' },
+    title: 'Test', overview: null, approvalNote: 'Synthetic approval',
+    exercises: [{ key, name: 'Incline Bench Press', equipment: 'Barbell', sets: 1, reps: 5,
+      target: null, durationSeconds: null, restSeconds: null, notes: null }],
+  })
+  const { workout } = await write({ operation: 'start_workout', plannedSessionId,
+    expectedSessionRevision: 0, expectedPrescriptionRevision: 1 })
+  const sessionId = workout!.id
+  const log = { operation: 'log_workout', sessionId, expectedSessionRevision: 1, expectedItemRevision: 0,
+    idempotencyKey: randomUUID(), item: { kind: 'strength_set', setOrdinal: 1,
+      occurrenceId: workout!.snapshot!.occurrences[0].id, actual: { source: 'user_reported', reps: 5,
+        load: { value: 100, basis: 'total', unit: 'lb' }, rpe: 8, rpeScale: 'lifting-rpe-rir' } } }
+  await write(log)
+  await write(log)
+  await write({ operation: 'complete_workout', sessionId, expectedSessionRevision: 2 })
+  const { records } = await read(principal, { exerciseKey: key })
+  assert.equal(records.length, 1)
+  const [series] = strengthTrends(key, records)
+  assert.equal(series.metric, 'estimate')
+  assert.equal(series.points.length, 1)
+  assert.ok(series.points[0].value > 117 && series.points[0].value < 118)
+  const picker = await readPerformance(principal, 'all', 'strength', () => database)
+  assert.deepEqual(picker.exercises.slice(0, 2).map(e => e.key), ['bench-press', key])
+})

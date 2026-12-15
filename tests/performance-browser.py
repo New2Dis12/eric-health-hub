@@ -76,7 +76,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                     assert bounds[3] == (name == "closed") and bounds[6], bounds
                     if name != "closed":
                         assert bounds[4] <= 1 and bounds[5] <= 1, bounds
-                if width == 402 and name in ("expanded","strength","body","running","cycling","rowing"):
+                if width == 402 and name in ("expanded","incline","strength","body","running","cycling","rowing"):
                     page.screenshot(path=output/f"{name}-{width}.png",full_page=True)
                 print(width,name,overflow,flush=True)
             def chart(title,count):
@@ -134,7 +134,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 search=page.get_by_role("searchbox")
                 search.wait_for()
                 assert page.locator("#exercise-list a").all_text_contents() == [
-                    "Bench Press", "Back Squat", "Front Squat", "Romanian Deadlift",
+                    "Bench Press", "Incline Bench Press", "Back Squat", "Front Squat", "Romanian Deadlift",
                     "Standing Overhead Press", "Barbell Row"]
                 shot("expanded")
                 assert search.evaluate("el=>el===document.activeElement")
@@ -143,7 +143,14 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 picker.press("Enter")
                 search.wait_for()
                 search.fill("bench")
-                assert page.get_by_role("navigation",name="Exercises").get_by_role("link").count()==1
+                assert page.locator("#exercise-list a").all_text_contents() == ["Bench Press", "Incline Bench Press"]
+                if width == 402:
+                    link("Incline Bench Press")
+                    chart("Estimated 1RM",7)
+                    assert picker.inner_text().strip() == "Incline Bench Press"
+                    shot("incline")
+                    picker.click()
+                    search.wait_for()
                 link("Bench Press")
                 chart("Estimated 1RM",7)
                 page.wait_for_load_state("networkidle")

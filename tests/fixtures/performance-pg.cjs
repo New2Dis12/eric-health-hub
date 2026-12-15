@@ -6,6 +6,7 @@ const event = (ago, hour = 12) => new Date(day(ago) + 'T' + hour + ':00:00Z')
 const keys = [
   'bench-press',
   'barbell-bench-press',
+  'incline-barbell-press',
   'back-squat',
   'standing-ohp',
   'ohp',

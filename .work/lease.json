@@ -4,8 +4,8 @@
   "spec": "d2f90a48feb933621ce4e132459b17ceea218cd90369fb5d04827512b9f09b38",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-15T01:11:58.545093+00:00",
-  "expires": "2026-12-15T02:06:58.545093+00:00",
-  "checkpoint": "Claim approved #122 and disable automatic deployment before implementation"
+  "state": "review",
+  "heartbeat": "2026-12-15T01:15:40.131294+00:00",
+  "expires": "2026-12-15T02:10:40.131294+00:00",
+  "checkpoint": "Incline canonical picker and receipt compatibility. Read-only private parity, mobile, focused tests, typecheck and build passed."
 }

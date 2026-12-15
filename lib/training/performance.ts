@@ -9,7 +9,7 @@ import type {BodyMeasurement} from './models'
 
 // Limit only the picker. Shared history and reconciliation retain every movement.
 const predictorKeys = [
-  'bench-press', 'back-squat', 'front-squat',
+  'bench-press', 'incline-barbell-press', 'back-squat', 'front-squat',
   'romanian-deadlift', 'standing-overhead-press', 'barbell-row',
 ]
 

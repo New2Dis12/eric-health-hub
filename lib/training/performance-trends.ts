@@ -8,6 +8,7 @@ export { imperial } from './canonical'
 
 export type Point = { date: string; value: number; id: string }
 export function movementName(key: string) {
+  if (key === 'incline-barbell-press') return 'Incline Bench Press'
   return key
     .split('-')
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
@@ -92,7 +93,12 @@ function observe(key: string, source: TrainingHistoryItem): Observation {
     .filter(Boolean)
     .join(' · ')
   const saved = d.normalized as CanonicalActual | undefined
-  const fact = saved?.version === 1 && saved.key === key ? saved : normalizeActual(key, set.data, d.equipment)
+  // Older incline receipts predate curve support. Re-evaluate only missing
+  // estimates from actual set evidence without changing stored receipts.
+  const legacyIncline = key === 'incline-barbell-press' && saved?.kind === 'strength_set' && !saved.estimate
+  const fact = saved?.version === 1 && saved.key === key && !legacyIncline
+    ? saved
+    : normalizeActual(key, set.data, d.equipment)
   if (fact?.kind !== 'strength_set') return row
   if (fact.reps != null) row.values.reps = fact.reps
   if (fact.loadLb != null) row.values.load = fact.loadLb
@@ -201,11 +207,12 @@ function exposureOf({ source: { details: d, id } }: Observation) {
 // Inputs follow the shared reader's newest-first order, including same-day ties.
 export function strengthTrends(key: string, records: TrainingHistoryItem[], start?: string) {
   key = canonicalKey(key)
+  const barbellPress = key === 'bench-press' || key === 'incline-barbell-press'
   const groups = new Map<string, Observation[]>()
   for (const source of records) {
     const row = actualRow(key, source)
     const d = row.source.details
-    const equipment = String(d.equipment ?? (key === 'bench-press' && row.basis === 'Total load' ? 'Barbell' : ''))
+    const equipment = String(d.equipment ?? (barbellPress && row.basis === 'Total load' ? 'Barbell' : ''))
       .trim()
       .replace(/\s+/g, ' ')
       .toLowerCase()
@@ -219,7 +226,7 @@ export function strengthTrends(key: string, records: TrainingHistoryItem[], star
     const d = all[0].source.details
     const label =
       [
-        d.equipment ?? (key === 'bench-press' && all[0].basis === 'Total load' ? 'Barbell' : ''),
+        d.equipment ?? (barbellPress && all[0].basis === 'Total load' ? 'Barbell' : ''),
         d.variant,
         all[0].basis,
       ]
