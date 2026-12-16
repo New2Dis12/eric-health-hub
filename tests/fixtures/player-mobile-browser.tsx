@@ -1,3 +1,5 @@
+import { weekLabel, estimateDuration } from '../../lib/training/planning'
+import { legacyOverview } from '../../lib/training/legacy-overview'
 import { TrainingCalendar } from '../../app/app/training-calendar'
 import type { TrainingContext } from '../../lib/training/context'
 import { trainingWeek } from '../../lib/training/context-models'
@@ -206,19 +208,23 @@ if(sport==="run" && layout){
 }
 function weeklyFixture(published:boolean): TrainingContext {
   const date='2026-11-10'
-  const title='Block 3 · Week 2'
+  const title='B7W2'
   const cards=[
     ['strength','Upper A','Build pressing strength.','Progress the main lifts without rushing.','RPE 7–8',45],
     ['run','Easy intervals','Keep each repeat relaxed.','Accumulate aerobic work between harder days.','Easy',30],
     ['mobility','Hip mobility','Move through a comfortable range.','Prepare for the next lower-body session.','Gentle',15],
   ] as const
+  const purpose='B7W2 — Easy intervals — Keep each repeat relaxed. RPE 3–4. Detailed prescription pending.'
+  const legacy=legacyOverview(purpose,title)
+  const estimate=estimateDuration({kind:'run',title:legacy.title!,block:title},[22,27].map((min,i)=>({
+    id:String(i),kind:'run',title:'B6W1 Easy intervals — '+(3+i)+' × 6 min',block:'Block 6 Week 1',seconds:min*60})))
   return {date,today:'2026-11-09',timeZone:'UTC',preferences:{showPrevious:false,trainingFocus:null},
-    selectedWeek:{label:title,methodology:{weeklyStructure:[{weekday:2,slots:['Run','Upper A','Hip mobility']}],progressionRules:[]}},
+    selectedWeek:{label:weekLabel(title),methodology:{weeklyStructure:[{weekday:2,slots:['Run','Upper A','Hip mobility']}],progressionRules:[]}},
     workouts:[],weeklyHandoffs:[],hasMoreWorkouts:false,strategicBlocks:{active:null,priorCloseout:null,weeklyHandoffs:[]},
     calendar:trainingWeek(date).map(day=>({date:day,workoutCount:day===date?3:0})),
     dateOnlyWorkouts:cards.map(([kind,name,objective,rationale,intensity,minutes])=>({
-      id:kind,kind,purpose:objective,trainingDate:date,scheduledAt:null,block:{title,goal:'Weekly focus',methodology:null},
-      intent:{title:title+' — '+name,objective,rationale,intensity,expectedDurationMinutes:{min:minutes,max:minutes}},
+      id:kind,kind,purpose:kind==='run'?purpose:objective,trainingDate:date,scheduledAt:null,block:{title,goal:'Weekly focus',methodology:null},
+      ...(kind==='run'?{estimate}:{intent:{title:title+' — '+name,objective,rationale,intensity,expectedDurationMinutes:{min:minutes,max:minutes}}}),
       ...(kind==='strength' && {estimate:{minutes,samples:3}}),
       prescription:published && kind==='strength'?{
         revision:1,title:title+' — '+name,reason:'Approved prescription',approvedAt:date,source:'manual',approvalNote:null,

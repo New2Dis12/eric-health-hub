@@ -1,26 +1,39 @@
-// Only a complete, unambiguous pair can authorize removing a title prefix.
-const pair = /^(?:block\s*|b)(\d+)(?:\s*[·•|,/:–—-]\s*|\s+)(?:week\s*|w)(\d+)(?!\s*[-–—/]\s*\d)(?=$|[\s:·•|,–—-])/i
-export function weekLabel(title: string) {
+// Only one complete pair, with a boundary on both sides, is authoritative.
+const pair = /^(?:block\s*|b)(\d+)(?:\s*[·•|,/:–—-]\s*|\s+|(?=w\d))(?:week\s*|w)(\d+)(?=$|[\s:·•|,–—-])/i
+function prefix(title: string) {
   const match = pair.exec(title.trim())
-  if (!match || /\b(?:block|week)\s*\d/i.test(title.trim().slice(match[0].length))) return title
-  return 'Block ' + match[1] + ' · Week ' + match[2]
+  if (!match) return
+  const rest = title.trim().slice(match[0].length)
+  // Week ranges and competing identifiers are not safe to shorten.
+  if (/^\s*[-–—/]\s*\d+\b/.test(rest) || /(?:^|[\s:·•|,–—-])(?:block\s*|week\s*|b(?=\d+w)|w)\d/i.test(rest))
+    return
+  return { label: 'Block ' + match[1] + ' · Week ' + match[2], rest: rest.replace(/^[\s:·•|,–—-]+/, '') }
 }
-export function cardTitle(title: string, context: string) {
-  const match = pair.exec(title.trim())
-  if (!match || weekLabel(match[0]) !== weekLabel(context)) return title
-  return (
-    title
-      .trim()
-      .slice(match[0].length)
-      .replace(/^[\s:·•|,–—-]+/, '') || title
-  )
+export function weekLabel(title: string) {
+  return prefix(title)?.label ?? title
+}
+export function cardTitle(title: string, block: string, displayed = block) {
+  const parsed = prefix(title)
+  return parsed?.rest && parsed.label === weekLabel(block) && parsed.label === weekLabel(displayed)
+    ? parsed.rest
+    : title
 }
 
 export type Estimate = { minutes: number; samples: number }
 type Identity = { kind: string; title: string; block: string }
 export type Observation = Identity & { id: string; started?: string; seconds: number }
+
+// Strip only an entire numeric dose at the end. Keep named modifiers, distances,
+// test names, intensity words and all components of combined sessions.
+const dose =
+  /(?:\s*[:·|–—]\s*|\s+-\s+|\s+|\s*\(\s*)(?:\d+\s*[x×]\s*\d+(?::\d{2})?(?:\s*(?:s|sec(?:onds?)?|min(?:utes?)?|m|reps?))?|\d+(?:\s*[-–]\s*\d+)?\s*(?:min(?:utes?)?|seconds?|rounds?|intervals?))\s*\)?$/i
 export function recurringTitle(title: string, block: string) {
-  return cardTitle(title, block).trim().replace(/\s+/g, ' ').toLowerCase()
+  const clean = cardTitle(title, block).trim().replace(/\s+/g, ' ').toLowerCase()
+  if (/^(?:b(?:lock\s*)?\d+|week\s*\d+)\b|^b\d+w\d/i.test(clean)) return ''
+  const family = clean.replace(dose, '').trim()
+  // A dose following a connector could be another component, not a suffix.
+  if (/(?:[+&/]|(?:\band|\bplus))$/.test(family) || /\b(?:or|versus|vs)\b/.test(family)) return ''
+  return family
 }
 
 // Input is already owner-scoped and ordered newest first. Never group by
@@ -31,6 +44,8 @@ export function estimateDuration(target: Identity, history: Observation[]): Esti
     !key ||
     [
       target.kind,
+      'strength',
+      'mobility',
       'workout',
       'training',
       'session',
@@ -40,6 +55,11 @@ export function estimateDuration(target: Identity, history: Observation[]): Esti
       'running',
       'cycling',
       'rowing',
+      'row',
+      'bike',
+      'ride',
+      'run',
+      'intervals',
     ].includes(key)
   )
     return

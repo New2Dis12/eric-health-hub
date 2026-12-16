@@ -143,7 +143,7 @@ test('overview revisions preserve prior prescriptions and share authored summari
   const before = await read(principal, { date: '2026-11-05' })
   const first = before.workouts[0]
   assert.equal(first.prescription!.overview, null)
-  assert.equal(durationEstimate(first), 'Duration not specified')
+  assert.equal(durationEstimate(first), 'No duration history yet')
   assert.equal(effortSummary(first), 'Intensity not specified')
   assert.match(exerciseSummary(first.prescription!.exercises[0]), /3 rounds.*1.5 minutes work.*1.25 minutes recovery/)
   await db.transaction(async tx => {

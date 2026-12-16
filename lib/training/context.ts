@@ -1,3 +1,4 @@
+import { legacyOverview } from './legacy-overview'
 import { estimateDuration, weekLabel } from './planning'
 import { planningHistory } from './planning-history'
 import 'server-only'
@@ -174,7 +175,9 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
         }
         const intent = overviews?.[row.id]
         // Publication may replace the recurring workout while retaining the plan ID.
-        const title = row.revision === null ? intent?.title : row.title
+        const legacy = !intent && row.planned_on ? legacyOverview(row.purpose,row.block_title) : undefined
+        const title = row.revision !== null ? row.title :
+          intent?.title ?? (legacy?.comparable ? legacy.title : undefined)
         const estimate = title && !summaries[index]?.expectedDurationMinutes
           ? estimateDuration({kind:row.kind,title,block:row.block_title},history) : undefined
         return {
