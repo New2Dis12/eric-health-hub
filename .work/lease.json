@@ -2,10 +2,19 @@
   "issue": 129,
   "owner": "codex-a857332c-ee00-4250-afb0-b06dff0484f3",
   "spec": "06f52009ff6252729f7359efcf2b0313e49e93063d7379effcd7faeea3c3bee0",
-  "epoch": 1,
-  "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-16T04:33:06.955419+00:00",
-  "expires": "2026-12-16T05:28:06.955419+00:00",
-  "checkpoint": "Required actual Session RPE, weekly calendar, scoped planning estimates and per-plan detail. Synthetic regression, 402px browser, typecheck and local optimized build passed. Independent review requested."
+  "epoch": 2,
+  "attempts": 1,
+  "state": "in-progress",
+  "heartbeat": "2026-12-16T04:39:00.672699+00:00",
+  "expires": "2026-12-16T05:34:00.672699+00:00",
+  "checkpoint": "Reserve correction 1 for #129 published workout duration identity",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "facbfa7ac4ef5c54595fb6092b31c6037fbdc1c2",
+      "findings": [
+        "published-workout-duration-uses-weekly-title"
+      ]
+    }
+  ]
 }
