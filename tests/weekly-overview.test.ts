@@ -78,6 +78,10 @@ test('legacy purpose preserves coaching, excludes status and scopes effort', () 
 test('legacy modifiers and extra components never fall back to standalone history', () => {
   for (const text of [
     'Upper A — deload',
+    'Upper A — 4x6 deload. Keep the load light.',
+    'Upper A: (4 × 6) — heavy.',
+    'Easy Row | 3 × 8 min threshold.',
+    'Upper A, 4x6 — recovery',
     'Upper A — plus easy rowing',
     'Upper A. Then 15 min easy ride.',
     'Upper A or Lower A',
@@ -86,6 +90,7 @@ test('legacy modifiers and extra components never fall back to standalone histor
   ]) {
     assert.equal(legacyOverview(text, block).comparable, false, text)
   }
+  assert.equal(legacyOverview('Upper A — 4x6. Keep the load light.', block).comparable, true)
   assert.equal(legacyOverview('Upper A + Easy Row — RPE 4 (row only).', block).intensity, 'row · RPE 4')
   assert.equal(legacyOverview('Upper A + Easy Row — RPE 4.', block).intensity, undefined)
   assert.equal(legacyOverview('Upper A — Last session RPE 7.', block).intensity, undefined)

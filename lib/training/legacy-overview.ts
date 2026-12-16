@@ -81,10 +81,11 @@ export function legacyOverview(purpose: string, block: string) {
       remaining,
     )
   const mixed = parts.length > 1 || extra
+  // A dose can precede a family qualifier ("4x6 deload"). Limit the
+  // check to the title suffix so later coaching sentences stay independent.
+  const suffix = remaining.replace(/^[\s.;,|·:–—(-]+/, '').split(/\.(?=\s|$)/, 1)[0]
   const variant =
-    /^\s*[–—:|-]\s*(?:deload|recovery|test|hard|threshold|race|easy|tempo|heavy|light|moderate)\b/i.test(
-      remaining,
-    )
+    /^(?:\d.*?\b)?(?:deload|recovery|test|hard|threshold|race|easy|tempo|heavy|light|moderate)\b/i.test(suffix)
   const identified =
     first &&
     first.length <= 120 &&

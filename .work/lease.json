@@ -4,10 +4,10 @@
   "spec": "d29192e6ee13f8e5fd46427975d969bb48119e65eb93658fcfa28800d53622c7",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-16T13:49:03.877345+00:00",
-  "expires": "2026-12-16T14:44:03.877345+00:00",
-  "checkpoint": "Reserve correction 1 for #131 to prevent dose-prefixed legacy variants borrowing ordinary duration history",
+  "state": "review",
+  "heartbeat": "2026-12-16T13:50:14.226969+00:00",
+  "expires": "2026-12-16T14:45:14.226969+00:00",
+  "checkpoint": "Correction 1 prevents a numeric dose hiding a named legacy variant. 31 focused tests, 65 UI, typecheck, optimized build, 402px browser and whitespace checks passed. Request fresh exact-head review.",
   "corrections": [
     {
       "attempt": 1,
