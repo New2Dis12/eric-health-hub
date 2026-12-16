@@ -2,10 +2,19 @@
   "issue": 131,
   "owner": "codex-f0a20707-acfa-48a6-9722-7fc7b5b2e233",
   "spec": "d29192e6ee13f8e5fd46427975d969bb48119e65eb93658fcfa28800d53622c7",
-  "epoch": 1,
-  "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-16T13:43:17.999843+00:00",
-  "expires": "2026-12-16T14:38:17.999843+00:00",
-  "checkpoint": "Shared title/recurring family normalization, legacy purpose and dynamic header. Synthetic application, UI, workflow, 402px, typecheck and optimized build checks passed locally. Request independent review."
+  "epoch": 2,
+  "attempts": 1,
+  "state": "in-progress",
+  "heartbeat": "2026-12-16T13:49:03.877345+00:00",
+  "expires": "2026-12-16T14:44:03.877345+00:00",
+  "checkpoint": "Reserve correction 1 for #131 to prevent dose-prefixed legacy variants borrowing ordinary duration history",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "f1f5e1979d54201a490cca5cb427654fe4b8f62d",
+      "findings": [
+        "legacy-dose-hides-family-qualifier"
+      ]
+    }
+  ]
 }
