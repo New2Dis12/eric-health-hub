@@ -1,4 +1,5 @@
-import { z } from 'zod'
+import { estimateDuration, weekLabel } from './planning'
+import { planningHistory } from './planning-history'
 import 'server-only'
 import {canonicalKey,matchingKeys} from './identity'
 import {currentBenchmark} from './effective-history'
@@ -7,7 +8,7 @@ import { ApiError } from '../private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { getTrainingDatabase, type TrainingDatabase } from './database'
 import {
-  type CoachingHandoff, benchmarkPerformance, blockMethodology, workoutOverview, contextInput, localTrainingDate, moveTrainingDate, prescriptionExercisesFor, trainingWeek,
+  type CoachingHandoff, benchmarkPerformance, savedMethodology, workoutOverview, contextInput, localTrainingDate, moveTrainingDate, prescriptionExercisesFor, trainingWeek,
 } from './context-models'
 
 type ScheduleRow = {
@@ -138,17 +139,56 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
         ) r ON true
         WHERE b.athlete_id=$1 AND $2::date BETWEEN b.starts_on AND b.ends_on AND r.context ? 'coachingHandoff'
         ORDER BY b.starts_on DESC,b.id LIMIT 8`,[athlete.id,date]) : {rows:[]}
-      const scheduleWorkouts = rows.map((row, index) => ({
+      // Resolve the selected date independently of the Sunday display strip.
+      // Weekly blocks may start on Monday in older plans, including rest days.
+      const weeks = athlete ? (await tx.query<{title:string; context:unknown}>(`
+        SELECT b.title,m.context FROM stunna.training_blocks b
+        JOIN LATERAL (
+          SELECT context FROM stunna.block_context_revisions
+          WHERE athlete_id=b.athlete_id AND block_id=b.id AND approved_at<=transaction_timestamp()
+          ORDER BY revision DESC LIMIT 1
+        ) m ON true WHERE b.athlete_id=$1 AND $2::date BETWEEN b.starts_on AND b.ends_on
+          AND m.context ? 'weeklyStructure'
+        ORDER BY b.starts_on DESC,b.id LIMIT 2`,[athlete.id,date])).rows : []
+      const labels = new Set((weeks.length ? weeks.map(w=>w.title) :
+        rows.filter(row=>row.methodology || row.block_title!==row.title).map(row=>row.block_title)).map(weekLabel))
+      const selected = weeks.length===1 ? savedMethodology.parse(weeks[0].context) : null
+      const selectedWeek = {
+        label: labels.size===1 ? [...labels][0] : null,
+        methodology: selected && {
+          weeklyStructure:selected.weeklyStructure, progressionRules:selected.progressionRules,
+        },
+      }
+      const summaries = rows.map(row=>row.overview === null ? null : workoutOverview.parse(row.overview))
+      const history = athlete && summaries.some(overview=>!overview?.expectedDurationMinutes)
+        ? await planningHistory(tx,athlete.id,date,timeZone) : []
+      const scheduleWorkouts = rows.map((row, index) => {
+        const saved = row.methodology ? savedMethodology.parse(row.methodology) : null
+        const overviews = saved?.overviews
+        const methodology = saved && {
+          weeklyStructure:saved.weeklyStructure, progressionRules:saved.progressionRules,
+          sourceReferences:saved.sourceReferences,
+          ...(saved.coachingHandoff && {coachingHandoff:saved.coachingHandoff}),
+          ...(saved.strategicBlockId && {strategicBlockId:saved.strategicBlockId}),
+          revision:row.methodology_revision!,
+        }
+        const intent = overviews?.[row.id]
+        const title = intent?.title ?? row.title
+        const estimate = title && !summaries[index]?.expectedDurationMinutes
+          ? estimateDuration({kind:row.kind,title,block:row.block_title},history) : undefined
+        return {
+          ...(intent && {intent}),
+          ...(estimate && {estimate}),
           id: row.id,
           kind: row.kind,
           purpose: row.purpose,
           scheduledAt: row.scheduled_at ? new Date(row.scheduled_at).toISOString() : null,
           trainingDate: row.planned_on ? row.planned_on : localTrainingDate(new Date(row.scheduled_at!), timeZone),
-          block: { title: row.block_title, goal: row.block_goal, methodology: row.methodology ? { ...blockMethodology.safeExtend({strategicBlockId:z.uuid().optional()}).parse(row.methodology), revision: row.methodology_revision! } : null },
+          block: { title: row.block_title, goal: row.block_goal, methodology },
           prescription: row.revision === null ? null : {
             revision: row.revision,
             title: row.title!,
-            overview: row.overview === null ? null : workoutOverview.parse(row.overview),
+            overview: summaries[index],
             reason: row.change_reason!,
             approvedAt: new Date(row.approved_at!).toISOString(),
             source: row.source!,
@@ -157,11 +197,12 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
               ...exercise, position: position + 1, previous: previous.get(JSON.stringify([canonicalKey(exercise.key), exercise.comparisonContext ?? ''])) ?? null,
             })),
           },
-        }))
+        }
+      })
       // Keep the legacy workouts[].scheduledAt ISO-string contract unchanged.
       // Date-only intent has no scheduled time and is exposed additively.
       return {
-        date, today, timeZone, calendar, preferences, weeklyHandoffs,
+        date, today, timeZone, calendar, preferences, weeklyHandoffs, selectedWeek,
         strategicBlocks:athlete ? await readStrategicContinuity(tx,athlete.id,date) : {active:null,priorCloseout:null,weeklyHandoffs:[]},
         hasMoreWorkouts: (calendar.find(day => day.date === date)?.workoutCount ?? 0) > maxWorkoutsPerDay,
         workouts: scheduleWorkouts.filter((row): row is typeof row & { scheduledAt: string } => row.scheduledAt !== null),

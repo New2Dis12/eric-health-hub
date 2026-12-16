@@ -48,8 +48,8 @@ function rememberCommand(command: SourceLinkInput) {
 function forgetCommand(sessionId:string) {
   try { sessionStorage.removeItem('stunna.source-confirmation.'+sessionId) } catch { /* Storage is optional. */ }
 }
-export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,finish,finishing,handoff}: {
-  finish?:(recordings:string|null)=>Promise<void>; finishing?:boolean; handoff?:{current:string|null};
+export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,finish,finishing,needsEffort,handoff}: {
+  finish?:(recordings:string|null)=>Promise<void>; finishing?:boolean; needsEffort?:boolean; handoff?:{current:string|null};
   sessionId:string;sessionRevision:number;result?:SourceResult;refresh:()=>Promise<SessionResults|null>
 }) {
   const [page,setPage]=useState<CandidateResult|null>(null)
@@ -106,7 +106,7 @@ export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,f
     try { sessionStorage.setItem('stunna.cycling-picks.'+sessionId,JSON.stringify(ids)) } catch { /* optional */ }
   }
   async function finishWith(ids:number[]){
-    if(!finish || !handoff || finishing) return
+    if(!finish || !handoff || finishing || needsEffort) return
     remember(ids)
     await finish(ids.length?fingerprint:null)
   }
@@ -219,8 +219,8 @@ export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,f
       {selected.length>0 && !validSelection && <p>{page?.rejectedPairs?.find(pair=>pair.ids.length===identities.length && pair.ids.every(id=>identities.includes(id)))?.reason ??
         (identities.length===2 ? 'Unable to verify both FIT recordings. Check sport and start times, then refresh discovery or attach Garmin alone.' : 'Select one Garmin recording or a Garmin and Peloton pair.')}</p>}
       {finish && <>
-        {selected.length>0 && <button type="button" disabled={finishing || !validSelection || loading} onClick={()=>void finishWith(selected)}>Complete workout and attach selected recordings</button>}
-        <button type="button" disabled={finishing} onClick={()=>void finishWith([])}>Complete workout without recordings</button>
+        {selected.length>0 && <button type="button" disabled={needsEffort || finishing || !validSelection || loading} onClick={()=>void finishWith(selected)}>Complete workout and attach selected recordings</button>}
+        <button type="button" disabled={needsEffort || finishing} onClick={()=>void finishWith([])}>Complete workout without recordings</button>
       </>}
       {!finish && (page || pending.current) && <button className="device-confirm" type="button" disabled={saving || (!pending.current && !validSelection)} onClick={()=>void confirm()}>
         {saving?'Saving recordings…':pending.current?'Retry confirmation':'Confirm selected recordings'}</button>}

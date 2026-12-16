@@ -4,8 +4,8 @@
   "spec": "06f52009ff6252729f7359efcf2b0313e49e93063d7379effcd7faeea3c3bee0",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-16T04:22:00.826061+00:00",
-  "expires": "2026-12-16T05:17:00.826061+00:00",
-  "checkpoint": "Reserve #129 and disable automatic deployments"
+  "state": "review",
+  "heartbeat": "2026-12-16T04:33:06.955419+00:00",
+  "expires": "2026-12-16T05:28:06.955419+00:00",
+  "checkpoint": "Required actual Session RPE, weekly calendar, scoped planning estimates and per-plan detail. Synthetic regression, 402px browser, typecheck and local optimized build passed. Independent review requested."
 }

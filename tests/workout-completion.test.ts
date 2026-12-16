@@ -59,7 +59,7 @@ async function log(session: typeof strength, item: object) {
 }
 async function complete(session: typeof strength) {
   const current = await service.results(principal,session.id)
-  return { ...command({}), operation:'complete_workout', sessionId:session.id, expectedSessionRevision:current.sessionRevision }
+  return { ...command({}), operation:'complete_workout', sessionRpe:10, sessionId:session.id, expectedSessionRevision:current.sessionRevision }
 }
 test('pinned strength completion preserves start, snapshot, notes and partial sets; exact retry is audited once',async()=>{
   const beforeRow = (await db.query<{started_at:Date;prescription_snapshot:unknown}>('SELECT started_at,prescription_snapshot FROM stunna.actual_sessions WHERE id=$1',[strength.id])).rows[0]
@@ -99,11 +99,14 @@ test('pinned strength completion preserves start, snapshot, notes and partial se
 test('cardio can finish with no telemetry, keep saved exercise notes, and not affect same-day workout',async()=>{
   const note = await log(cardio,{kind:'exercise_note',occurrenceId:cardio.snapshot!.occurrences[0].id,notes:'Synthetic cardio feeling'})
   assert.ok(note.entryId)
-  const receipt = await service.write(principal,await complete(cardio))
+  const { sessionRpe, ...missing } = await complete(cardio)
+  await assert.rejects(service.write(principal,missing),reject(400))
+  assert.equal((await service.results(principal,cardio.id)).status,'in_progress')
+  const receipt = await service.write(principal,{...missing,sessionRpe})
   assert.equal(receipt.actualSessionId,cardio.id)
   const result = await service.results(principal,cardio.id)
   assert.equal(result.status,'completed')
-  assert.equal(result.sessionRpe,null)
+  assert.equal(result.sessionRpe,10)
   assert.equal(result.entries.length,1)
   assert.equal(result.entries[0].kind,'exercise_note')
   assert.equal((await service.results(principal,other.id)).status,'in_progress')
@@ -112,7 +115,7 @@ test('cardio can finish with no telemetry, keep saved exercise notes, and not af
 })
 test('stale revision, wrong owner, read-only principal, invalid input and no pinned snapshot fail closed',async()=>{
   const input={...await complete(other),sessionRpe:0}
-  for (const sessionRpe of [-1,10.5,7.25,'5']) {
+  for (const sessionRpe of [undefined,null,NaN,Infinity,-1,10.5,7.25,'5']) {
     await assert.rejects(service.write(principal,{...input,sessionRpe}),reject(400))
   }
   await assert.rejects(service.write(principal,{...input,expectedSessionRevision:input.expectedSessionRevision+1}),reject(409))
@@ -142,6 +145,14 @@ test('completion HTTP endpoint requires write principal and rejects other operat
   }))
   assert.equal(response.status,400)
   assert.deepEqual(seen,['training.write'])
+  for (const sessionRpe of [undefined,null,7.2,11]) {
+    const body=JSON.stringify({...await complete(concurrent),sessionRpe})
+    const rejected=await handlers.POST(new Request('https://synthetic.example/api/training/session',{
+      method:'POST',headers:{'content-type':'application/json'},body}))
+    assert.equal(rejected.status,400)
+    assert.match(await rejected.text(),/Session RPE/)
+  }
+  assert.equal((await service.results(principal,concurrent.id)).status,'in_progress')
 })
 
 test('legacy observation cannot mutate pinned completed session or overwrite notes',async()=>{
@@ -187,4 +198,20 @@ test('a newly completed pinned trial with an unlogged warmup automatically reach
  assert.equal(report.predictions[0].anchor.meters,4970)
  assert.equal(report.predictions[0].anchor.id,session.id)
  }finally{if(previous===undefined)delete process.env.GARMIN_MCP_ENABLED;else process.env.GARMIN_MCP_ENABLED=previous}
+})
+
+test('pre-guard completion receipt without Session RPE replays without a new write',async()=>{
+  const {createHash}=await import('node:crypto')
+  const {commandSchema}=await import('../lib/training/models')
+  const {sessionRpe:_,...legacy}=await complete(cardio)
+  assert.equal(commandSchema.safeParse(legacy).success,false)
+  assert.equal(commandSchema.safeParse({...legacy,sessionRpe:null}).success,false)
+  const hash=createHash('sha256').update(JSON.stringify({source:principal.source,command:legacy})).digest('hex')
+  const receipt={actualSessionId:cardio.id,sessionRevision:legacy.expectedSessionRevision}
+  await db.query('INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4)',
+    [athlete,legacy.idempotencyKey,hash,JSON.stringify(receipt)])
+  const before=await service.results(principal,cardio.id)
+  assert.deepEqual(await service.write(principal,legacy),receipt)
+  await assert.rejects(service.write(principal,{...legacy,sessionRpe:5}),reject(409))
+  assert.deepEqual(await service.results(principal,cardio.id),before)
 })

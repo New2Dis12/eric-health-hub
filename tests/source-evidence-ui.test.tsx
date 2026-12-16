@@ -180,8 +180,18 @@ for(const changed of [false,true]) test('cycling completion revalidates selected
   }
   const props={sessionId,sessionRevision:2,refresh:async()=>readback(102),handoff}
   try {
-    await act(async()=>{tree=create(<WorkoutSourceResults {...props} finish={async selection=>{finalized=true;handoff.current=selection}}/>)})
-    await select(tree,'102');await click(tree,'Complete workout and attach')
+    const finish=async(selection:string|null)=>{finalized=true;handoff.current=selection}
+    await act(async()=>{tree=create(<WorkoutSourceResults {...props} needsEffort finish={finish}/>)})
+    await select(tree,'102')
+    for(const name of ['Complete workout and attach','Complete workout without']){
+      assert.ok(button(tree,name).props.disabled)
+      await click(tree,name)
+      assert.equal(finalized,false)
+      assert.equal(writes,0)
+    }
+    await act(async()=>{tree.update(<WorkoutSourceResults {...props} needsEffort={false} finish={finish}/>)})
+    assert.equal(tree.root.findAllByType('input').find(n=>String(n.props.value)==='102')!.props.checked,true)
+    await click(tree,'Complete workout and attach')
     assert.ok(finalized);assert.equal(writes,0)
     if(changed)candidates.candidates[1].durationSeconds=601
     await act(async()=>{tree.update(<WorkoutSourceResults key="completed" {...props}/>)})
@@ -253,7 +263,12 @@ for (const modality of ['run','bike','row'] as const) for (const status of ['in_
           [saved.notes])
         if(saved.entries.length)assert.match(text(tree),/Retained exercise note/)
         if(status==='completed') assert.ok(tree.root.findAllByType('summary').some(node=>label(node).includes('activity 101')))
-        else assert.match(text(tree),/Complete workout without recordings/)
+        else {
+          const name='Complete workout without recordings'
+          assert.ok(button(tree,name).props.disabled)
+          await act(async()=>tree.root.findAllByType('select').find(s=>s.props.required)!.props.onChange({target:{value:'0'}}))
+          assert.ok(!button(tree,name).props.disabled)
+        }
         assert.deepEqual(calls,['GET','GET'])
       } finally {globalThis.fetch=original;await act(async()=>tree?.unmount());Object.assign(globalThis,{window:previousWindow})}
     })

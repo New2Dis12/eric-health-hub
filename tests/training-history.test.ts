@@ -604,7 +604,7 @@ test('restricted reconciliation: exact event, set, independent measurements, cor
  const original={source:'user_reported',reps:6,rpe:null,load:{value:75,basis:'per_hand',unit:'lb'}}
  const logged=await write({operation:'log_workout',sessionId,expectedSessionRevision:1,expectedItemRevision:0,
    item:{kind:'strength_set',setOrdinal:1,occurrenceId,actual:original}})
- await write({operation:'complete_workout',sessionId,expectedSessionRevision:2})
+ await write({operation:'complete_workout',sessionRpe:5,sessionId,expectedSessionRevision:2})
  const item=(source:string)=>({id:randomUUID(),source,reason:'Synthetic source row'})
  const base={sessionId,sessionRevision:3,expectedRevision:0}
  const event={...item('event'),...base,kind:'event',planId:plannedSessionId,planRevision:1,originalAt,originalKind:'strength',date:'2026-02-05',modality:'mixed'}
@@ -771,7 +771,7 @@ test('a completed incline press appears once after a log retry and remains disti
         load: { value: 100, basis: 'total', unit: 'lb' }, rpe: 8, rpeScale: 'lifting-rpe-rir' } } }
   await write(log)
   await write(log)
-  await write({ operation: 'complete_workout', sessionId, expectedSessionRevision: 2 })
+  await write({ operation: 'complete_workout',sessionRpe:5, sessionId, expectedSessionRevision: 2 })
   const { records } = await read(principal, { exerciseKey: key })
   assert.equal(records.length, 1)
   const [series] = strengthTrends(key, records)

@@ -29,6 +29,16 @@ export const workoutOverview = z.strictObject({
   rpe: rpe.nullable(),
 })
 
+// The service binds these optional approved values to the generated plan ID.
+export const weeklyOverview = z.strictObject({
+  title: z.string().trim().min(1).max(120).optional(),
+  objective: text.optional(),
+  expectedDurationMinutes: workoutOverview.shape.expectedDurationMinutes.unwrap().optional(),
+  intensity: z.string().trim().min(1).max(100).optional(),
+  rationale: text.optional(),
+})
+export type WeeklyOverview = z.infer<typeof weeklyOverview>
+
 const metricUnits = [
   ['speed', ['mph', 'km/h', 'm/s']],
   ['pace', ['sec/km', 'sec/mi']],
@@ -93,6 +103,10 @@ export const blockMethodology = z.strictObject({
   })).max(7),
   progressionRules: z.array(text).max(12),
   sourceReferences: z.array(text).max(12),
+})
+export const savedMethodology = blockMethodology.safeExtend({
+  strategicBlockId: z.uuid().optional(),
+  overviews: z.record(z.uuid(), weeklyOverview).optional(),
 })
 export const benchmarkPerformance = dose.extend({
   targets: z.array(benchmarkMetricTarget).max(8).optional(),
