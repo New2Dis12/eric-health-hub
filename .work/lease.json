@@ -1,20 +1,11 @@
 {
-  "issue": 129,
-  "owner": "codex-a857332c-ee00-4250-afb0-b06dff0484f3",
-  "spec": "06f52009ff6252729f7359efcf2b0313e49e93063d7379effcd7faeea3c3bee0",
-  "epoch": 2,
-  "attempts": 1,
-  "state": "review",
-  "heartbeat": "2026-12-16T04:39:54.020547+00:00",
-  "expires": "2026-12-16T05:34:54.020547+00:00",
-  "checkpoint": "Correction 1. Reproduced cross-workout estimate, fixed comparison and fallback for changed titles. 27 context and publication tests and typecheck passed. Await CI and fresh independent review.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "facbfa7ac4ef5c54595fb6092b31c6037fbdc1c2",
-      "findings": [
-        "published-workout-duration-uses-weekly-title"
-      ]
-    }
-  ]
+  "issue": 131,
+  "owner": "codex-f0a20707-acfa-48a6-9722-7fc7b5b2e233",
+  "spec": "d29192e6ee13f8e5fd46427975d969bb48119e65eb93658fcfa28800d53622c7",
+  "epoch": 1,
+  "attempts": 0,
+  "state": "in-progress",
+  "heartbeat": "2026-12-16T13:37:15.764413+00:00",
+  "expires": "2026-12-16T14:32:15.764413+00:00",
+  "checkpoint": "Reserve #131 and exclude automatic deployments"
 }
