@@ -1,3 +1,4 @@
+import { recurringTitle } from './planning'
 import { durationWords } from './duration'
 import type { TrainingContext } from './context'
 import type { Segment, WorkingSet } from './context-models'
@@ -6,14 +7,23 @@ export type Workout = TrainingContext['workouts'][number] | TrainingContext['dat
 type Exercise = NonNullable<Workout['prescription']>['exercises'][number]
 
 export function durationEstimate(workout: Workout) {
-  const range = workout.prescription?.overview?.expectedDurationMinutes
+  const published = workout.prescription?.overview?.expectedDurationMinutes
+  if (!published && workout.estimate) {
+    return 'About '+workout.estimate.minutes+' min'
+  }
+  const plannedTitle = workout.intent?.title
+  const currentTitle = workout.prescription?.title
+  const block = workout.block.title
+  const replaced = plannedTitle && currentTitle &&
+    recurringTitle(plannedTitle, block) !== recurringTitle(currentTitle, block)
+  const range = published ?? (replaced ? undefined : workout.intent?.expectedDurationMinutes)
   if (!range) return 'Duration not specified'
   return range.min === range.max ? 'About ' + range.min + ' min' : 'About ' + range.min + '–' + range.max + ' min'
 }
 
 export function effortSummary(workout: Workout) {
   const range = workout.prescription?.overview?.rpe
-  if (!range) return 'Intensity not specified'
+  if (!range) return workout.intent?.intensity ?? 'Intensity not specified'
   return range.min === range.max ? 'RPE ' + range.min : 'RPE ' + range.min + '–' + range.max
 }
 

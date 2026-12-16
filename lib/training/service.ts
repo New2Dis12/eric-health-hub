@@ -8,9 +8,9 @@ import { createSourceEvidenceService } from './source-evidence'
 import { getGarminActivities, fitPages } from '../garmin'
 import type { GarminClient } from './garmin-evidence'
 import { logResult, readResults } from './logging'
-import { readWorkoutSession, startWorkout, completeWorkout, workoutId } from './session'
+import { readWorkoutSession, startWorkout, completeWorkout, effortError, workoutId } from './session'
 import { createHash, randomUUID } from 'node:crypto'
-import { commandSchema, type TrainingCommand, type WriteResult, type TrainingHistory, type TrainingBlock, type PlannedSession, type ActualSession, type BodyMeasurement } from './models'
+import { commandSchema, legacyCompletionReceipt, type TrainingCommand, type WriteResult, type TrainingHistory, type TrainingBlock, type PlannedSession, type ActualSession, type BodyMeasurement } from './models'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { getTrainingDatabase, type TrainingDatabase, type Queryable } from './database'
 import { ApiError } from '../private-api'
@@ -70,8 +70,11 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
     async write(principal: TrainingPrincipal, input: unknown): Promise<WriteResult> {
       assertTrainingAccess(principal, 'training.write')
       const parsed = commandSchema.safeParse(input)
-      if (!parsed.success) throw new ApiError(400, 'Invalid training command')
-      const command = parsed.data
+      const command = parsed.success ? parsed.data : legacyCompletionReceipt.safeParse(input).data
+      if (!command) {
+        const invalidEffort = parsed.error?.issues.some(issue => issue.path[0] === 'sessionRpe')
+        throw new ApiError(400, invalidEffort ? effortError : 'Invalid training command')
+      }
       // Zod fixes property order/defaults; hashing validated values makes retries stable.
       const hash = createHash('sha256').update(JSON.stringify({ source: principal.source, command })).digest('hex')
       try {
@@ -87,13 +90,14 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
             const {normalized:_,...result}=prior[0].result as WriteResult & {normalized?:unknown}
             return result
           }
+          if (!parsed.success) throw new ApiError(400, effortError)
           const audit = async (entity: string, entityId: string, before: number | null, after = 1) => {
             await tx.query(`INSERT INTO stunna.audit_events
               (id,athlete_id,actor_sub,operation,entity_type,entity_id,before_revision,after_revision,reason,source)
               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
             [randomUUID(), athleteId, principal.subject, command.operation, entity, entityId, before, after, command.reason, principal.source])
           }
-          const {normalized,...result} = await execute(tx, athleteId, command, principal, audit, now) as WriteResult & {normalized?:unknown}
+          const {normalized,...result} = await execute(tx, athleteId, parsed.data, principal, audit, now) as WriteResult & {normalized?:unknown}
           await tx.query('INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4)',
             [athleteId, command.idempotencyKey, hash, JSON.stringify({...result,normalized})])
           return result
@@ -165,8 +169,11 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     }
     const parsedMethodology = blockMethodology.safeParse(methodology)
     if (!parsedMethodology.success) throw new ApiError(400, 'Invalid weekly training structure')
-    const weeklyContext = {...parsedMethodology.data,...(week.strategicBlockId && {strategicBlockId:week.strategicBlockId})}
-    if (parsedMethodology.data.coachingHandoff || week.strategicBlockId) {
+    const overviews = Object.fromEntries(week.days.flatMap((day,i) =>
+      day.overview ? [[plannedSessionIds[i],day.overview]] : []))
+    const hasOverviews = Object.keys(overviews).length > 0
+    const weeklyContext = {...parsedMethodology.data,...(hasOverviews && {overviews}),...(week.strategicBlockId && {strategicBlockId:week.strategicBlockId})}
+    if (hasOverviews || parsedMethodology.data.coachingHandoff || week.strategicBlockId) {
       // Use PostgreSQL's serialized JSONB size, including multibyte text and separators.
       const {rows} = await tx.query('SELECT octet_length($1::jsonb::text) <= 12000 AS fits',[JSON.stringify(weeklyContext)])
       if (!rows[0].fits) throw new ApiError(400,'Weekly methodology exceeds the saved context size limit')

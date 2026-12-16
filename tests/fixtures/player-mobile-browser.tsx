@@ -1,3 +1,6 @@
+import { TrainingCalendar } from '../../app/app/training-calendar'
+import type { TrainingContext } from '../../lib/training/context'
+import { trainingWeek } from '../../lib/training/context-models'
 import { SessionStart } from "../../app/app/session-start";
 import { createRoot } from "react-dom/client";
 import { PlayerView, WorkoutPlayer } from "../../app/app/workout-player";
@@ -72,13 +75,13 @@ const probe = { attempts: 0, keys: [] as string[] };
 Object.assign(globalThis, { __issue34CompletionProbe: probe });
 globalThis.fetch = async (url, init) => {
   if (init?.method === "POST") {
-    const command = JSON.parse(String(init.body)) as { sessionId: string; idempotencyKey: string };
+    const command = JSON.parse(String(init.body)) as { sessionId: string; idempotencyKey: string; sessionRpe:number };
     if (command.sessionId !== strengthSession.id) return Response.json({}, { status: 403 });
     probe.attempts++;
     probe.keys.push(command.idempotencyKey);
     if (probe.attempts === 1) return Response.json({ error: "Synthetic ambiguous reply" }, { status: 503 });
     const saved = server.get(strengthSession.id)!;
-    server.set(strengthSession.id, { ...saved, status: "completed", sessionRevision: 2 });
+    server.set(strengthSession.id, { ...saved, status: "completed", sessionRevision: 2, sessionRpe: command.sessionRpe });
     return Response.json({ actualSessionId: strengthSession.id, sessionRevision: 2 });
   }
   if(String(url).startsWith('/api/training/sources?')) return Response.json({candidates:[],status:'unavailable',reason:'Synthetic empty list',sessionRevision:1,evidenceRevision:0})
@@ -124,7 +127,7 @@ if(query.has("flow")) {
       return Response.json({},{status:409})
     }
     if(cmd.expectedSessionRevision!==current.sessionRevision) return Response.json({},{status:409});
-    if(cmd.operation==="complete_workout") current.status="completed";
+    if(cmd.operation==="complete_workout") {current.status="completed";current.sessionRpe=cmd.sessionRpe}
     else if(item.kind==="workout_note"){current.notes=item.notes;current.notesRevision++}
     else if(item.kind==="exercise_note" || item.kind==="strength_set") {
       const ordinal=item.kind==="strength_set"?item.setOrdinal:0;
@@ -201,7 +204,39 @@ if(sport==="run" && layout){
     {repeat:1,segments:[step("transition","Walk",60),last,rest,step("cooldown","Walk ("+end+")",180)]},
   ]
 }
+function weeklyFixture(published:boolean): TrainingContext {
+  const date='2026-11-10'
+  const title='Block 3 · Week 2'
+  const cards=[
+    ['strength','Upper A','Build pressing strength.','Progress the main lifts without rushing.','RPE 7–8',45],
+    ['run','Easy intervals','Keep each repeat relaxed.','Accumulate aerobic work between harder days.','Easy',30],
+    ['mobility','Hip mobility','Move through a comfortable range.','Prepare for the next lower-body session.','Gentle',15],
+  ] as const
+  return {date,today:'2026-11-09',timeZone:'UTC',preferences:{showPrevious:false,trainingFocus:null},
+    selectedWeek:{label:title,methodology:{weeklyStructure:[{weekday:2,slots:['Run','Upper A','Hip mobility']}],progressionRules:[]}},
+    workouts:[],weeklyHandoffs:[],hasMoreWorkouts:false,strategicBlocks:{active:null,priorCloseout:null,weeklyHandoffs:[]},
+    calendar:trainingWeek(date).map(day=>({date:day,workoutCount:day===date?3:0})),
+    dateOnlyWorkouts:cards.map(([kind,name,objective,rationale,intensity,minutes])=>({
+      id:kind,kind,purpose:objective,trainingDate:date,scheduledAt:null,block:{title,goal:'Weekly focus',methodology:null},
+      intent:{title:title+' — '+name,objective,rationale,intensity,expectedDurationMinutes:{min:minutes,max:minutes}},
+      ...(kind==='strength' && {estimate:{minutes,samples:3}}),
+      prescription:published && kind==='strength'?{
+        revision:1,title:title+' — '+name,reason:'Approved prescription',approvedAt:date,source:'manual',approvalNote:null,
+        overview:{expectedDurationMinutes:{min:50,max:55},rationale:null,rpe:null},
+        exercises:[{position:1,key:'press',name:'Bench press',sets:3,reps:6,durationSeconds:null,restSeconds:120,
+          target:null,notes:null,previous:null,adjustments:[{condition:'If fatigued',action:'Reduce the load'}]}]
+      }:null,
+    })),
+  }
+}
+if(query.has('calendar'))globalThis.fetch=async()=>Response.json({workout:null})
+if(query.has('effort'))globalThis.fetch=async(url)=>Response.json(String(url).includes('/sources')?
+  {sessionRevision:1,evidenceRevision:0,status:'needs_confirmation',candidates:[{activityId:910,name:'Morning run',modality:'run',
+    origin:'garmin_device',startUtc:'2026-11-10T12:00:00Z',durationSeconds:1800,distanceMeters:null,compatible:true,linked:false}]}:
+  result(preview))
 createRoot(document.querySelector("#root")!).render(
+  query.has('calendar')?<TrainingCalendar context={weeklyFixture(query.get('calendar')==='1')}/>:
+  query.has('effort')?<main className={shell.shell}><div className={shell.content}><WorkoutPlayer workout={preview}/></div></main>:
   mode||phased?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={phased?preview:sample} data={result(phased?preview:sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout}>
     {query.has("player")?<WorkoutPlayer workout={flow} returnHref={"?flow="+query.get("flow")}/>:<SessionStart workoutId={flow.id} prescriptionRevision={1}/>}
   </article></div></main>:<main className={shell.shell}><div className={shell.content}>

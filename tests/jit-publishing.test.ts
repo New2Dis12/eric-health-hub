@@ -165,7 +165,7 @@ test('minimal single-day owner-approved publication works without weekly plan', 
   assert.notEqual(cardio.id,sibling.id)
   const logged = await service.write(owner,request({operation:'log_workout',sessionId:cardio.id,
     expectedSessionRevision:cardio.revision,expectedItemRevision:0,item:{kind:'workout_note',notes:'Independent run'}}))
-  await service.write(owner,request({operation:'complete_workout',sessionId:cardio.id,expectedSessionRevision:logged.sessionRevision}))
+  await service.write(owner,request({operation:'complete_workout',sessionRpe:5,sessionId:cardio.id,expectedSessionRevision:logged.sessionRevision}))
   assert.equal((await service.results(owner,cardio.id)).status,'completed')
   assert.equal((await service.results(owner,cardio.id)).notes,'Independent run')
   assert.deepEqual(await service.workout(owner,tuesday),sibling)
@@ -340,7 +340,7 @@ test('one published movement keeps its pinned set prescriptions and independent 
       setOrdinal:ordinal,actual:{reps,load:null,rpe:null,source:'user_reported'}}}))
     revision=result.sessionRevision!
   }
-  await service.write(owner,request({operation:'complete_workout',sessionId:workout!.id,expectedSessionRevision:revision}))
+  await service.write(owner,request({operation:'complete_workout',sessionRpe:5,sessionId:workout!.id,expectedSessionRevision:revision}))
   const results=await service.results(owner,workout!.id)
   const history=await createMcpTrainingActuals(()=>service).read(owner,{sessionId:workout!.id,history:true,offset:0,limit:25})
   assert.deepEqual(history.workingSetPrescriptions,[{occurrenceId:pinned.occurrences[0].id,exerciseKey:movement.key,
@@ -455,4 +455,103 @@ test('both publisher entry points direct logistics to notes without creating a p
  const input=request({operation:'publish_approved_workout',newPlan:{date:'2027-02-15',timeZone:'UTC',kind:'run',purpose:'Synthetic transition'},expectedPrescriptionRevision:0,title:'Test',overview,approvalNote:'Synthetic owner-approved example',exercises:[{...run[0],intervalBlocks:[{repeat:1,segments:[cue,...run[0].intervalBlocks[0].segments]}]}]})
  await assert.rejects(publisher.publish(owner,asMcp(input) as never),/exercise notes/)
  await assert.rejects(service.write(owner,input as never),/exercise notes/)
+})
+
+test('approved weekly overviews follow plan IDs through independent publication and rest days',async()=>{
+  const {durationEstimate,effortSummary}=await import('../lib/training/workout-summary')
+  const date='2027-04-05'
+  const day={date,kind:'strength',purpose:'Maintain pressing strength',overview:{
+    title:'Upper A',objective:'Practice the press.',intensity:'Moderate',rationale:'Build repeatable technique.',
+    expectedDurationMinutes:{min:50,max:50}}}
+  const input=request({weekStartsOn:'2027-04-04',timeZone:'UTC',focus:'Maintain consistency',
+    title:'Block 4 · Week 2 — Practice',days:[day,{date,kind:'run',purpose:'Run easy',overview:{title:'Easy hills'}}],
+    methodology:{weeklyStructure:[{weekday:2,slots:['Rest']}],progressionRules:[],sourceReferences:[]}})
+  const parsed=weeklyIntentFields.parse(input)
+  for(const overview of [{title:' '},{objective:'a'.repeat(401)},{plannedSessionId:tuesday},{expectedDurationMinutes:{min:12,max:4}}])
+    assert.equal(weeklyIntentFields.safeParse({...input,days:[{...day,overview}]}).success,false)
+  await assert.rejects(publisher.week(readOnly,parsed),status(403))
+  await assert.rejects(publisher.week(other,parsed),status(403))
+  const receipt=await publisher.week(owner,parsed)
+  assert.deepEqual(await publisher.week(owner,parsed),receipt)
+  const [id,second]=receipt.plannedSessionIds!
+  const prior=await read(owner,{date})
+  assert.equal(prior.selectedWeek.label,'Block 4 · Week 2')
+  const card=prior.dateOnlyWorkouts.find(w=>w.id===id)!
+  assert.deepEqual(card.intent,day.overview)
+  assert.equal(durationEstimate(card),'About 50 min')
+  assert.equal(effortSummary(card),'Moderate')
+  const runCard=prior.dateOnlyWorkouts.find(w=>w.id===second)!
+  assert.equal(durationEstimate(runCard),'Duration not specified')
+  assert.equal(effortSummary(runCard),'Intensity not specified')
+  assert.equal(await service.workout(owner,id),null)
+  const rest=await read(owner,{date:'2027-04-06'})
+  assert.equal(rest.selectedWeek.label,'Block 4 · Week 2')
+  assert.deepEqual(rest.selectedWeek.methodology?.weeklyStructure[0].slots,['Rest'])
+  assert.equal((await read(owner,{date:'2027-04-11'})).selectedWeek.label,null)
+
+  // Synthetic rows exercise real runtime grants and the production history query.
+  const athlete=(await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[subject])).rows[0].id
+  for(const [index,minutes] of [40,45,100,90,80,70,60,0].entries()){
+    const plan=randomUUID(), actual=randomUUID(),title=index===2?'Upper B':'Upper A'
+    const source=index===3?'synthetic':'manual'
+    const kind=index===4?'run':'strength'
+    const start='2025-01-0'+(index+1)+'T12:00:00Z'
+    await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source)
+      VALUES($1,$2,$3,$4,'UTC',$5,'Synthetic fixture','manual')`,[plan,athlete,receipt.blockId,start.slice(0,10),kind])
+    await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source)
+      VALUES($1,$2,1,$3,$4,'Fixture',$5)`,[athlete,plan,title,JSON.stringify(strength),source])
+    await db.query(`INSERT INTO stunna.actual_sessions(id,athlete_id,planned_session_id,started_at,completed_at,status,source,prescription_revision,prescription_snapshot)
+      VALUES($1,$2,$3,$4,$4::timestamptz + $5 * interval '1 minute','completed','manual',1,$6)`,
+      [actual,athlete,plan,start,minutes,JSON.stringify({title,kind})])
+    if(index===5) await db.query(`INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result)
+      VALUES($1,$2,$3,$4)`,[athlete,randomUUID(),'a'.repeat(64),JSON.stringify({actualSessionId:actual,completedAt:start,cardio:{phase:'partial'}})])
+    if(index===6) await db.query(`INSERT INTO stunna.audit_events(id,athlete_id,actor_sub,operation,entity_type,entity_id,after_revision,reason,source)
+      VALUES($1,$2,$3,'review:skipped','historical_status',$4,1,'Fixture','api')`,[randomUUID(),athlete,subject,actual])
+  }
+  const current=()=>read(owner,{date})
+  const getCard=async()=> (await current()).dateOnlyWorkouts.find(w=>w.id===id)!
+  assert.equal(durationEstimate(await getCard()),'About 45 min')
+  assert.equal((await getCard()).estimate?.samples,2)
+  publishNow=new Date("2027-04-05T12:00:00Z")
+  const publish=(revision:number,minutes:{min:number;max:number}|null,title="Upper A")=>service.write(owner, request({
+    operation:'publish_approved_workout',plannedSessionId:id,expectedPrescriptionRevision:revision,
+    title:'Block 4 · Week 2 — '+title,overview:{...overview,expectedDurationMinutes:minutes},
+    exercises:strength,approvalNote:'Owner approved this synthetic workout'}))
+  await publish(0,null)
+  assert.equal(durationEstimate(await getCard()),'About 45 min')
+  assert.equal((await getCard()).estimate?.samples,2)
+  await publish(1,null,'Upper B')
+  const changed=await getCard()
+  assert.equal(changed.intent?.title,'Upper A')
+  assert.equal(changed.prescription?.title,'Block 4 · Week 2 — Upper B')
+  assert.equal(durationEstimate(changed),'About 100 min')
+  assert.deepEqual(changed.estimate,{minutes:100,samples:1})
+  assert.deepEqual((await current()).dateOnlyWorkouts.find(w=>w.id===second),runCard)
+  await publish(2,null,'Upper C')
+  assert.equal((await getCard()).estimate,undefined)
+  assert.equal(durationEstimate(await getCard()),'Duration not specified')
+  await publish(3,{min:30,max:40},'Upper B')
+  assert.equal(durationEstimate(await getCard()),'About 30–40 min')
+  const after=await current()
+  assert.deepEqual(after.dateOnlyWorkouts.find(w=>w.id===second),runCard)
+  assert.equal(after.dateOnlyWorkouts.filter(w=>w.id===id).length,1)
+  assert.equal(await service.workout(owner,id),null)
+})
+
+test('weekly titles and scheduling estimates require a comparable workout identity',async()=>{
+  const {cardTitle,weekLabel,estimateDuration}=await import('../lib/training/planning')
+  const block='Block 4 · Week 2'
+  assert.equal(weekLabel('Block 4 - Week 2: Precision'),block)
+  assert.equal(cardTitle('Block 4 · Week 2 — Upper A',block),'Upper A')
+  for(const title of ['Block 4 · Week 20 — Upper A','Block 4 · Week 2','Block 3 Week 2 Upper A','Press — Block 4 Week 2'])
+    assert.equal(cardTitle(title,block),title)
+  const target={title:'Upper A',kind:'strength',block}
+  const rows=[30,35,40,45,50,100].map((minutes,i)=>({...target,title:'B4 W2: Upper A',id:String(i),seconds:minutes*60}))
+  assert.deepEqual(estimateDuration(target,[rows[0],...rows]),{minutes:40,samples:5})
+  assert.deepEqual(estimateDuration(target,rows.map(row=>({...row,started:'same'}))),{minutes:30,samples:1})
+  assert.deepEqual(estimateDuration(target,[rows[1]]),{minutes:35,samples:1})
+  for(const title of ['Upper','Upper B','Block 4 Week 3 Upper A','strength',''])
+    assert.equal(estimateDuration({...target,title},rows),undefined)
+  for(const seconds of [Infinity,NaN,-1,0,86401])
+    assert.equal(estimateDuration(target,[{...rows[0],seconds}]),undefined)
 })

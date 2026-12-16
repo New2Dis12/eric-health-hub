@@ -7,7 +7,7 @@
 }
 
 .content { max-width: 780px; margin: auto; }
-.topline, .calendarHead, .dayNav, .scheduleLabel { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.topline, .calendarHead, .dayNav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .brand { display: inline-flex; gap: 8px; align-items: center; font-weight: 750; font-size: 20px; }
 .brand svg, .eyebrow { color: #c9f779; }
 .hubLink { padding: 12px 0 12px 12px; color: #c6d6cd; font-size: 14px; }
@@ -31,8 +31,8 @@
 .marker[data-scheduled=true] { background: #c9f779; }
 .days a[aria-current] .marker[data-scheduled=true] { background: #28442d; }
 .dayNav a { min-height: 44px; display: inline-flex; align-items: center; font-size: 13px; color: #d2e4d8; }
-.scheduleLabel { margin: 23px 3px 8px; color: #b8cbbf; font-size: 12px; }
-.schedule { display: grid; gap: 14px; }
+.pending { color: #c3d2c9; font-size: 14px; }
+.schedule { display: grid; grid-template-columns: minmax(0, 1fr); margin-top: 18px; gap: 14px; overflow-wrap: anywhere; }
 .workout { overflow: hidden; }
 .workoutHeader, .exerciseList, .revision, .empty { padding: 16px; }
 .workoutHeader h2, .empty h2 { margin: 4px 0; font-size: 24px; font-weight: 700; letter-spacing: -.025em; }
@@ -70,11 +70,12 @@
 .methodology ul, .methodology ol { padding-left: 18px; list-style: disc; display: grid; gap: 5px; }
 
 .overviewBody { padding: 0 20px 20px; }
-.overviewMetrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+.overviewMetrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
 .overviewMetrics div { padding: 12px; border: 1px solid #3b5145; border-radius: 12px; background: #21382c; }
 .overviewMetrics dt { color: #bfd1c4; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; }
-.overviewMetrics dd { font-size: 16px; font-weight: 650; margin-top: 5px; }
-.overviewSection { margin: 20px 0; }
+.overviewMetrics dd { margin-inline: 0; font-size: 16px; font-weight: 650; margin-top: 5px; }
+.overviewMetrics small { display: block; font-size: 12px; font-weight: 400; color: #c3d2c9; margin-top: 4px; }
+.overviewSection { margin: 14px 0; }
 .overviewSection h3 { font-weight: 700; font-size: 16px; margin-bottom: 8px; }
 .overviewSection p { color: #c9d9cf; line-height: 1.6; overflow-wrap: anywhere; }
 .planOutline { list-style: decimal; padding-left: 21px; display: grid; gap: 13px; color: #c9f779; }

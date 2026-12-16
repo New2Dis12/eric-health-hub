@@ -1070,9 +1070,15 @@ test('player completion confirms partial strength and notes, then becomes read-o
     const click=(label:string)=>tree.root.findAllByType('button').find(b=>b.props.children===label)!.props.onClick()
     const effort=tree.root.findAllByType('label').find(l=>l.props.children[0]==='Session RPE')!.findByType('select')
     assert.equal(effort.props.value,'')
+    assert.ok(effort.props.required)
+    assert.ok(tree.root.findAllByType('button').find(b=>b.props.children==='Complete Workout')!.props.disabled)
+    assert.match(text(tree),/Select a Session RPE/)
     assert.deepEqual(effort.findAllByType('option').slice(1).map(o=>o.props.children),Array.from({length:21},(_,i)=>String(i/2)))
     await act(async()=>effort.props.onChange({target:{value:'7.5'}}))
     await act(async()=>click('Complete Workout'))
+    await act(async()=>effort.props.onChange({target:{value:''}}))
+    assert.ok(tree.root.findAllByType('button').find(b=>b.props.children==='Confirm Complete Workout')!.props.disabled)
+    await act(async()=>effort.props.onChange({target:{value:'7.5'}}))
     assert.match(text(tree),/Unrecorded: /)
     assert.match(text(tree),/Saved synthetic notes/)
     await act(async()=>click('Confirm Complete Workout'))
@@ -1095,6 +1101,7 @@ test('unverified note save identifies the field and prevents finalization',async
   }) as typeof fetch
   try{
     await act(async()=>{tree=create(<WorkoutPlayer workout={workout} onBack={()=>{}}/>)})
+    await act(async()=>tree.root.findAllByType('select').find(s=>s.props.required)!.props.onChange({target:{value:'0'}}))
     await act(async()=>tree.root.findAllByType('textarea').at(-1)!.props.onChange({target:{value:'Unsaved synthetic note'}}))
     const click=(label:string)=>tree.root.findAllByType('button').find(b=>b.props.children===label)!.props.onClick()
     await act(async()=>click('Complete Workout'))

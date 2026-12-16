@@ -44,6 +44,7 @@ try {
   const geist=(await readFile(join(media,font))).toString("base64");
   await writeFile(page, `<!doctype html><html lang="en"><meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
+    <style>:where(main:has([data-workout-overview])) :where(a,button,ol,ul,dl,dd){color:inherit;text-decoration:inherit;margin:0;padding:0;border:0}</style>
     <link href="player.css" rel="stylesheet">
     <style>@font-face{font-family:Geist;src:url(data:font/woff2;base64,${geist})}*{box-sizing:border-box}body{margin:0;font:16px Geist,sans-serif}
     h3,h4,p{margin:0}button,input,select,textarea{font:inherit}fieldset{min-width:0;margin-inline:0}</style>
@@ -235,6 +236,9 @@ try {
       for (let attempt=0; attempt<100 && !article.textContent.includes(value); attempt++)
         await new Promise(resolve=>setTimeout(resolve,30))
     }
+    const effort = article.querySelector("select[required]");
+    effort.value="0";
+    effort.dispatchEvent(new Event("change",{bubbles:true}));
     if (!click("Complete Workout")) return { errors };
     await waitForText("Recorded strength sets:");
     if (!article.textContent.includes("Recorded strength sets: 0 of 2") ||
@@ -412,6 +416,49 @@ try {
   }
   // Only the primary viewport is part of phase-card acceptance.
   await send("Emulation.setDeviceMetricsOverride",{width:402,height:1200,deviceScaleFactor:1,mobile:true},sessionId)
+  const captureOverview=async name=>{
+    const {cssContentSize}=await send("Page.getLayoutMetrics",{},sessionId)
+    const overflow=await evaluate('document.documentElement.scrollWidth-innerWidth')
+    assert.equal(overflow,0)
+    assert.ok(await evaluate('[...document.querySelectorAll("[data-workout-overview] article, header, nav, dd, h2")].every(el=>el.scrollWidth<=el.clientWidth+1)'))
+    console.log(JSON.stringify({name,width:402,overflow,height:cssContentSize.height}))
+    if(process.env.SCREENSHOT_DIR){
+      const {data}=await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true,
+        clip:{x:0,y:0,width:402,height:cssContentSize.height,scale:1}},sessionId)
+      await writeFile(join(process.env.SCREENSHOT_DIR,name+"-402.png"),Buffer.from(data,"base64"))
+    }
+  }
+  for(const published of [false,true]){
+    await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?calendar="+Number(published)},sessionId)
+    await until("document.querySelectorAll('[data-workout-overview]').length===3 && !document.body.innerText.includes('Loading saved') && document.fonts.check('16px Geist')")
+    const cards=await evaluate(`[...document.querySelectorAll('[data-workout-overview]')].map(c=>({
+      title:c.querySelector('h2').textContent,enabled:!c.querySelector('button').disabled,
+      objective:c.querySelector('section p').textContent,body:c.innerText,plan:c.innerText.includes('The Plan')
+    }))`)
+    assert.deepEqual(cards.map(c=>c.title),['Easy intervals','Upper A','Hip mobility'])
+    assert.equal(new Set(cards.map(c=>c.objective)).size,3)
+    assert.deepEqual(cards.map(c=>c.enabled),[false,published,false])
+    assert.deepEqual(cards.map(c=>c.plan),[false,published,false])
+    assert.equal(await evaluate("document.body.innerText.split('Block 3 · Week 2').length"),2)
+    assert.equal(await evaluate("document.querySelector('[aria-current=date]').getAttribute('href')"),'/app?date=2026-11-10')
+    assert.equal(await evaluate("document.querySelector('[aria-label=\"Next week\"]').getAttribute('href')"),'/app?date=2026-11-17')
+    assert.ok(cards[1].body.includes(published?'50–55 min':'Based on 3 previous sessions'))
+    if(published) assert.match(cards[1].body,/Bench press.*Adjustments & alternatives.*Prescription details/s)
+    await captureOverview(published?'published':'weekly')
+  }
+  await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?phase=run&effort=1"},sessionId)
+  await until("document.querySelector('select[required]') && !!document.querySelector('.device-row input')")
+  await evaluate("document.querySelector('.device-row input').click()")
+  const blocked="Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.startsWith('Complete workout')).map(b=>b.disabled)"
+  await until("document.querySelector('.device-row input').checked")
+  assert.deepEqual(await evaluate(blocked),[true,true])
+  assert.ok(await evaluate("document.body.innerText.includes('Select a Session RPE')"))
+  await captureOverview('effort-required')
+  await evaluate("(()=>{const s=document.querySelector('select[required]');s.value='0';s.dispatchEvent(new Event('change',{bubbles:true}))})()")
+  await until("!document.querySelector('#session-effort-help')")
+  assert.deepEqual(await evaluate(blocked),[false,false])
+  assert.ok(await evaluate("document.querySelector('.device-row input').checked"))
+  await captureOverview('effort-selected')
   await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling=cues"},sessionId)
   await until("document.querySelectorAll('table').length===3")
   await evaluate("document.querySelectorAll('table').forEach(table=>table.closest('details').firstElementChild.click())")
@@ -583,6 +630,7 @@ try {
     await click("Edit");
     await edit("fieldset[aria-label='Set 1'] input","7");
     await edit("#field-overall textarea","Synthetic overall draft");
+    await evaluate('(()=>{const s=document.querySelector("select[required]");s.value="7.5";s.dispatchEvent(new Event("change",{bubbles:true}))})()')
     await click("Complete Workout");await click("Confirm Complete Workout");
     await until("document.querySelector('[role=alert]')?.textContent.includes('Single-arm half-kneeling overhead press · set 1')");
     await click("Confirm Complete Workout");

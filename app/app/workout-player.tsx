@@ -49,11 +49,12 @@ function useDraftAction(key:string, dirty:boolean, action:DraftAction) {
   })
 }
 
-function RpeInput({ label, value, onChange, disabled }: {
-  label: string; value: string; onChange: (value: string) => void; disabled?: boolean;
+function RpeInput({ label, value, onChange, disabled, required }: {
+  label: string; value: string; onChange: (value: string) => void; disabled?: boolean; required?: boolean;
 }) {
-  return <label>{label}
-    <select value={value} disabled={disabled} onChange={event => onChange(event.target.value)}>
+  return <label>{label}{required && " · Required to finish"}
+    <select value={value} required={required} aria-describedby={required && !value ? "session-effort-help" : undefined}
+      disabled={disabled} onChange={event => onChange(event.target.value)}>
       <option value="">Not entered</option>
       {value && !rpeOptions.includes(value) && <option value={value}>Saved {value}</option>}
       {rpeOptions.map(option => <option key={option}>{option}</option>)}
@@ -923,8 +924,11 @@ export function WorkoutPlayer({
       return true;
     } finally {flushing.current=false;setBatchBusy(false)}
   }
+  const needsEffort = !rpeOptions.includes(sessionRpe);
+  const effortHint = "Select a Session RPE to complete your workout.";
   async function complete(recordings:string|null=null) {
     if (!data || data.sessionId !== workout.id || inFlight.current || error || data.status === 'completed') return;
+    if (needsEffort) { setCompletionError(effortHint); return; }
     if (!await flushDrafts()) return;
     completionPending.current ??= {
       operation: 'complete_workout', idempotencyKey: crypto.randomUUID(),
@@ -932,7 +936,7 @@ export function WorkoutPlayer({
       expectedSessionRevision: latest.current!.sessionRevision,
       ...(sport && trial && {cardio:{sport, phase:trial==='partial'?'partial':'whole', continuous:trial!=='partial',
         ...(trial!=='partial'&&{effort:trial.split(':')[0],environment:trial.split(':')[1]})}}),
-      ...(sessionRpe !== "" && { sessionRpe: Number(sessionRpe) }),
+      sessionRpe: Number(sessionRpe),
     };
     inFlight.current = true;
     setBusy(true);
@@ -997,8 +1001,10 @@ export function WorkoutPlayer({
         >
           {currentData.status === "completed" ? (
             currentData.sessionRpe != null && <p>Session RPE: {currentData.sessionRpe}</p>
-          ) : <RpeInput label="Session RPE" value={sessionRpe} onChange={setSessionRpe}
-            disabled={busy || batchBusy || !!error || !!completionPending.current} />}
+          ) : <><RpeInput required label="Session RPE" value={sessionRpe} onChange={setSessionRpe}
+            disabled={busy || batchBusy || !!error || !!completionPending.current} />
+            {needsEffort && <p role="status" id="session-effort-help">{effortHint}</p>}
+          </>}
         </PlayerView></Drafts.Provider>
       ) : (
         <p role="status">Loading saved actuals and notes…</p>
@@ -1025,8 +1031,8 @@ export function WorkoutPlayer({
             </select>
           </label>}
           {sport ? <WorkoutSourceResults sessionId={workout.id} sessionRevision={currentData.sessionRevision} refresh={refresh}
-            handoff={selection} finish={complete} finishing={busy || batchBusy} /> : !confirming ? (
-            <button type="button" disabled={busy || batchBusy} onClick={() => {
+            handoff={selection} finish={complete} needsEffort={needsEffort} finishing={busy || batchBusy} /> : !confirming ? (
+            <button type="button" disabled={needsEffort || busy || batchBusy} onClick={() => {
               setCompletionError('');
               setConfirming(true);
             }}>Complete Workout</button>
@@ -1037,7 +1043,7 @@ export function WorkoutPlayer({
                 Unrecorded: {summary?.unrecorded ?? 0}.</p>
               <p>Saved overall notes: {summary?.notes || 'None saved'}</p>
               <p>Unrecorded sets and missing cardio device results remain unknown, not performed, skipped or zero.</p>
-              <button type="button" disabled={busy || batchBusy} onClick={() => void complete()}>
+              <button type="button" disabled={needsEffort || busy || batchBusy} onClick={() => void complete()}>
                 {completionPending.current ? 'Retry completion / verify' : 'Confirm Complete Workout'}
               </button>{' '}
               <button type="button" disabled={busy || batchBusy} onClick={() => {

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { strategyFields } from './strategy'
 import { logFields } from './logging-models'
 import { startWorkoutFields, completeWorkoutFields, type WorkoutSession } from './session'
-import { coachingWeekStart, blockMethodology, prescriptionExercises, workoutOverview, contextDate, moveTrainingDate } from './context-models'
+import { weeklyOverview, coachingWeekStart, blockMethodology, prescriptionExercises, workoutOverview, contextDate, moveTrainingDate } from './context-models'
 
 const id = z.uuid()
 const instant = z.iso.datetime({ offset: true })
@@ -30,6 +30,7 @@ export const actualSessionSchema = z.strictObject({
 
 const envelope = { idempotencyKey: id, reason: z.string().trim().min(1).max(500) }
 const intentDay = z.strictObject({
+  overview: weeklyOverview.optional(),
   date: contextDate, kind, purpose: z.string().trim().min(1).max(2000),
 })
 export const weeklyIntentFields = z.strictObject({
@@ -67,13 +68,17 @@ export const approvedWorkoutFields = z.strictObject({
 }).refine(value => (value.plannedSessionId === undefined) !== (value.newPlan === undefined),
   'Supply exactly one existing planned session or a new date-only plan')
 
+const completion = z.strictObject({ ...envelope, operation: z.literal('complete_workout'), ...completeWorkoutFields })
+// Preserve field order for hashing old receipts. Never execute this shape.
+export const legacyCompletionReceipt = completion.extend({sessionRpe:z.null().optional()})
+
 export const commandSchema = z.discriminatedUnion('operation', [
   strategyFields.extend({operation:z.literal('save_strategic_block')}),
   weeklyIntentFields.safeExtend({ operation: z.literal('save_weekly_intent') }),
   approvedWorkoutFields.safeExtend({ operation: z.literal('publish_approved_workout') }),
   z.strictObject({ ...envelope, operation: z.literal('log_workout'), ...logFields }),
   z.strictObject({ ...envelope, operation: z.literal('start_workout'), ...startWorkoutFields }),
-  z.strictObject({ ...envelope, operation: z.literal('complete_workout'), ...completeWorkoutFields }),
+  completion,
   z.strictObject({ ...envelope, operation: z.literal('create_block'), block: z.strictObject({
     title: z.string().trim().min(1).max(200), goal: z.string().trim().min(1).max(2000),
     startsOn: date, endsOn: date, source: provenance,

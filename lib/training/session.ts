@@ -18,9 +18,11 @@ export type WorkoutSession = {
   prescriptionRevision: number | null; snapshot: SessionSnapshot | null
 }
 export const workoutId = z.uuid()
+const actualEffort = z.number().min(0).max(10).multipleOf(0.5)
+export const effortError = 'Select a Session RPE from 0 to 10 in half-point increments to complete your workout.'
 export const completeWorkoutFields = {
   cardio:cardioContext.optional(),
-  sessionRpe: z.number().min(0).max(10).multipleOf(0.5).nullish(),
+  sessionRpe: actualEffort,
   sessionId: workoutId,
   expectedSessionRevision: z.number().int().min(1).max(2147483646),
 }
@@ -76,9 +78,11 @@ export async function startWorkout(tx: Queryable, athleteId: string, input: z.in
 }
 const startSchema = () => z.object(startWorkoutFields)
 
-// Record optional overall effort atomically with completion.
+// Only new commands reach this point after idempotent receipt lookup.
 export async function completeWorkout(tx: Queryable, athleteId: string,
   input: { sessionId: string; expectedSessionRevision: number; sessionRpe?: number | null; cardio?: Context }) {
+  const effort = actualEffort.safeParse(input.sessionRpe)
+  if (!effort.success) throw new ApiError(400, effortError)
   const { rows } = await tx.query<{ id: string; revision: number; status: string; prescription_snapshot: SessionSnapshot | null }>(
     'SELECT id,revision,status,prescription_snapshot FROM stunna.actual_sessions WHERE athlete_id=$1 AND id=$2 FOR UPDATE',
     [athleteId, input.sessionId])
@@ -92,9 +96,9 @@ export async function completeWorkout(tx: Queryable, athleteId: string,
   const completed = await tx.query<{ revision: number; completed_at: Date }>(
     `UPDATE stunna.actual_sessions
       SET status='completed', completed_at=GREATEST(transaction_timestamp(),started_at),
-          rpe=COALESCE($4, rpe), revision=revision+1, updated_at=transaction_timestamp()
+          rpe=$4, revision=revision+1, updated_at=transaction_timestamp()
       WHERE athlete_id=$1 AND id=$2 AND revision=$3 AND status='in_progress'
-      RETURNING revision,completed_at`, [athleteId, input.sessionId, input.expectedSessionRevision, input.sessionRpe ?? null])
+      RETURNING revision,completed_at`, [athleteId, input.sessionId, input.expectedSessionRevision, effort.data])
   if (!completed.rows[0]) throw new ApiError(409, 'Session changed; reload before completion')
   return { ...(input.cardio && {cardio:input.cardio}), actualSessionId: input.sessionId, sessionRevision: completed.rows[0].revision,
     completedAt: new Date(completed.rows[0].completed_at).toISOString() }
