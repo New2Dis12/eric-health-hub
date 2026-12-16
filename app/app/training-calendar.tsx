@@ -4,7 +4,7 @@ import { standaloneCardio, dailyCardOrder } from '@/lib/training/standalone-card
 import { durationWords as duration, instructionDurations } from '@/lib/training/duration'
 import { ArrowLeft, ArrowRight, CalendarDays, Dumbbell } from 'lucide-react'
 import { moveTrainingDate, type Dose, type MetricTarget, type Segment } from '@/lib/training/context-models'
-import { durationEstimate, effortSummary, exerciseSummary, workingSetLabel, type Workout } from '@/lib/training/workout-summary'
+import { durationEstimate, effortSummary, overviewFields, exerciseSummary, workingSetLabel, type Workout } from '@/lib/training/workout-summary'
 import styles from './stunna.module.css'
 import { SessionStart } from './session-start'
 
@@ -90,12 +90,12 @@ function PrescriptionDetails({ workout, showPrevious }: { workout: Workout; show
 
 function WorkoutOverview({ workout, showPrevious, week }: { week?:string|null; workout: Workout; showPrevious: boolean }) {
   const prescription = workout.prescription
-  const { intent } = workout
+  const intent = overviewFields(workout)
   const samples = prescription?.overview?.expectedDurationMinutes ? undefined : workout.estimate?.samples
   const title = prescription?.title ?? intent?.title
   const sport = prescription && standaloneCardio({kind:workout.kind,exercises:prescription.exercises})
   const kind = sport==='row' ? 'Rowing' : workout.kind==='other' ? 'Workout' : workout.kind
-  const displayTitle = title ? cardTitle(title,week ?? '') : kind.charAt(0).toUpperCase()+kind.slice(1)+' session'
+  const displayTitle = title ? cardTitle(title,workout.block.title,week ?? '') : kind.charAt(0).toUpperCase()+kind.slice(1)+' session'
   const rules = prescription?.exercises.flatMap(exercise =>
     (exercise.adjustments ?? []).map(adjustment => ({ ...adjustment, exercise: exercise.name }))) ?? []
   return <section data-workout-overview>
@@ -113,7 +113,7 @@ function WorkoutOverview({ workout, showPrevious, week }: { week?:string|null; w
         </dl>
         <section className={styles.overviewSection}><h3>Objective</h3><p>{intent?.objective ?? workout.purpose}</p></section>
         <section className={styles.overviewSection}><h3>Why this workout</h3>
-          <p>{prescription?.overview?.rationale ?? intent?.rationale ?? 'Coaching rationale not specified.'}</p>
+          <p>{prescription?.overview?.rationale ?? workout.intent?.rationale ?? 'Coaching rationale not specified.'}</p>
         </section>
         {prescription ? <>
           <section className={styles.overviewSection}><h3>The Plan</h3>
@@ -153,7 +153,7 @@ export function TrainingCalendar({context}:{context:TrainingContext}) {
         </div>
         <header className={styles.hero}>
           <h1>{isToday ? 'Today’s workouts' : 'Planned workouts'}</h1>
-          <p className={styles.muted}>{week?.label ?? 'Block and week unavailable'}</p>
+          <p className={styles.weekLabel}>{week?.label ?? 'Block and week unavailable'}</p>
         </header>
 
         <nav className={styles.calendar} aria-label="Training calendar">

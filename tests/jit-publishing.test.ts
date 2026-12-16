@@ -464,7 +464,9 @@ test('approved weekly overviews follow plan IDs through independent publication 
     title:'Upper A',objective:'Practice the press.',intensity:'Moderate',rationale:'Build repeatable technique.',
     expectedDurationMinutes:{min:50,max:50}}}
   const input=request({weekStartsOn:'2027-04-04',timeZone:'UTC',focus:'Maintain consistency',
-    title:'Block 4 · Week 2 — Practice',days:[day,{date,kind:'run',purpose:'Run easy',overview:{title:'Easy hills'}}],
+    title:'B4W2 — Practice',days:[day,{date,kind:'run',purpose:'Run easy',overview:{title:'Easy hills'}},
+      {date,kind:'other',purpose:'B4W2 — Easy Row — 70 minutes. RPE 3–4. Keep strokes smooth. Details pending.'},
+      {date,kind:'other',purpose:'Hard Row — 35 minutes. Drive through the legs.'}],
     methodology:{weeklyStructure:[{weekday:2,slots:['Rest']}],progressionRules:[],sourceReferences:[]}})
   const parsed=weeklyIntentFields.parse(input)
   for(const overview of [{title:' '},{objective:'a'.repeat(401)},{plannedSessionId:tuesday},{expectedDurationMinutes:{min:12,max:4}}])
@@ -473,15 +475,15 @@ test('approved weekly overviews follow plan IDs through independent publication 
   await assert.rejects(publisher.week(other,parsed),status(403))
   const receipt=await publisher.week(owner,parsed)
   assert.deepEqual(await publisher.week(owner,parsed),receipt)
-  const [id,second]=receipt.plannedSessionIds!
+  const [id,second,easyId,hardId]=receipt.plannedSessionIds!
   const prior=await read(owner,{date})
   assert.equal(prior.selectedWeek.label,'Block 4 · Week 2')
   const card=prior.dateOnlyWorkouts.find(w=>w.id===id)!
   assert.deepEqual(card.intent,day.overview)
-  assert.equal(durationEstimate(card),'About 50 min')
+  assert.equal(durationEstimate(card),'No duration history yet')
   assert.equal(effortSummary(card),'Moderate')
   const runCard=prior.dateOnlyWorkouts.find(w=>w.id===second)!
-  assert.equal(durationEstimate(runCard),'Duration not specified')
+  assert.equal(durationEstimate(runCard),'No duration history yet')
   assert.equal(effortSummary(runCard),'Intensity not specified')
   assert.equal(await service.workout(owner,id),null)
   const rest=await read(owner,{date:'2027-04-06'})
@@ -508,7 +510,39 @@ test('approved weekly overviews follow plan IDs through independent publication 
     if(index===6) await db.query(`INSERT INTO stunna.audit_events(id,athlete_id,actor_sub,operation,entity_type,entity_id,after_revision,reason,source)
       VALUES($1,$2,$3,'review:skipped','historical_status',$4,1,'Fixture','api')`,[randomUUID(),athlete,subject,actual])
   }
+  // Legacy rows have no weekly overview. Only same-owner, same-family elapsed
+  // clocks count even when the week and number of intervals have changed.
+  const {overviewFields}=await import('../lib/training/workout-summary')
+  const another=randomUUID()
+  await db.query("INSERT INTO stunna.athletes(id,auth0_sub) VALUES($1,$2)",[another,'synthetic-other-'+another])
+  for(const [i,minutes] of [22,27,80,100].entries()){
+    const historicalOwner=i===3?another:athlete
+    const historicalBlock=randomUUID(), plan=randomUUID()
+    const title='B3W'+(i+1)+' — '+(i===2?'Hard Row + Upper A':'Easy Row')+' — '+(i+2)+' × 8 min'
+    const start='2025-02-0'+(i+1)+'T12:00:00Z'
+    await db.query(`INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source)
+      VALUES($1,$2,$3,'Fixture','2025-02-01','2025-02-07','manual')`,[historicalBlock,historicalOwner,'Block 3 Week '+(i+1)])
+    await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source)
+      VALUES($1,$2,$3,$4,'UTC','other','Fixture','manual')`,[plan,historicalOwner,historicalBlock,start.slice(0,10)])
+    await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source)
+      VALUES($1,$2,1,$3,$4,'Fixture','manual')`,[historicalOwner,plan,title,JSON.stringify(strength)])
+    await db.query(`INSERT INTO stunna.actual_sessions(id,athlete_id,planned_session_id,started_at,completed_at,status,source,prescription_revision,prescription_snapshot)
+      VALUES($1,$2,$3,$4,$4::timestamptz + $5 * interval '1 minute','completed','manual',1,$6)`,
+      [randomUUID(),historicalOwner,plan,start,minutes,JSON.stringify({title,kind:'other'})])
+  }
   const current=()=>read(owner,{date})
+  const before=(await current()).dateOnlyWorkouts
+  const easy=before.find(w=>w.id===easyId)!
+  assert.equal(easy.intent,undefined)
+  assert.equal(easy.prescription,null)
+  assert.equal(overviewFields(easy)?.title,'B4W2 — Easy Row')
+  assert.equal(overviewFields(easy)?.objective,'70 minutes. RPE 3–4. Keep strokes smooth.')
+  assert.equal(effortSummary(easy),'RPE 3–4')
+  assert.deepEqual(easy.estimate,{minutes:25,samples:2})
+  assert.equal(durationEstimate(easy),'About 25 min')
+  assert.equal(durationEstimate(before.find(w=>w.id===hardId)!),'No duration history yet')
+  assert.equal(await service.workout(owner,easyId),null)
+  assert.equal((await db.query<{purpose:string}>('SELECT purpose FROM stunna.planned_sessions WHERE id=$1',[easyId])).rows[0].purpose,parsed.days[2].purpose)
   const getCard=async()=> (await current()).dateOnlyWorkouts.find(w=>w.id===id)!
   assert.equal(durationEstimate(await getCard()),'About 45 min')
   assert.equal((await getCard()).estimate?.samples,2)
@@ -529,10 +563,11 @@ test('approved weekly overviews follow plan IDs through independent publication 
   assert.deepEqual((await current()).dateOnlyWorkouts.find(w=>w.id===second),runCard)
   await publish(2,null,'Upper C')
   assert.equal((await getCard()).estimate,undefined)
-  assert.equal(durationEstimate(await getCard()),'Duration not specified')
+  assert.equal(durationEstimate(await getCard()),'No duration history yet')
   await publish(3,{min:30,max:40},'Upper B')
   assert.equal(durationEstimate(await getCard()),'About 30–40 min')
   const after=await current()
+  assert.deepEqual(after.dateOnlyWorkouts.find(w=>w.id===easyId),easy)
   assert.deepEqual(after.dateOnlyWorkouts.find(w=>w.id===second),runCard)
   assert.equal(after.dateOnlyWorkouts.filter(w=>w.id===id).length,1)
   assert.equal(await service.workout(owner,id),null)

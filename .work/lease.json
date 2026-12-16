@@ -4,8 +4,8 @@
   "spec": "d29192e6ee13f8e5fd46427975d969bb48119e65eb93658fcfa28800d53622c7",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-16T13:37:15.764413+00:00",
-  "expires": "2026-12-16T14:32:15.764413+00:00",
-  "checkpoint": "Reserve #131 and exclude automatic deployments"
+  "state": "review",
+  "heartbeat": "2026-12-16T13:43:17.999843+00:00",
+  "expires": "2026-12-16T14:38:17.999843+00:00",
+  "checkpoint": "Shared title/recurring family normalization, legacy purpose and dynamic header. Synthetic application, UI, workflow, 402px, typecheck and optimized build checks passed locally. Request independent review."
 }

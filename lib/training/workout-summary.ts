@@ -1,3 +1,4 @@
+import { legacyOverview } from './legacy-overview'
 import { recurringTitle } from './planning'
 import { durationWords } from './duration'
 import type { TrainingContext } from './context'
@@ -11,19 +12,24 @@ export function durationEstimate(workout: Workout) {
   if (!published && workout.estimate) {
     return 'About '+workout.estimate.minutes+' min'
   }
-  const plannedTitle = workout.intent?.title
-  const currentTitle = workout.prescription?.title
+  if (!published) return 'No duration history yet'
+  return published.min === published.max ? 'About ' + published.min + ' min' : 'About ' + published.min + '–' + published.max + ' min'
+}
+
+// Derived display information never becomes approved intent or executable data.
+export function overviewFields(workout: Workout) {
+  if (workout.intent || workout.scheduledAt !== null) return workout.intent
+  const legacy = legacyOverview(workout.purpose,workout.block.title)
+  const title = workout.prescription?.title
   const block = workout.block.title
-  const replaced = plannedTitle && currentTitle &&
-    recurringTitle(plannedTitle, block) !== recurringTitle(currentTitle, block)
-  const range = published ?? (replaced ? undefined : workout.intent?.expectedDurationMinutes)
-  if (!range) return 'Duration not specified'
-  return range.min === range.max ? 'About ' + range.min + ' min' : 'About ' + range.min + '–' + range.max + ' min'
+  if (title && (!legacy.title || !recurringTitle(title,block) ||
+      recurringTitle(title,block)!==recurringTitle(legacy.title,block))) return
+  return legacy
 }
 
 export function effortSummary(workout: Workout) {
   const range = workout.prescription?.overview?.rpe
-  if (!range) return workout.intent?.intensity ?? 'Intensity not specified'
+  if (!range) return overviewFields(workout)?.intensity ?? 'Intensity not specified'
   return range.min === range.max ? 'RPE ' + range.min : 'RPE ' + range.min + '–' + range.max
 }
 
