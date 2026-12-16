@@ -513,14 +513,24 @@ test('approved weekly overviews follow plan IDs through independent publication 
   assert.equal(durationEstimate(await getCard()),'About 45 min')
   assert.equal((await getCard()).estimate?.samples,2)
   publishNow=new Date("2027-04-05T12:00:00Z")
-  const publish=(revision:number,minutes:{min:number;max:number}|null)=>service.write(owner, request({
+  const publish=(revision:number,minutes:{min:number;max:number}|null,title="Upper A")=>service.write(owner, request({
     operation:'publish_approved_workout',plannedSessionId:id,expectedPrescriptionRevision:revision,
-    title:'Block 4 · Week 2 — Upper A',overview:{...overview,expectedDurationMinutes:minutes},
+    title:'Block 4 · Week 2 — '+title,overview:{...overview,expectedDurationMinutes:minutes},
     exercises:strength,approvalNote:'Owner approved this synthetic workout'}))
   await publish(0,null)
   assert.equal(durationEstimate(await getCard()),'About 45 min')
   assert.equal((await getCard()).estimate?.samples,2)
-  await publish(1,{min:30,max:40})
+  await publish(1,null,'Upper B')
+  const changed=await getCard()
+  assert.equal(changed.intent?.title,'Upper A')
+  assert.equal(changed.prescription?.title,'Block 4 · Week 2 — Upper B')
+  assert.equal(durationEstimate(changed),'About 100 min')
+  assert.deepEqual(changed.estimate,{minutes:100,samples:1})
+  assert.deepEqual((await current()).dateOnlyWorkouts.find(w=>w.id===second),runCard)
+  await publish(2,null,'Upper C')
+  assert.equal((await getCard()).estimate,undefined)
+  assert.equal(durationEstimate(await getCard()),'Duration not specified')
+  await publish(3,{min:30,max:40},'Upper B')
   assert.equal(durationEstimate(await getCard()),'About 30–40 min')
   const after=await current()
   assert.deepEqual(after.dateOnlyWorkouts.find(w=>w.id===second),runCard)

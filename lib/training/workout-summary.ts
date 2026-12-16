@@ -1,3 +1,4 @@
+import { recurringTitle } from './planning'
 import { durationWords } from './duration'
 import type { TrainingContext } from './context'
 import type { Segment, WorkingSet } from './context-models'
@@ -10,7 +11,12 @@ export function durationEstimate(workout: Workout) {
   if (!published && workout.estimate) {
     return 'About '+workout.estimate.minutes+' min'
   }
-  const range = published ?? workout.intent?.expectedDurationMinutes
+  const plannedTitle = workout.intent?.title
+  const currentTitle = workout.prescription?.title
+  const block = workout.block.title
+  const replaced = plannedTitle && currentTitle &&
+    recurringTitle(plannedTitle, block) !== recurringTitle(currentTitle, block)
+  const range = published ?? (replaced ? undefined : workout.intent?.expectedDurationMinutes)
   if (!range) return 'Duration not specified'
   return range.min === range.max ? 'About ' + range.min + ' min' : 'About ' + range.min + '–' + range.max + ' min'
 }

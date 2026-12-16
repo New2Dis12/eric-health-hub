@@ -4,10 +4,10 @@
   "spec": "06f52009ff6252729f7359efcf2b0313e49e93063d7379effcd7faeea3c3bee0",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-16T04:39:00.672699+00:00",
-  "expires": "2026-12-16T05:34:00.672699+00:00",
-  "checkpoint": "Reserve correction 1 for #129 published workout duration identity",
+  "state": "review",
+  "heartbeat": "2026-12-16T04:39:54.020547+00:00",
+  "expires": "2026-12-16T05:34:54.020547+00:00",
+  "checkpoint": "Correction 1. Reproduced cross-workout estimate, fixed comparison and fallback for changed titles. 27 context and publication tests and typecheck passed. Await CI and fresh independent review.",
   "corrections": [
     {
       "attempt": 1,

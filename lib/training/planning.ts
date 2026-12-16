@@ -19,14 +19,14 @@ export function cardTitle(title: string, context: string) {
 export type Estimate = { minutes: number; samples: number }
 type Identity = { kind: string; title: string; block: string }
 export type Observation = Identity & { id: string; started?: string; seconds: number }
-function identity(row: Identity) {
-  return cardTitle(row.title, row.block).trim().replace(/\s+/g, ' ').toLowerCase()
+export function recurringTitle(title: string, block: string) {
+  return cardTitle(title, block).trim().replace(/\s+/g, ' ').toLowerCase()
 }
 
 // Input is already owner-scoped and ordered newest first. Never group by
 // weekly slot, broad kind alone or a loosely similar exercise description.
 export function estimateDuration(target: Identity, history: Observation[]): Estimate | undefined {
-  const key = identity(target)
+  const key = recurringTitle(target.title, target.block)
   if (
     !key ||
     [
@@ -54,7 +54,7 @@ export function estimateDuration(target: Identity, history: Observation[]): Esti
       !Number.isFinite(row.seconds) ||
       row.seconds <= 0 ||
       row.seconds > 86400 ||
-      identity(row) !== key
+      recurringTitle(row.title, row.block) !== key
     )
       continue
     seen.add(row.id)

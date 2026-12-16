@@ -173,7 +173,8 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
           revision:row.methodology_revision!,
         }
         const intent = overviews?.[row.id]
-        const title = intent?.title ?? row.title
+        // Publication may replace the recurring workout while retaining the plan ID.
+        const title = row.revision === null ? intent?.title : row.title
         const estimate = title && !summaries[index]?.expectedDurationMinutes
           ? estimateDuration({kind:row.kind,title,block:row.block_title},history) : undefined
         return {
