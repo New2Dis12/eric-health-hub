@@ -173,6 +173,8 @@
   border-radius: 8px;
 }
 
+.set > small { display:block; margin-top:4px }
+
 .setStatus:empty {
   display: none;
 }

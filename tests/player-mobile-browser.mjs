@@ -705,6 +705,20 @@ try {
     await click("Save")
     await until(rows+"[3].textContent.includes('Logged')")
     await evaluate(rows+"[3].scrollIntoView({block:'center'})")
+    // Measure the rendered variable target and extra label against their
+    // respective save status. Text presence alone cannot catch run-together lines.
+    for (const index of [1,3]) {
+      const spacing=await evaluate(`(()=>{
+        const row=${rows}[${index}]
+        const label=row.querySelector(':scope > small')
+        const status=row.querySelector(':scope > small[role=status]')
+        return {label:label.textContent,status:status.textContent,
+          gap:status.getBoundingClientRect().top-label.getBoundingClientRect().bottom}
+      })()`)
+      assert.match(spacing.label,index===1?/Prescribed/:/Extra set/)
+      assert.match(spacing.status,/Logged/)
+      assert.ok(spacing.gap>=2,JSON.stringify({width,index,spacing}))
+    }
     assert.ok(await evaluate("document.querySelector('[aria-label^=\"Remove set\"]').disabled"))
     assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth"))
     if(process.env.SCREENSHOT_DIR){

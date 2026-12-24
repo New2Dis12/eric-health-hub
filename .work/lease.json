@@ -4,10 +4,10 @@
   "spec": "33cd24e5adcd82aa5bf69ee157580233c19a74c12fd7f1c36db67b717c9503a8",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-24T21:42:19.000Z",
-  "expires": "2026-12-24T22:37:19.000Z",
-  "checkpoint": "Reserved correction 1 for set-label-status-spacing",
+  "state": "review",
+  "heartbeat": "2026-12-24T21:42:55.609866+00:00",
+  "expires": "2026-12-24T22:37:55.609866+00:00",
+  "checkpoint": "Correction 1 separates set annotations and save status. New geometry assertion failed before fix and passed after at 375/390/402 px including variable and extra sets. Await fresh exact-head review and CI.",
   "corrections": [
     {
       "attempt": 1,
