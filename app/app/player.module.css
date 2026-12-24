@@ -29,6 +29,40 @@
   padding-top: 20px;
   min-width: 0;
 }
+.player .superset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  gap: 10px;
+  margin: 0;
+  text-align: left;
+  background: #20352a;
+  color: #c9f779;
+  border: 1px solid #567460;
+}
+.member {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: #f4f7f4;
+}
+.member > span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.round {
+  margin-block: 12px;
+  padding: 0 10px 10px;
+  border: 1px solid #405749;
+  border-radius: 12px;
+}
+.round > [role="group"] {
+  margin-top: 12px;
+  font-size: 14px;
+}
 .plan {
   background: #21362b;
   padding: 12px;

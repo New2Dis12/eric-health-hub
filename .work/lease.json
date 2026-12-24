@@ -5,7 +5,7 @@
   "epoch": 2,
   "attempts": 0,
   "state": "in-progress",
-  "heartbeat": "2026-12-24T21:13:34.000Z",
-  "expires": "2026-12-24T22:08:34.000Z",
-  "checkpoint": "Validated prior CI 51653166730 and absence of competing activity. Continue player and synthetic browser coverage."
+  "heartbeat": "2026-12-24T21:15:19.000Z",
+  "expires": "2026-12-24T22:10:19.000Z",
+  "checkpoint": "Shared player accordion and mobile synthetic draft, progress, resume and finalized checks added. Validate exact head in CI."
 }

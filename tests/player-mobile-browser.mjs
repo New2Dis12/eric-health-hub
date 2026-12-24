@@ -684,6 +684,80 @@ try {
     assert.ok(!(await evaluate(rows+"[0].textContent.includes('Logged')")))
     console.log(JSON.stringify({width,variableSetTargets:true,independentSavedOrdinal:2}))
   }
+  for (const width of widths) {
+    const url = "http://127.0.0.1:"+server.address().port+"/?flow=sets-pair-"+width;
+    await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
+    await send("Page.navigate",{url},sessionId);
+    await click("Start Workout");
+    const button = "document.querySelector('button[aria-controls=detail-strength-occurrence]')";
+    const panel = "document.getElementById('detail-strength-occurrence')";
+    const sets = panel+".querySelectorAll('fieldset[aria-label^=Set]')";
+    const saved = i => sets+"["+i+"]?.textContent.includes('Logged')";
+    const reload = async () => {
+      await evaluate("window.__beforeReload=true");
+      await send("Page.reload",{},sessionId);
+      await until("!window.__beforeReload && "+button+"?.textContent.includes('Superset')");
+    };
+    await until(button+"?.textContent.includes('0 of 5')");
+    assert.equal(await evaluate("document.querySelectorAll('button[aria-controls]').length"),3);
+    assert.match(await evaluate(button+".textContent"),/Press.*Row/);
+    assert.deepEqual(await evaluate("Array.from("+sets+",r=>r.id)"),[
+      "field-strength-occurrence:1","field-row:1","field-strength-occurrence:2","field-row:2","field-strength-occurrence:3"
+    ]);
+    assert.match(await evaluate(panel+".textContent"),/Keep wrists stacked.*Warm-up.*Pause at the top.*Round 1.*Round 2.*Round 3/);
+    assert.match(await evaluate(sets+"[1].textContent"),/8 reps · 20 lb · Rest/);
+    assert.match(await evaluate(sets+"[2].textContent"),/10 reps · 15 lb · RPE 6–7/);
+    assert.equal(await evaluate(panel+".querySelectorAll('textarea').length"),2);
+    assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth"));
+    if (process.env.SCREENSHOT_DIR) {
+      const shot = await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true},sessionId);
+      await writeFile(join(process.env.SCREENSHOT_DIR,"superset-"+width+".png"),Buffer.from(shot.data,"base64"));
+    }
+    // Keep a draft on the partner while logging a different occurrence.
+    await evaluate(sets+"[1].querySelector('button[aria-expanded]').click()");
+    await until(sets+"[1].querySelector('input')?.value==='8'");
+    await edit("[id='field-row:1'] input","9");
+    await evaluate(sets+"[0].querySelector('button[aria-label]').click()");
+    await until(saved(0));
+    assert.equal(await evaluate(sets+"[1].querySelector('input').value"),"9");
+    assert.ok(!await evaluate(saved(1)));
+    assert.equal(await evaluate(button+".getAttribute('aria-expanded')"),"true");
+    await click("Save");
+    await until(saved(1));
+    await edit("#field-strength-occurrence textarea","Press note");
+    await edit("#field-row textarea","Row note");
+    await evaluate(button+".click()");
+    await until(button+".getAttribute('aria-expanded')==='false'");
+    await reload();
+    await until(button+".textContent.includes('2 of 5')");
+    assert.ok(await evaluate(saved(0)+" && "+saved(1)+" && !"+saved(2)));
+    assert.deepEqual(await evaluate("Array.from("+panel+".querySelectorAll('textarea'),t=>t.value)"),["Press note","Row note"]);
+    assert.ok(!await evaluate("document.getElementById('field-second-press:1').textContent.includes('Logged')"));
+    for (const i of [2,3,4]) {
+      if (i===4) {
+        await evaluate(sets+"[4].querySelector('button[aria-expanded]').click()");
+        await until(sets+"[4].querySelector('input')!==null");
+        await edit("[id='field-strength-occurrence:3'] input","7");
+        await click("Save");
+      } else {
+        await evaluate(sets+"["+i+"].querySelector('button[aria-label]').click()");
+      }
+      await until(saved(i));
+    }
+    await until(button+".textContent.includes('5 of 5')");
+    await evaluate('(()=>{const s=document.querySelector("select[required]");s.value="7.5";s.dispatchEvent(new Event("change",{bubbles:true}))})()');
+    await click("Complete Workout");
+    await click("Confirm Complete Workout");
+    await until("document.body.textContent.includes('Completed — workout saved')");
+    await reload();
+    await until("document.body.textContent.includes('Finalized · read only')");
+    assert.ok(await evaluate(button+".textContent.includes('5 of 5')"));
+    assert.equal(await evaluate(panel+".querySelectorAll('fieldset[aria-label^=Set] button').length"),0);
+    const records = await evaluate("JSON.parse(sessionStorage.getItem('synthetic-61-sets-pair-"+width+"')).data.entries");
+    assert.deepEqual(records.filter(r=>r.kind==="strength_set").map(r=>[r.occurrence_id,r.set_ordinal,r.value.reps]),
+      [["strength-occurrence",1,12],["row",1,9],["strength-occurrence",2,10],["row",2,8],["strength-occurrence",3,7]]);
+    console.log(JSON.stringify({width,superset:true,orderedSets:5,partnerDraft:true,partialReload:true,finalized:true}));
+  }
 } finally {
   server.close();
   clearTimeout(deadline);

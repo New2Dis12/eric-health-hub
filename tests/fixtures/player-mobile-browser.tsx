@@ -110,6 +110,16 @@ if(query.get("flow")?.startsWith("sets-")){
       {ordinal:3,repsRange:{min:7,max:8},target:{value:10,unit:"kg"},rpe:{min:7,max:8}}]}];
   snapshot.occurrences=snapshot.occurrences.filter(o=>o.exercise===0);
 }
+if (query.get("flow")?.startsWith("sets-pair-")) {
+  const press = {...snapshot.exercises[0], name:"Press", notes:"Keep wrists stacked"};
+  const row = {...press, key:"row", name:"Row", sets:2, reps:8, workingSets:undefined,
+    restSeconds:75, target:{value:20, unit:"lb" as const}, notes:"Pause at the top", warmups:[]};
+  snapshot.exercises = [{...press, supersetPositions:[1,2]}, row, press, {...row,key:"wide-row",name:"Wide row"}];
+  snapshot.occurrences.push(
+    {id:"row",key:"row",exercise:1,type:"exercise"},
+    {id:"second-press",key:press.key,exercise:2,type:"exercise"},
+    {id:"wide-row",key:"wide-row",exercise:3,type:"exercise"});
+}
 if(query.has("flow")) {
   const key="synthetic-61-"+query.get("flow");
   const state=JSON.parse(sessionStorage.getItem(key)??"null")??{started:false,data:result(flow),receipts:{},keys:[],loseSet:!query.get("flow")?.startsWith("sets-"),staleNote:true};
