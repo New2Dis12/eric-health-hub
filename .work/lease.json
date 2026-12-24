@@ -1,20 +1,12 @@
 {
-  "issue": 131,
-  "owner": "codex-f0a20707-acfa-48a6-9722-7fc7b5b2e233",
-  "spec": "d29192e6ee13f8e5fd46427975d969bb48119e65eb93658fcfa28800d53622c7",
-  "epoch": 2,
-  "attempts": 1,
-  "state": "review",
-  "heartbeat": "2026-12-16T13:50:14.226969+00:00",
-  "expires": "2026-12-16T14:45:14.226969+00:00",
-  "checkpoint": "Correction 1 prevents a numeric dose hiding a named legacy variant. 31 focused tests, 65 UI, typecheck, optimized build, 402px browser and whitespace checks passed. Request fresh exact-head review.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "f1f5e1979d54201a490cca5cb427654fe4b8f62d",
-      "findings": [
-        "legacy-dose-hides-family-qualifier"
-      ]
-    }
-  ]
+  "issue": 133,
+  "owner": "codex-7c0ca3db-0ade-4cd3-ad85-24b052c8e15b",
+  "spec": "410cfecbd688c467f4f14d12fcd651b3c03d32f8010e5130c016d06e6e9d320c",
+  "epoch": 1,
+  "attempts": 0,
+  "state": "in-progress",
+  "heartbeat": "2026-12-24T16:13:41.908812+00:00",
+  "expires": "2026-12-24T17:08:41.908812+00:00",
+  "checkpoint": "Verified dfb1034 source, baseline typecheck and 20 workflow tests.",
+  "corrections": []
 }
