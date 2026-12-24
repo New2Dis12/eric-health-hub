@@ -133,7 +133,7 @@ test("strength warm-ups are ordered full-width instructions before intact work s
   assert.equal(rows.length, 3); // header plus the two real work sets only
   assert.deepEqual(rows[0].findAllByType("span").map(span => span.children.join("")),
     ["Completion", "Set", "Load (lb)", "Reps", "Edit"]);
-  assert.equal(sets.findAllByType("button").length, 4); // two Log bubbles, two Edit buttons
+  assert.equal(sets.findAllByType("button").length, 6); // two Log bubbles, two Edit buttons, two count controls
   assert.equal(writes, 0);
   assert.deepEqual(fixture, original);
   await act(async () => tree.unmount());
@@ -1347,5 +1347,24 @@ test('only running removes matching elapsed annotations and retains uncertain ti
       assert.deepEqual(snapshot,original)
       await act(async()=>tree.unmount())
     }
+  }
+})
+
+test("working set adjustments keep the original dose, pending totals and safe limits",async()=>{
+  let tree!:ReactTestRenderer
+  for(const count of [1,3,50]){
+    const current:SessionResults={...data,entries:[{
+      id:'count',item_key:'set_count:exercise-a:0',kind:'set_count',occurrence_id:'exercise-a',
+      set_ordinal:0,revision:1,session_revision:2,value:{count},before_value:null,
+      actor_sub:'synthetic',source:'browser',reason:'Fixture',recorded_at:'2026-01-01',
+    }]}
+    assert.deepEqual(completionSummary(workout,current),{prescribed:2,recorded:0,adjusted:count,
+      omitted:Math.max(2-count,0),extra:Math.max(count-2,0),unrecorded:count,notes:''})
+    await act(async()=>{tree=create(<PlayerView workout={workout} data={current} busy={false}
+      save={async()=>{throw Error("unexpected write")}} changed={()=>{}} />)})
+    const buttons=tree.root.findAllByType('button')
+    assert.equal(buttons.find(b=>b.props['aria-label']?.startsWith('Remove set'))?.props.disabled,count===1)
+    assert.equal(buttons.find(b=>/^(Add|Restore) set/.test(b.props['aria-label']))?.props.disabled,count===50)
+    await act(async()=>tree.unmount())
   }
 })

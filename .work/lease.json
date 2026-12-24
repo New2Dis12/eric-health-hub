@@ -4,9 +4,9 @@
   "spec": "33cd24e5adcd82aa5bf69ee157580233c19a74c12fd7f1c36db67b717c9503a8",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-24T21:31:02.839471+00:00",
-  "expires": "2026-12-24T22:26:02.839471+00:00",
-  "checkpoint": "Verified dfb1034 snapshot, baseline TypeScript and workflow tests.",
+  "state": "review",
+  "heartbeat": "2026-12-24T21:39:07.199133+00:00",
+  "expires": "2026-12-24T22:34:07.199133+00:00",
+  "checkpoint": "218 app, 66 UI, 20 workflow tests passed, typecheck, build, mobile Chromium 375/390/402 and whitespace passed. Local integration rehearsal with #137 passed independent paired count and draft tests. Migration 011 source only. Await CI and independent review.",
   "corrections": []
 }

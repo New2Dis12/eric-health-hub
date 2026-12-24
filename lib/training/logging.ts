@@ -2,6 +2,7 @@ import {historicalStatus,eventJoin,reviewedSets} from './effective-history'
 import {normalizeActual} from './canonical'
 import {canonicalKey} from './identity'
 import 'server-only'
+import { strengthExercise } from './strength-exercise'
 import { readSourceResult } from './source-evidence'
 import { randomUUID } from 'node:crypto'
 import { ApiError } from '../private-api'
@@ -33,12 +34,22 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
   const snapshot = rows[0].prescription_snapshot as SessionSnapshot | null
   // Only top-level exercise occurrences have exercise-level doses. Variable
   // ordinals remain in workingSetPrescriptions, joined by the same occurrence ID.
+  // Resolve across all pages so coaching can distinguish an omission from an
+  // unlogged set even when the adjustment and the actuals are on different pages.
+  const adjustments = (await tx.query<{occurrence_id:string; count:number; logged:number[]}>(`
+    SELECT DISTINCT ON (c.occurrence_id) c.occurrence_id, (c.value->>'count')::int AS count,
+      ARRAY(SELECT DISTINCT s.set_ordinal FROM stunna.session_entries s
+        WHERE s.athlete_id=$1 AND s.session_id=$2 AND s.kind='strength_set'
+          AND s.occurrence_id=c.occurrence_id ORDER BY s.set_ordinal) AS logged
+    FROM stunna.session_entries c WHERE c.athlete_id=$1 AND c.session_id=$2 AND c.kind='set_count'
+    ORDER BY c.occurrence_id,c.revision DESC`, [athlete,session])).rows
   const mapped = snapshot?.occurrences?.filter(o=>o.type==='exercise').map(o=>{
     const movement = snapshot.exercises?.[o.exercise]
     if (!movement || !o.id || movement.key!==o.key) return null
     const {key:exerciseKey,name,sets,reps,repsRange,durationSeconds,target,targets,restSeconds,rpe,
       loadBasis,comparisonContext,equipment,optional,notes}=movement
-    return {occurrenceId:o.id,position:o.exercise+1,exerciseKey,...(canonicalKey(exerciseKey)!==exerciseKey && {canonicalKey:canonicalKey(exerciseKey)}),name,sets,reps,repsRange,durationSeconds,
+    const adjustment=adjustments.find(a=>a.occurrence_id===o.id)
+    return {...(adjustment && {adjustedSets:adjustment.count,loggedOrdinals:adjustment.logged}),occurrenceId:o.id,position:o.exercise+1,exerciseKey,...(canonicalKey(exerciseKey)!==exerciseKey && {canonicalKey:canonicalKey(exerciseKey)}),name,sets,reps,repsRange,durationSeconds,
       target,targets,restSeconds,rpe,loadBasis,comparisonContext,equipment,optional,notes}
   })
   const exercisePrescriptions = mapped?.length && mapped.length===snapshot?.exercises?.length &&
@@ -84,13 +95,31 @@ export async function logResult(tx: Queryable, athlete: string, command: LogInpu
           ? block.segments[occurrence.segment!] : undefined
       if (!blocks?.length || !segment) throw new ApiError(400, 'Expected pinned interval protocol segment')
     } else if (occurrence.type!=='exercise') throw new ApiError(400,'Expected pinned exercise')
-    if (item.kind==='strength_set' && (exercise.sets === null || item.setOrdinal>exercise.sets)) throw new ApiError(400,'Set outside pinned strength prescription')
+    if (item.kind==='set_count' || item.kind==='strength_set') {
+      if (!exercise?.sets) throw new ApiError(400,'Expected a strength prescription')
+      const adjustment=(await tx.query<{value:{count:number}}>(`SELECT value FROM stunna.session_entries
+        WHERE athlete_id=$1 AND session_id=$2 AND occurrence_id=$3 AND kind='set_count'
+        ORDER BY revision DESC LIMIT 1`,[athlete,command.sessionId,occurrenceId])).rows[0]
+      const count=adjustment?.value.count ?? exercise.sets
+      if (item.kind==='set_count') {
+        if (!strengthExercise(snapshot.kind,exercise) || Math.abs(item.count-count)!==1)
+          throw new ApiError(400,'Adjust one working set at a time')
+        if (item.count<count && (await tx.query(`SELECT 1 FROM stunna.session_entries
+          WHERE athlete_id=$1 AND session_id=$2 AND occurrence_id=$3 AND kind='strength_set'
+            AND set_ordinal>$4 LIMIT 1`,[athlete,command.sessionId,occurrenceId,item.count])).rows.length)
+          throw new ApiError(409,'Cannot remove a saved set')
+      } else {
+        if (item.setOrdinal>count) throw new ApiError(400,'Set outside active strength prescription')
+        if (item.setOrdinal>exercise.sets && item.actual.reps===null && item.actual.load===null &&
+          item.actual.rpe===null && item.actual.rir===undefined) throw new ApiError(400,'Enter a result for the extra set')
+      }
+    }
   }
   const ordinal=item.kind==='strength_set'?item.setOrdinal:0
   const key=[item.kind,occurrenceId??'session',ordinal].join(':')
   const prior=(await tx.query<LogEntry>('SELECT * FROM stunna.session_entries WHERE athlete_id=$1 AND session_id=$2 AND item_key=$3 ORDER BY revision DESC LIMIT 1',[athlete,command.sessionId,key])).rows[0]
   if ((prior?.revision??0)!==command.expectedItemRevision) throw new ApiError(409,'Item revision conflict')
-  const value:LogValue='actual' in item ? item.actual : item.kind === 'execution_check' ? { checked: item.checked } : { notes: item.notes }
+  const value:LogValue=item.kind==='set_count' ? {count:item.count} : 'actual' in item ? item.actual : item.kind === 'execution_check' ? { checked: item.checked } : { notes: item.notes }
   const before=item.kind==='workout_note'?{notes:session.notes}:prior?.value??null
   const id=randomUUID(), revision=(prior?.revision??0)+1, sessionRevision=session.revision+1
   await tx.query(`INSERT INTO stunna.session_entries(id,athlete_id,session_id,item_key,kind,occurrence_id,set_ordinal,revision,session_revision,value,before_value,actor_sub,source,reason)

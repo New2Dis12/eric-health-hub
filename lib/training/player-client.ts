@@ -1,3 +1,4 @@
+import { strengthExercise } from './strength-exercise'
 import type { WorkoutSession } from './session'
 import type { SessionResults } from "./logging-models";
 export type PlayerFetch = (
@@ -97,25 +98,32 @@ export function validateStrengthDraft(reps: string, load: string): string | null
 }
 export const rpeOptions = Array.from({ length: 21 }, (_, i) => String(i / 2));
 
-export function strengthExercise(kind:string, exercise:NonNullable<WorkoutSession['snapshot']>['exercises'][number]) {
-  return exercise.sets !== null && (!!exercise.workingSets || exercise.reps !== null || !!exercise.repsRange ||
-    (kind === 'strength' && !exercise.intervalBlocks?.length))
+export { strengthExercise }
+
+export function workingCount(data:SessionResults, id:string, prescribed:number) {
+  const entry=data.entries.find(e=>e.kind==='set_count' && e.occurrence_id===id)
+  return entry && 'count' in entry.value ? entry.value.count : prescribed
 }
 
 // Count only persisted strength entries. A prescribed but unlogged set is
 // unknown, never performed/skipped/zero by inference.
 export function completionSummary(workout: WorkoutSession, data: SessionResults) {
   const snapshot = workout.snapshot
-  let prescribed = 0, recorded = 0
+  let prescribed = 0, recorded = 0, omitted = 0, extra = 0
   for (const [index, exercise] of (snapshot?.exercises ?? []).entries()) {
     if (!strengthExercise(snapshot!.kind,exercise) || !exercise.sets) continue
     const occurrence = snapshot?.occurrences.find(o => o.exercise === index && o.type === 'exercise')
+    const count=occurrence ? workingCount(data,occurrence.id,exercise.sets) : exercise.sets
     prescribed += exercise.sets
+    omitted += Math.max(0,exercise.sets-count)
+    extra += Math.max(0,count-exercise.sets)
     if (occurrence) recorded += new Set(data.entries.filter(e =>
       e.kind === 'strength_set' && e.occurrence_id === occurrence.id &&
-      e.set_ordinal >= 1 && e.set_ordinal <= exercise.sets!).map(e => e.set_ordinal)).size
+      e.set_ordinal >= 1 && e.set_ordinal <= count).map(e => e.set_ordinal)).size
   }
-  return { prescribed, recorded, unrecorded: prescribed - recorded, notes: data.notes }
+  const adjusted=prescribed-omitted+extra
+  return { prescribed, recorded, unrecorded: adjusted - recorded, notes: data.notes,
+    ...(omitted || extra ? {adjusted,omitted,extra} : {}) }
 }
 
 // A lost POST response is ambiguous. Retry the exact same idempotency key;

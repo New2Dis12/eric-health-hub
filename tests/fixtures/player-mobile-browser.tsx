@@ -131,18 +131,19 @@ if(query.has("flow")) {
     if(cmd.expectedSessionRevision!==current.sessionRevision) return Response.json({},{status:409});
     if(cmd.operation==="complete_workout") {current.status="completed";current.sessionRpe=cmd.sessionRpe}
     else if(item.kind==="workout_note"){current.notes=item.notes;current.notesRevision++}
-    else if(item.kind==="exercise_note" || item.kind==="strength_set") {
+    else if(item.kind==="exercise_note" || item.kind==="strength_set" || item.kind==="set_count") {
       const ordinal=item.kind==="strength_set"?item.setOrdinal:0;
       const existing=current.entries.find(e=>e.kind===item.kind && e.occurrence_id===item.occurrenceId && e.set_ordinal===ordinal);
       if((existing?.revision??0)!==cmd.expectedItemRevision) return Response.json({},{status:409});
       current.entries=current.entries.filter(e=>e!==existing);
       current.entries.push({id:crypto.randomUUID(),item_key:item.kind,kind:item.kind,occurrence_id:item.occurrenceId,set_ordinal:ordinal,
-        revision:cmd.expectedItemRevision+1,session_revision:current.sessionRevision+1,value:item.kind==="strength_set"?item.actual:{notes:item.notes},
+        revision:cmd.expectedItemRevision+1,session_revision:current.sessionRevision+1,value:item.kind==="strength_set"?item.actual:item.kind==="set_count"?{count:item.count}:{notes:item.notes},
         before_value:existing?.value??null,actor_sub:"synthetic",source:"browser",reason:"fixture",recorded_at:"synthetic"})
     }
     current.sessionRevision++;
     const receipt={actualSessionId:flow.id,sessionRevision:current.sessionRevision};
     state.receipts[cmd.idempotencyKey]=receipt;
+    if(item?.kind==="set_count" && !state.lostAdjustment){state.lostAdjustment=true;persist();return Response.json({},{status:503})}
     if(item?.kind==="strength_set" && state.loseSet) {state.loseSet=false;persist();return Response.json({},{status:503})}
     persist();return Response.json(receipt)
   }

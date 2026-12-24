@@ -683,6 +683,43 @@ try {
     await until("!window.__beforeReload && "+rows+"[1]?.textContent.includes('Logged')")
     assert.ok(!(await evaluate(rows+"[0].textContent.includes('Logged')")))
     console.log(JSON.stringify({width,variableSetTargets:true,independentSavedOrdinal:2}))
+    // A lost POST response cannot cause two changes. Reload the persisted
+    // omission, restore the original variable target, then add a blank row.
+    await click("− Set")
+    await click("Retry set change")
+    await until(rows+".length===2")
+    await evaluate("window.__beforeReload=true");await send("Page.reload",{},sessionId)
+    await until("!window.__beforeReload && "+rows+".length===2")
+    assert.ok(await evaluate("document.body.textContent.includes('1 omitted')"))
+    assert.ok(await evaluate("document.querySelector('[aria-label^=\"Remove set\"]').disabled"))
+    await click("+ Restore")
+    await until(rows+"[2]?.textContent.includes('7–8 reps · 10 kg')")
+    await click("+ Set")
+    await until(rows+"[3]?.textContent.includes('Extra set')")
+    await evaluate(rows+"[3].querySelector('button[aria-expanded]').click()")
+    await until(rows+"[3].querySelector('input')!==null")
+    assert.deepEqual(await evaluate("Array.from("+rows+"[3].querySelectorAll('input,select'),e=>e.value)"),["","",""])
+    await edit("fieldset[aria-label='Set 4'] input","10")
+    await until("document.querySelector('[aria-label^=\"Remove set\"]').disabled")
+    assert.equal(await evaluate(rows+"[3].querySelector('input').value"),"10")
+    await click("Save")
+    await until(rows+"[3].textContent.includes('Logged')")
+    await evaluate(rows+"[3].scrollIntoView({block:'center'})")
+    assert.ok(await evaluate("document.querySelector('[aria-label^=\"Remove set\"]').disabled"))
+    assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth"))
+    if(process.env.SCREENSHOT_DIR){
+      const shot=await send("Page.captureScreenshot",{format:"png"},sessionId)
+      await writeFile(join(process.env.SCREENSHOT_DIR,"extra-set-"+width+".png"),Buffer.from(shot.data,"base64"))
+    }
+    await evaluate('(()=>{const s=document.querySelector("select[required]");s.value="7.5";s.dispatchEvent(new Event("change",{bubbles:true}))})()')
+    await click("Complete Workout")
+    await until("document.body.textContent.includes('2 of 4')")
+    await click("Confirm Complete Workout")
+    await until("document.body.textContent.includes('Completed — workout saved')")
+    await evaluate("window.__beforeReload=true");await send("Page.reload",{},sessionId)
+    await until("!window.__beforeReload && "+rows+"[3]?.textContent.includes('Extra set')")
+    assert.equal(await evaluate("document.querySelectorAll('[aria-label^=\"Remove set\"],[aria-label^=\"Add set\"]').length"),0)
+    assert.ok(await evaluate("document.body.textContent.includes('3 prescribed · 2 of 4 logged')"))
   }
 } finally {
   server.close();

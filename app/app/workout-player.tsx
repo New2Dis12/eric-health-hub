@@ -22,6 +22,7 @@ import {
   rpeOptions,
   validateStrengthDraft,
   completionSummary,
+  workingCount,
   completePlayerWorkout,
 } from "@/lib/training/player-client";
 import { durationClock as elapsed, durationWords, instructionDurations } from '@/lib/training/duration';
@@ -66,7 +67,7 @@ function SetRow({
   occurrence,
   exerciseName,
   ordinal,
-  prescriptionLabel,
+  prescriptionLabel, extra, outside,
   reps,
   target,
   basis,
@@ -83,7 +84,7 @@ function SetRow({
   occurrence: string;
   exerciseName: string;
   ordinal: number;
-  prescriptionLabel?: string;
+  prescriptionLabel?: string; extra?: boolean; outside?: boolean;
   reps: number | null;
   target: { value: number; unit: string } | null;
   basis?: string;
@@ -160,6 +161,7 @@ function SetRow({
   }
   async function submit(automatic=false):Promise<string|undefined> {
     if (disabled || (!automatic && busy) || resultsUnavailable) return "Saved results unavailable";
+    if (outside) return "Restore the removed set or cancel this draft";
     const values={...draft};
     if (automatic && !saved && !pending.current) {
       if (!edited.current.has("reps")) values.reps="";
@@ -264,6 +266,9 @@ function SetRow({
           <button type="button" className={styles.editSet} aria-expanded={expanded} onClick={onExpand}>Edit</button>
         )}
       </div>
+      {extra && <small>Extra set</small>}
+      {disabled && !saved && <small>Unrecorded</small>}
+      {outside && <small role="alert">Set removed elsewhere. Restore it or cancel this draft.</small>}
       {prescriptionLabel && <small>Prescribed · {prescriptionLabel}</small>}
       {saved && actual?.rpe != null && <small>Actual RPE {actual.rpe}</small>}
       {expanded && !disabled && (
@@ -534,6 +539,53 @@ export function hasCardioExercise(workout: WorkoutSession): boolean {
   });
 }
 
+function SetControls({id,name,planned,count,logged,dirty,revision,busy,disabled,save,changed,reveal}:{
+  id:string; name:string; planned:number; count:number; logged:LogEntry[]; dirty:boolean;
+  revision:number; busy:boolean; disabled:boolean; save:Save;
+  changed:(key:string,value:boolean)=>void; reveal:()=>void;
+}) {
+  const pending=useRef<unknown>(null)
+  const [retry,setRetry]=useState<number|null>(null)
+  const [message,setMessage]=useState("")
+  const key="count:"+id
+  const blocked=count===1 ? "Keep at least one set." :
+    logged.some(e=>e.set_ordinal===count) ? "The last set is saved." :
+    dirty ? "Save or cancel the last draft before removing it." : ""
+  useDraftAction(key,retry!==null,{label:name,submit:async()=>"Retry the set change first.",reveal})
+  async function adjust(next:number) {
+    setMessage("")
+    try {
+      await save({kind:"set_count",occurrenceId:id,count:next},revision,pending)
+      pending.current=null
+      changed(key,false)
+      setRetry(null)
+    } catch(e) {
+      const conflict=e instanceof PlayerError && e.kind==="conflict"
+      setMessage(conflict ? "Session changed. Review the current sets." : "Set change unverified. Retry before continuing.")
+      setRetry(conflict ? null : next)
+      changed(key,!conflict)
+    }
+  }
+  return <div className={styles.adjust} role="group" aria-label={name+" working sets"}>
+    <div aria-live="polite">{planned} prescribed · {logged.length} of {count} logged
+      {count<planned && <> · {planned-count} omitted</>}
+      {count>planned && <> · {count-planned} extra</>}
+    </div>
+    {!disabled && <>
+      {retry!==null ? <button type="button" disabled={busy} onClick={()=>void adjust(retry)}>Retry set change</button> :
+        <div className={styles.adjustButtons}>
+          <button type="button" aria-label={"Remove set from "+name} disabled={busy||!!blocked}
+            onClick={()=>void adjust(count-1)}>− Set</button>
+          <button type="button" aria-label={(count<planned?"Restore set to ":"Add set to ")+name}
+            disabled={busy||count>=50} onClick={()=>void adjust(count+1)}>{count<planned?"+ Restore":"+ Set"}</button>
+        </div>}
+      {blocked && <small>{blocked}</small>}
+      {count>=50 && <small>Maximum 50 working sets.</small>}
+      {message && <p role="alert">{message}</p>}
+    </>}
+  </div>
+}
+
 export function PlayerView({
   workout,
   data,
@@ -551,6 +603,17 @@ export function PlayerView({
   save: Save;
   changed: (key: string, dirty: boolean) => void;
 }) {
+  // Keep a local draft mounted even if a concurrent adjustment shortens the list.
+  const [draftKeys,setDraftKeys]=useState<Set<string>>(()=>new Set())
+  function trackSet(key:string,dirty:boolean) {
+    changed(key,dirty)
+    setDraftKeys(previous=>{
+      const next=new Set(previous)
+      if(dirty) next.add(key)
+      else next.delete(key)
+      return next
+    })
+  }
   const [expandedSet, setExpandedSet] = useState<string | null>(null);
   const [open,setOpen]=useState<Set<number>>(()=>new Set([0]));
   const drafts=useContext(Drafts);
@@ -581,7 +644,7 @@ export function PlayerView({
           {disabled ? "Finalized · read only" : "In progress"} · session
           revision {data.sessionRevision}
         </p>
-        <p>{progress.prescribed>0 && <>{progress.recorded} of {progress.prescribed} working sets logged</>}</p>
+        <p>{progress.prescribed>0 && <>{progress.recorded} of {progress.adjusted ?? progress.prescribed} working sets logged</>}</p>
       </header>
       {noteError && <p role="alert">{noteError}</p>}
       {sport ? <CardioPhaseTable snapshot={snapshot} sport={sport}/> : <div className={styles.columnLabels} aria-hidden="true"><span>Exercise</span><span>Sets × reps</span><span>RPE</span><span>✓</span><span /></div>}
@@ -628,10 +691,17 @@ export function PlayerView({
           clockStart = clockStart === null || row.duration === null ? null : clockStart + row.duration;
         }
         const logged=data.entries.filter(e=>e.kind==="strength_set" && e.occurrence_id===occurrence.id)
+        const planned=exercise.sets ?? 0
+        const activeCount=workingCount(data,occurrence.id,planned)
+        const visible=Math.max(activeCount,...Array.from(draftKeys).filter(k=>k.startsWith(occurrence.id+":")).map(k=>Number(k.split(":")[1])))
+        const controls=strength && planned>0 && <SetControls id={occurrence.id} name={exercise.name}
+          planned={planned} count={activeCount} logged={logged} dirty={draftKeys.has(occurrence.id+":"+activeCount)}
+          revision={data.entries.find(e=>e.kind==="set_count" && e.occurrence_id===occurrence.id)?.revision??0}
+          busy={busy} disabled={disabled} save={save} changed={changed} reveal={()=>reveal(index)} />
         const segments=snapshot.occurrences.filter(o=>o.exercise===index && (o.type==="interval" || o.type==="warmup"))
         const segmentsSaved=!!segments.length && segments.every(o=>data.entries.some(e=>e.occurrence_id===o.id &&
           (e.kind==="interval" || (e.kind==="execution_check" && "checked" in e.value && e.value.checked))))
-        const complete=strength ? !!exercise.sets && Array.from({length:exercise.sets},(_,i)=>logged.some(e=>e.set_ordinal===i+1)).every(Boolean) : segmentsSaved
+        const complete=strength ? !!exercise.sets && Array.from({length:activeCount},(_,i)=>logged.some(e=>e.set_ordinal===i+1)).every(Boolean) : segmentsSaved
         const reps=exercise.repsRange ? showRange(exercise.repsRange) : exercise.reps
         const dose=reps!=null ? String(reps) : exercise.durationSeconds!=null ? elapsed(exercise.durationSeconds) : null
         const work=exercise.workingSets ? exercise.workingSets.length+" sets" : exercise.sets!=null ? exercise.sets+" × "+(dose??"—") : dose ??
@@ -706,19 +776,22 @@ export function PlayerView({
             {strength && (
               <div aria-label="Strength sets">
                 <h5>Working sets</h5>
+                {controls}
                 <div className={styles.strengthRow}>
                   <span className={styles.completionHeading}>Completion</span><span>Set</span><span>Load (lb)</span><span>Reps</span><span>Edit</span>
                 </div>
-                {Array.from({ length: exercise.sets! }, (_, i) => {
+                {Array.from({ length: visible }, (_, i) => {
                   const row=exercise.workingSets?.[i];
+                  const extra=i>=planned;
                   return <SetRow
                     key={i}
                     occurrence={occurrence.id}
                     exerciseName={exercise.name}
                     ordinal={i + 1}
-                    prescriptionLabel={row && workingSetLabel(row)}
-                    reps={proposedReps(row ?? exercise)}
-                    target={row ? row.target ?? null : exercise.target}
+                    prescriptionLabel={extra ? undefined : row && workingSetLabel(row)}
+                    extra={extra} outside={i>=activeCount}
+                    reps={extra ? null : proposedReps(row ?? exercise)}
+                    target={extra ? null : row ? row.target ?? null : exercise.target}
                     basis={exercise.loadBasis}
                     expanded={expandedSet === `${occurrence.id}:${i + 1}`}
                     onExpand={() => {reveal(index);setExpandedSet(`${occurrence.id}:${i + 1}`);}}
@@ -733,7 +806,7 @@ export function PlayerView({
                     busy={busy}
                     resultsUnavailable={resultsUnavailable}
                     save={save}
-                    changed={changed}
+                    changed={trackSet}
                   />
                 })}
               </div>
@@ -878,6 +951,10 @@ export function WorkoutPlayer({
       if (sent.kind==="workout_note") {
         if(current.notesRevision<=revision) throw new PlayerError("failed");
         if(current.notes!==sent.notes) throw new PlayerError("conflict");
+      } else if(sent.kind==="set_count") {
+        const countEntry=current.entries.find(e=>e.kind===sent.kind && e.occurrence_id===sent.occurrenceId)
+        if(!countEntry || countEntry.revision<=revision) throw new PlayerError("failed")
+        if(!("count" in countEntry.value) || countEntry.value.count!==sent.count) throw new PlayerError("conflict")
       } else if(sent.kind==="exercise_note" || sent.kind==="strength_set") {
         const entry=current.entries.find(e=>e.kind===sent.kind && e.occurrence_id===sent.occurrenceId &&
           (sent.kind!=="strength_set" || e.set_ordinal===sent.setOrdinal));
@@ -1039,8 +1116,9 @@ export function WorkoutPlayer({
           ) : (
             <div aria-label="Confirm workout completion">
               <h4>Complete Workout?</h4>
-              <p>Recorded strength sets: {summary?.recorded ?? 0} of {summary?.prescribed ?? 0}.
+              <p>Recorded strength sets: {summary?.recorded ?? 0} of {summary?.adjusted ?? summary?.prescribed ?? 0}.
                 Unrecorded: {summary?.unrecorded ?? 0}.</p>
+              {summary?.adjusted!==undefined && <p>Originally prescribed: {summary.prescribed}. Omitted: {summary.omitted}. Extra: {summary.extra}.</p>}
               <p>Saved overall notes: {summary?.notes || 'None saved'}</p>
               <p>Unrecorded sets and missing cardio device results remain unknown, not performed, skipped or zero.</p>
               <button type="button" disabled={needsEffort || busy || batchBusy} onClick={() => void complete()}>
