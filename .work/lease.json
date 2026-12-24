@@ -4,9 +4,9 @@
   "spec": "410cfecbd688c467f4f14d12fcd651b3c03d32f8010e5130c016d06e6e9d320c",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-24T16:13:41.908812+00:00",
-  "expires": "2026-12-24T17:08:41.908812+00:00",
-  "checkpoint": "Verified dfb1034 source, baseline typecheck and 20 workflow tests.",
+  "state": "review",
+  "heartbeat": "2026-12-24T16:19:23.215998+00:00",
+  "expires": "2026-12-24T17:14:23.215998+00:00",
+  "checkpoint": "Balanced cardio table edges and extended synthetic geometry tests. 217 app, 65 UI and 20 workflow tests passed. Typecheck, optimized build, mobile Chromium and whitespace passed. Await independent review and exact-head CI.",
   "corrections": []
 }

@@ -369,7 +369,7 @@ try {
           });
           const aligned=cells.every(cell=>{
             const h=headers[cell.cellIndex].getBoundingClientRect(),v=cell.getBoundingClientRect();
-            const alignment=cell.cellIndex===0?"left":"center";
+            const alignment=cell.cellIndex===0?"left":cell.cellIndex===headers.length-1?"right":"center";
               return Math.abs(h.left-v.left)<0.1 && Math.abs(h.right-v.right)<0.1 &&
                 getComputedStyle(cell).textAlign===alignment && getComputedStyle(headers[cell.cellIndex]).textAlign===alignment
           });
@@ -397,12 +397,12 @@ try {
           assert.ok(measured.spare.slice(0,2).every(space=>space<4), "dense layout keeps leading columns compact");
           assert.ok(measured.minValueGap>=1.4,"visible separation between adjacent values")
           const baselineSize={402:15.3,390:14.8,375:14.2}[width];
-          assert.ok(parseFloat(measured.size)>=baselineSize-0.1, "preserve dense fixture's fitted size");
+          assert.ok(Math.round(parseFloat(measured.size)*10)>=Math.round(baselineSize*10)-1, "preserve dense fixture fitted size "+JSON.stringify(measured));
         } else {
           assert.equal(measured.size,"16px");
           assert.ok(measured.gap>=10, "separate even the longest Time and adjacent segment");
           if(mode==="neither"){
-            assert.ok(Math.min(...measured.widths)/Math.max(...measured.widths)>0.65, "balance three columns");
+            assert.ok(Math.abs(measured.widths[0]-measured.widths[2])<=4, JSON.stringify(measured));
           } else {
             const total=measured.spare.reduce((sum,n)=>sum+n,0);
             assert.ok(measured.spare.every(n=>n>2 && n<total*0.6), "share four-column surplus beyond cell padding");
@@ -527,6 +527,48 @@ try {
     assert.deepEqual(await evaluate(cards+".map(c=>c.open)"),[true,false,true])
     console.log(JSON.stringify({sport,status,width:402,layout}))
   }
+  // Measure text, including nested units, rather than the table cell boxes.
+  for (const width of [375,390,402,430]) {
+    await send("Emulation.setDeviceMetricsOverride",{width,height:1200,deviceScaleFactor:1,mobile:true},sessionId)
+    for (const query of ["cycling=neither","phase=run&labels=long"]) {
+      for (const status of ["active","finalized"]) {
+        await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?"+query+"&status="+status},sessionId)
+        const cards="Array.from(document.querySelectorAll('details:has(table)'))"
+        await until(cards+".length==="+(query.startsWith("cycling")?3:5)+" && document.fonts.check('16px Geist')")
+        await evaluate(cards+".forEach(c=>c.open=true)")
+        await until(cards+".every(c=>c.querySelector('table').style.fontSize)")
+        const gaps=await evaluate(cards+`.map(card=>{
+          const t=card.querySelector('table'), box=t.parentElement.getBoundingClientRect()
+          const rects=index=>Array.from(t.rows).flatMap(row=>{
+            const walker=document.createTreeWalker(row.cells.item(index),NodeFilter.SHOW_TEXT), ranges=[]
+            for(let n; (n=walker.nextNode());){
+              if(!n.textContent.trim()) continue
+              const range=document.createRange()
+              range.selectNodeContents(n)
+              ranges.push(...range.getClientRects())
+            }
+            return ranges
+          })
+          const mid=t.rows[0].cells[1].getBoundingClientRect()
+          return {left:Math.min(...rects(0).map(r=>r.left))-box.left,
+            right:box.right-Math.max(...rects(2).map(r=>r.right)),
+            offset:Math.abs(mid.left+mid.width/2-box.left-box.width/2),
+            size:getComputedStyle(t).fontSize,overflow:t.parentElement.scrollWidth-t.parentElement.clientWidth,
+            page:document.documentElement.scrollWidth-innerWidth}
+        })`)
+        for(const g of gaps) {
+          const info=JSON.stringify({query,width,status,g})
+          assert.ok(g.left>=(width<=380 && query.startsWith("cycling")?3:9) && Math.abs(g.left-g.right)<=2 && g.offset<=2,info)
+          assert.ok(g.size==="16px" && !g.overflow && !g.page,info)
+        }
+        if(process.env.SCREENSHOT_DIR) {
+          const {data}=await send("Page.captureScreenshot",{format:"png"},sessionId)
+          await writeFile(join(process.env.SCREENSHOT_DIR,`edges-${query.split("=")[0]}-${status}-${width}.png`),Buffer.from(data,"base64"))
+        }
+      }
+    }
+  }
+  await send("Emulation.setDeviceMetricsOverride",{width:402,height:1200,deviceScaleFactor:1,mobile:true},sessionId)
   // Measure the real pinned rows at the one acceptance viewport. The second
   // Main Set alone constrains the dense case, even while it is collapsed.
   for(const mode of ["simple","dense","long"]) {

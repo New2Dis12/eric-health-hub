@@ -271,9 +271,17 @@ function PhaseTable({
     let active = true
     function fit() {
       if (!active || !box?.clientWidth || !table.offsetWidth) return
+      table.style.removeProperty('--outer-width')
       table.style.fontSize = '16px'
       for (let size = 159; table.scrollWidth > box.clientWidth && size >= 120; size--)
         table.style.fontSize = size / 10 + 'px'
+      // Long hour ranges can force Time wider than a third. Give the
+      // metric the same space, subject to the segment's intrinsic width.
+      if (table.dataset.columns === '3') {
+        const cells = table.rows[0].cells
+        const outer = Math.max(cells[0].getBoundingClientRect().width, cells[2].getBoundingClientRect().width)
+        table.style.setProperty('--outer-width', outer + 'px')
+      }
     }
     const observer = new ResizeObserver(fit)
     observer.observe(box)
@@ -341,6 +349,7 @@ function PhaseTable({
           aria-label={'Prescribed ' + names[sport]}
           data-sport={sport}
           data-columns={2 + metrics.length}
+          data-hour-range={section.rows.some(row => (row.start ?? 0) >= 3600) || undefined}
         >
           <thead>
             <tr>
