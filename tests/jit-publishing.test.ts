@@ -652,6 +652,13 @@ test('MCP superset positions are explicit, disjoint and scoped to the pinned wor
   const saved = await client.callTool({name:'get_saved_workout_results',arguments:{plannedSessionId:id,history:true}})
   const history = saved.structuredContent as unknown as Awaited<ReturnType<typeof service.results>>
   assert.equal(history.status,'completed')
+  const reader = createTrainingHistoryReader(()=>database)
+  for (const [exerciseKey, expected] of [['squat',[ids[0],ids[2]]],['row',[ids[1]]]] as const) {
+    const page = await reader(readOnly,{category:'workouts',exerciseKey})
+    const entries = page.records.filter(record=>record.details.sessionId===workout!.id)
+    assert.deepEqual(entries.map(record=>record.details.occurrenceId).sort(),[...expected].sort())
+    assert.ok(entries.every(record=>record.details.setOrdinal===1 && record.details.sessionStatus==='completed'))
+  }
   assert.deepEqual(history.exercisePrescriptions?.map(e=>e.supersetPositions),[[1,2],undefined,[3,4],undefined])
   assert.deepEqual(history.entries.map(e=>[e.occurrence_id,e.set_ordinal,'reps' in e.value && e.value.reps]),
     [[ids[0],1,4],[ids[1],1,8],[ids[2],1,6]])

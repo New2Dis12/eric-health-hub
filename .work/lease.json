@@ -4,8 +4,8 @@
   "spec": "669b23576ebc1d4b70fabb7124afb5f930f6223f6bc17b72e5022799ac32e0c8",
   "epoch": 2,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-24T21:15:19.000Z",
-  "expires": "2026-12-24T22:10:19.000Z",
-  "checkpoint": "Shared player accordion and mobile synthetic draft, progress, resume and finalized checks added. Validate exact head in CI."
+  "state": "review",
+  "heartbeat": "2026-12-24T21:17:45.000Z",
+  "expires": "2026-12-24T22:12:45.000Z",
+  "checkpoint": "CI 51668307778 passed player tests and browser scenarios. Confirm final exercise history checks and exact-head CI, then independent review."
 }

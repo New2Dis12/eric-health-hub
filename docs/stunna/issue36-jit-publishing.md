@@ -23,3 +23,18 @@ Synthetic PGlite/PostgreSQL tests exercise exact service SQL and RLS, week/date-
 Publish a separate planned session and approved prescription for each independently intended workout, including strength plus cardio or multiple standalone cardio events on the same date. Keep integral warm-ups, cooldowns, mobility and accessories with their workout. Preserve a genuine multisport event as prescribed. Clarify ambiguous intent with the owner before publishing. Historical combined plans require separate authorization for any correction.
 
 For uniform strength work, continue using the existing exercise-level dose. For variable work, publish one contiguous movement and variation once. Set `sets` to the length of `workingSets`, with consecutive one-based ordinals in execution order. Each row specifies its complete prescribed targets. Omitted fields mean unspecified, and zero load or rest is an explicit value. Choose exact reps or a rep range per row. Keep the shared load convention on the exercise. Set exercise-level reps, target, durationSeconds and restSeconds to null and omit exercise-level repsRange and RPE. Warm-ups remain attached. Never suffix exercise keys or names solely for dose differences. Keep separate variations and deliberately distinct blocks separate. The existing occurrence and set ordinal identify each logged actual.
+
+### Prescribed supersets
+
+Show the exact group and order for approval. On the first member only, supply
+`supersetPositions` with the consecutive one-based exercise positions in this
+workout, including that first member. For example, put `[2, 3]` on exercise 2
+to alternate exercises 2 and 3. Omit the field for independent movements.
+Never infer a group from names, notes or proximity.
+
+Use distinct strength movements in each group. A movement that recurs in
+another panel keeps its stable key. Each member retains its own sets, warm-ups,
+targets, rest, cues and Exercise Notes. Three sets paired with two produce
+two alternating rounds and one final set of the first member. Group positions
+belong to the pinned revision. Read results by occurrence ID and set ordinal,
+including when an exercise recurs or a replacement plan has been published.
