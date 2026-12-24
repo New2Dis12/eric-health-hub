@@ -44,7 +44,7 @@ export type SessionResults = {
   sessionRpe?: number | null
   prescriptionRevision?: number | null
   exercisePrescriptions?: (Pick<SessionSnapshot['exercises'][number],
-    'sets'|'reps'|'repsRange'|'durationSeconds'|'target'|'targets'|'restSeconds'|'rpe'|'loadBasis'|'comparisonContext'|'equipment'|'optional'|'notes'> &
+    'sets'|'reps'|'repsRange'|'durationSeconds'|'target'|'targets'|'restSeconds'|'rpe'|'loadBasis'|'comparisonContext'|'equipment'|'optional'|'notes'|'supersetPositions'> &
     {occurrenceId:string;exerciseKey:string;canonicalKey?:string;name:string;position:number})[] | null
   workingSetPrescriptions?: { occurrenceId:string; exerciseKey:string; name:string; loadBasis?:string; workingSets:WorkingSet[] }[]
   sourceResult?: SourceResult; sessionId: string; sessionRevision: number; status: string; notes: string; notesRevision: number; entries: LogEntry[]; nextOffset: number | null }

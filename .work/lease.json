@@ -5,7 +5,7 @@
   "epoch": 1,
   "attempts": 0,
   "state": "in-progress",
-  "heartbeat": "2026-12-24T19:27:29.000Z",
-  "expires": "2026-12-24T20:22:29.000Z",
-  "checkpoint": "Approval verified against live body. GitHub connector checkout at current main, synthetic CI validation planned."
+  "heartbeat": "2026-12-24T19:29:42.000Z",
+  "expires": "2026-12-24T20:24:42.000Z",
+  "checkpoint": "Grouped publication, saved prescription readback and synthetic SQL/MCP coverage added. Player work in progress."
 }

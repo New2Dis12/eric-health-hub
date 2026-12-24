@@ -39,7 +39,8 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
     const {key:exerciseKey,name,sets,reps,repsRange,durationSeconds,target,targets,restSeconds,rpe,
       loadBasis,comparisonContext,equipment,optional,notes}=movement
     return {occurrenceId:o.id,position:o.exercise+1,exerciseKey,...(canonicalKey(exerciseKey)!==exerciseKey && {canonicalKey:canonicalKey(exerciseKey)}),name,sets,reps,repsRange,durationSeconds,
-      target,targets,restSeconds,rpe,loadBasis,comparisonContext,equipment,optional,notes}
+      target,targets,restSeconds,rpe,loadBasis,comparisonContext,equipment,optional,notes,
+      ...(movement.supersetPositions && {supersetPositions:movement.supersetPositions})}
   })
   const exercisePrescriptions = mapped?.length && mapped.length===snapshot?.exercises?.length &&
     mapped.every(m=>m!==null) && new Set(mapped.map(m=>m.position)).size===mapped.length &&

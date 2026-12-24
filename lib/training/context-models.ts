@@ -127,6 +127,9 @@ export type WorkingSet = z.infer<typeof workingSet>
 
 export const prescriptionExercises = z.array(dose.extend({
   key: exerciseKey,
+  // Declared once, on the first member. Positions use the same 1-based
+  // session-local coordinate system as the saved prescription reader.
+  supersetPositions: z.array(z.number().int().min(1).max(24)).min(2).max(24).optional(),
   variant: z.string().trim().min(1).max(120).optional(),
   performanceContext: z.enum(["training","recovery","event"]).optional(),
   name: z.string().trim().min(1).max(100),
@@ -157,9 +160,31 @@ export const prescriptionExercises = z.array(dose.extend({
   exercise.restSeconds == null && exercise.durationSeconds == null && !exercise.intervalBlocks?.length &&
   !exercise.targets?.length && exercise.workingSets.every(row=>!row.target || !!exercise.loadBasis)
 ), 'workingSets must match sets in ordinal order. Specify doses on rows only and a common loadBasis for loads.')).min(1).max(24)
+  .superRefine((exercises, ctx) => {
+    let through = 0
+    for (const [index, leader] of exercises.entries()) {
+      const members = leader.supersetPositions
+      if (!members) continue
+      // Contiguous order keeps every nonmember in its approved position.
+      if (index < through || members.some((position, offset) => {
+        const e = exercises[position - 1]
+        return position !== index + offset + 1 || !e?.sets || !!e.intervalBlocks?.length ||
+          !!e.targets?.length || e.target?.unit === 'mph' || e.target?.unit === 'km/h'
+      })) {
+        ctx.addIssue({ code: 'custom', path: [index, 'supersetPositions'],
+          message: 'List consecutive ordered strength positions once on the first member, without overlap.' })
+      }
+      through = index + members.length
+    }
+  })
 
 export function prescriptionExercisesFor(kind: string) {
-  return prescriptionExercises.refine(exercises => exercises.every(exercise =>
+  return prescriptionExercises.refine(exercises => exercises.every(leader =>
+    !leader.supersetPositions || leader.supersetPositions.every(position => {
+      const e = exercises[position - 1]
+      return e && (kind === 'strength' || !!e.workingSets || e.reps != null || !!e.repsRange)
+    })), 'Supersets require loggable strength exercises')
+  .refine(exercises => exercises.every(exercise =>
     !exercise.targets || targetsMatchModality(exercise.targets, kind)),
   'Steady incline requires a running workout and steady resistance requires a cycling workout')
 }
