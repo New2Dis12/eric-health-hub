@@ -30,7 +30,7 @@ async function log(s:WorkoutSession,item:object,itemRevision=0){
 }
 before(async()=>{
   process.env.AUTH0_ALLOWED_SUB=subject
-  for(const name of ['001_foundation','002_prescriptions','003_methodology','004_workout_overviews','005_session_start','006_session_entries','007_execution_checks','009_source_evidence']) await db.exec(await readFile(new URL('../db/migrations/'+name+'.up.sql',import.meta.url),'utf8'))
+  for(const name of ['001_foundation','002_prescriptions','003_methodology','004_workout_overviews','005_session_start','006_session_entries','007_execution_checks','008_jit_publishing','009_source_evidence','010_paired_source_links','011_working_set_counts']) await db.exec(await readFile(new URL('../db/migrations/'+name+'.up.sql',import.meta.url),'utf8'))
   await db.exec('CREATE ROLE stunna_runtime');await db.exec(await readFile(new URL('../db/runtime-grants.sql',import.meta.url),'utf8'))
   const b=await service.write(principal,cmd({operation:'create_block',block:{title:'Synthetic',goal:'Fixture',startsOn:'2026-01-01',endsOn:'2026-01-31',source:'manual'}}))
   athlete=(await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[subject])).rows[0].id
@@ -353,4 +353,56 @@ test('mapping pages preserve the bounded entry page and its cursor near the MCP 
     prescriptionOffset=page.nextPrescriptionOffset
   } while (seen.length<24)
   assert.deepEqual(seen,exercisePrescriptions.map(e=>e.occurrenceId))
+})
+
+test('adjusted working sets are session-scoped, contiguous, revisioned and distinct from performed volume',async()=>{
+  process.env.STUNNA_ENABLED='true'
+  const block=await service.write(principal,cmd({operation:'create_block',block:{title:'Adjustment fixture',goal:'Test',startsOn:'2026-01-01',endsOn:'2026-01-31',source:'manual'}}))
+  const plan=await service.write(principal,cmd({operation:'create_planned_session',plan:{blockId:block.blockId,kind:'strength',purpose:'Synthetic',scheduledAt:'2026-01-02T12:00:00Z',timeZone:'UTC',source:'manual'}}))
+  const exercises=['adjust-a','adjust-b'].map(key=>({...ex,key,sets:3,reps:10}))
+  await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source) VALUES($1,$2,1,'Synthetic',$3,'Fixture','synthetic')`,[athlete,plan.plannedSessionId,JSON.stringify(exercises)])
+  const s=(await service.write(principal,cmd({operation:'start_workout',plannedSessionId:plan.plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}))).workout!
+  const [a,b]=s.snapshot!.occurrences.map(o=>o.id)
+  const change=(occurrenceId:string,count:number,rev=0)=>log(s,{kind:'set_count',occurrenceId,count},rev)
+  const perform=(occurrenceId:string,setOrdinal:number)=>log(s,{kind:'strength_set',occurrenceId,setOrdinal,actual:{...actual,reps:10}})
+  const write=(input:object)=>service.write(principal,input)
+  for(const count of [0,1,3,5,51,2.5]) await assert.rejects(write(await change(a,count)),reject(400))
+  await assert.rejects(write(await change(occ(other),2)),reject(400))
+  const minus=await change(a,2), plus=await change(b,4)
+  await assert.rejects(service.write({...principal,subject:'auth0|other-owner'},minus),reject(403))
+  const concurrent=await Promise.allSettled([write(minus),write(plus)])
+  assert.equal(concurrent.filter(v=>v.status==='fulfilled').length,1)
+  const failed=concurrent.find(v=>v.status==='rejected')
+  assert.ok(failed && reject(409)(failed.reason))
+  if(concurrent[0].status==='rejected') await write(await change(a,2))
+  else await write(await change(b,4))
+  const replay=concurrent[0].status==='fulfilled'?minus:plus
+  const rev=(await service.results(principal,s.id)).sessionRevision
+  await write(replay)
+  assert.equal((await service.results(principal,s.id)).sessionRevision,rev)
+  await assert.rejects(write(await change(a,3)),reject(409))
+  await assert.rejects(write(await perform(a,3)),reject(400))
+  await assert.rejects(write(await perform(b,5)),reject(400))
+  await assert.rejects(write(await log(s,{kind:"strength_set",occurrenceId:b,setOrdinal:4,actual:{...actual,reps:null,load:null}})),reject(400))
+  await write(await change(a,3,1))
+  await write(await change(a,2,2))
+  for(const [id,n] of [[a,2],[b,4]] as const) {
+    for(let i=1;i<=n;i++) await write(await perform(id,i))
+    await assert.rejects(write(await change(id,n-1,id===a?3:1)),reject(409))
+  }
+  const current=await service.results(principal,s.id)
+  assert.equal(current.entries.length,8)
+  assert.equal((await service.results(principal,s.id,true)).entries.length,10)
+  await write(cmd({operation:'complete_workout',sessionId:s.id,sessionRpe:6,expectedSessionRevision:current.sessionRevision}))
+  await assert.rejects(write(await change(b,5,1)),reject(409))
+  const read=createMcpTrainingActuals(()=>service)
+  const page=await read.read({...principal,source:'api'},{sessionId:s.id,history:false,limit:1,offset:0})
+  assert.deepEqual(page.exercisePrescriptions?.map(m=>[m.sets,m.adjustedSets,m.loggedOrdinals]),[[3,2,[1,2]],[3,4,[1,2,3,4]]])
+  const {createTrainingHistoryReader}=await import('../lib/training/history')
+  const history=createTrainingHistoryReader(()=>database)
+  for(const [exerciseKey,count] of [['adjust-a',2],['adjust-b',4]] as const){
+    const results=await history(principal,{exerciseKey})
+    assert.equal(results.records.filter(r=>r.category==='strength_set').length,count)
+  }
+  await assert.rejects(db.transaction(async tx=>{await tx.exec(await readFile(new URL('../db/migrations/011_working_set_counts.down.sql',import.meta.url),'utf8'))}))
 })

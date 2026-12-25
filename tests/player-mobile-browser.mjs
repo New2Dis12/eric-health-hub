@@ -369,7 +369,7 @@ try {
           });
           const aligned=cells.every(cell=>{
             const h=headers[cell.cellIndex].getBoundingClientRect(),v=cell.getBoundingClientRect();
-            const alignment=cell.cellIndex===0?"left":"center";
+            const alignment=cell.cellIndex===0?"left":cell.cellIndex===headers.length-1?"right":"center";
               return Math.abs(h.left-v.left)<0.1 && Math.abs(h.right-v.right)<0.1 &&
                 getComputedStyle(cell).textAlign===alignment && getComputedStyle(headers[cell.cellIndex]).textAlign===alignment
           });
@@ -397,12 +397,12 @@ try {
           assert.ok(measured.spare.slice(0,2).every(space=>space<4), "dense layout keeps leading columns compact");
           assert.ok(measured.minValueGap>=1.4,"visible separation between adjacent values")
           const baselineSize={402:15.3,390:14.8,375:14.2}[width];
-          assert.ok(parseFloat(measured.size)>=baselineSize-0.1, "preserve dense fixture's fitted size");
+          assert.ok(Math.round(parseFloat(measured.size)*10)>=Math.round(baselineSize*10)-1, "preserve dense fixture fitted size "+JSON.stringify(measured));
         } else {
           assert.equal(measured.size,"16px");
           assert.ok(measured.gap>=10, "separate even the longest Time and adjacent segment");
           if(mode==="neither"){
-            assert.ok(Math.min(...measured.widths)/Math.max(...measured.widths)>0.65, "balance three columns");
+            assert.ok(Math.abs(measured.widths[0]-measured.widths[2])<=4, JSON.stringify(measured));
           } else {
             const total=measured.spare.reduce((sum,n)=>sum+n,0);
             assert.ok(measured.spare.every(n=>n>2 && n<total*0.6), "share four-column surplus beyond cell padding");
@@ -527,6 +527,48 @@ try {
     assert.deepEqual(await evaluate(cards+".map(c=>c.open)"),[true,false,true])
     console.log(JSON.stringify({sport,status,width:402,layout}))
   }
+  // Measure text, including nested units, rather than the table cell boxes.
+  for (const width of [375,390,402,430]) {
+    await send("Emulation.setDeviceMetricsOverride",{width,height:1200,deviceScaleFactor:1,mobile:true},sessionId)
+    for (const query of ["cycling=neither","phase=run&labels=long"]) {
+      for (const status of ["active","finalized"]) {
+        await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?"+query+"&status="+status},sessionId)
+        const cards="Array.from(document.querySelectorAll('details:has(table)'))"
+        await until(cards+".length==="+(query.startsWith("cycling")?3:5)+" && document.fonts.check('16px Geist')")
+        await evaluate(cards+".forEach(c=>c.open=true)")
+        await until(cards+".every(c=>c.querySelector('table').style.fontSize)")
+        const gaps=await evaluate(cards+`.map(card=>{
+          const t=card.querySelector('table'), box=t.parentElement.getBoundingClientRect()
+          const rects=index=>Array.from(t.rows).flatMap(row=>{
+            const walker=document.createTreeWalker(row.cells.item(index),NodeFilter.SHOW_TEXT), ranges=[]
+            for(let n; (n=walker.nextNode());){
+              if(!n.textContent.trim()) continue
+              const range=document.createRange()
+              range.selectNodeContents(n)
+              ranges.push(...range.getClientRects())
+            }
+            return ranges
+          })
+          const mid=t.rows[0].cells[1].getBoundingClientRect()
+          return {left:Math.min(...rects(0).map(r=>r.left))-box.left,
+            right:box.right-Math.max(...rects(2).map(r=>r.right)),
+            offset:Math.abs(mid.left+mid.width/2-box.left-box.width/2),
+            size:getComputedStyle(t).fontSize,overflow:t.parentElement.scrollWidth-t.parentElement.clientWidth,
+            page:document.documentElement.scrollWidth-innerWidth}
+        })`)
+        for(const g of gaps) {
+          const info=JSON.stringify({query,width,status,g})
+          assert.ok(g.left>=(width<=380 && query.startsWith("cycling")?3:9) && Math.abs(g.left-g.right)<=2 && g.offset<=2,info)
+          assert.ok(g.size==="16px" && !g.overflow && !g.page,info)
+        }
+        if(process.env.SCREENSHOT_DIR) {
+          const {data}=await send("Page.captureScreenshot",{format:"png"},sessionId)
+          await writeFile(join(process.env.SCREENSHOT_DIR,`edges-${query.split("=")[0]}-${status}-${width}.png`),Buffer.from(data,"base64"))
+        }
+      }
+    }
+  }
+  await send("Emulation.setDeviceMetricsOverride",{width:402,height:1200,deviceScaleFactor:1,mobile:true},sessionId)
   // Measure the real pinned rows at the one acceptance viewport. The second
   // Main Set alone constrains the dense case, even while it is collapsed.
   for(const mode of ["simple","dense","long"]) {
@@ -683,6 +725,143 @@ try {
     await until("!window.__beforeReload && "+rows+"[1]?.textContent.includes('Logged')")
     assert.ok(!(await evaluate(rows+"[0].textContent.includes('Logged')")))
     console.log(JSON.stringify({width,variableSetTargets:true,independentSavedOrdinal:2}))
+    // A lost POST response cannot cause two changes. Reload the persisted
+    // omission, restore the original variable target, then add a blank row.
+    await click("− Set")
+    await click("Retry set change")
+    await until(rows+".length===2")
+    await evaluate("window.__beforeReload=true");await send("Page.reload",{},sessionId)
+    await until("!window.__beforeReload && "+rows+".length===2")
+    assert.ok(await evaluate("document.body.textContent.includes('1 omitted')"))
+    assert.ok(await evaluate("document.querySelector('[aria-label^=\"Remove set\"]').disabled"))
+    await click("+ Restore")
+    await until(rows+"[2]?.textContent.includes('7–8 reps · 10 kg')")
+    await click("+ Set")
+    await until(rows+"[3]?.textContent.includes('Extra set')")
+    await evaluate(rows+"[3].querySelector('button[aria-expanded]').click()")
+    await until(rows+"[3].querySelector('input')!==null")
+    assert.deepEqual(await evaluate("Array.from("+rows+"[3].querySelectorAll('input,select'),e=>e.value)"),["","",""])
+    await edit("fieldset[aria-label='Set 4'] input","10")
+    await until("document.querySelector('[aria-label^=\"Remove set\"]').disabled")
+    assert.equal(await evaluate(rows+"[3].querySelector('input').value"),"10")
+    await click("Save")
+    await until(rows+"[3].textContent.includes('Logged')")
+    await evaluate(rows+"[3].scrollIntoView({block:'center'})")
+    // Measure the rendered variable target and extra label against their
+    // respective save status. Text presence alone cannot catch run-together lines.
+    for (const index of [1,3]) {
+      const spacing=await evaluate(`(()=>{
+        const row=${rows}[${index}]
+        const label=row.querySelector(':scope > small')
+        const status=row.querySelector(':scope > small[role=status]')
+        return {label:label.textContent,status:status.textContent,
+          gap:status.getBoundingClientRect().top-label.getBoundingClientRect().bottom}
+      })()`)
+      assert.match(spacing.label,index===1?/Prescribed/:/Extra set/)
+      assert.match(spacing.status,/Logged/)
+      assert.ok(spacing.gap>=2,JSON.stringify({width,index,spacing}))
+    }
+    assert.ok(await evaluate("document.querySelector('[aria-label^=\"Remove set\"]').disabled"))
+    assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth"))
+    if(process.env.SCREENSHOT_DIR){
+      const shot=await send("Page.captureScreenshot",{format:"png"},sessionId)
+      await writeFile(join(process.env.SCREENSHOT_DIR,"extra-set-"+width+".png"),Buffer.from(shot.data,"base64"))
+    }
+    await evaluate('(()=>{const s=document.querySelector("select[required]");s.value="7.5";s.dispatchEvent(new Event("change",{bubbles:true}))})()')
+    await click("Complete Workout")
+    await until("document.body.textContent.includes('2 of 4')")
+    await click("Confirm Complete Workout")
+    await until("document.body.textContent.includes('Completed — workout saved')")
+    await evaluate("window.__beforeReload=true");await send("Page.reload",{},sessionId)
+    await until("!window.__beforeReload && "+rows+"[3]?.textContent.includes('Extra set')")
+    assert.equal(await evaluate("document.querySelectorAll('[aria-label^=\"Remove set\"],[aria-label^=\"Add set\"]').length"),0)
+    assert.ok(await evaluate("document.body.textContent.includes('3 prescribed · 2 of 4 logged')"))
+  }
+  for (const width of widths) {
+    const url = "http://127.0.0.1:"+server.address().port+"/?flow=sets-pair-"+width;
+    await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
+    await send("Page.navigate",{url},sessionId);
+    await click("Start Workout");
+    const button = "document.querySelector('button[aria-controls=detail-strength-occurrence]')";
+    const panel = "document.getElementById('detail-strength-occurrence')";
+    const sets = panel+".querySelectorAll('fieldset[aria-label^=Set]')";
+    const saved = i => sets+"["+i+"]?.textContent.includes('Logged')";
+    const reload = async () => {
+      await evaluate("window.__beforeReload=true");
+      await send("Page.reload",{},sessionId);
+      await until("!window.__beforeReload && "+button+"?.textContent.includes('Superset')");
+    };
+    await until(button+"?.textContent.includes('0 of 5')");
+    assert.equal(await evaluate("document.querySelectorAll('button[aria-controls]').length"),3);
+    assert.match(await evaluate(button+".textContent"),/Press.*Row/);
+    assert.deepEqual(await evaluate("Array.from("+sets+",r=>r.id)"),[
+      "field-strength-occurrence:1","field-row:1","field-strength-occurrence:2","field-row:2","field-strength-occurrence:3"
+    ]);
+    assert.match(await evaluate(panel+".textContent"),/Keep wrists stacked.*Warm-up.*Pause at the top.*Round 1.*Round 2.*Round 3/);
+    assert.match(await evaluate(sets+"[1].textContent"),/8 reps · 20 lb · Rest/);
+    assert.match(await evaluate(sets+"[2].textContent"),/10 reps · 15 lb · RPE 6–7/);
+    assert.equal(await evaluate(panel+".querySelectorAll('textarea').length"),2);
+    assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth"));
+    if (process.env.SCREENSHOT_DIR) {
+      const shot = await send("Page.captureScreenshot",{format:"png",captureBeyondViewport:true},sessionId);
+      await writeFile(join(process.env.SCREENSHOT_DIR,"superset-"+width+".png"),Buffer.from(shot.data,"base64"));
+    }
+    // Keep a draft on the partner while logging a different occurrence.
+    await evaluate(sets+"[1].querySelector('button[aria-expanded]').click()");
+    await until(sets+"[1].querySelector('input')?.value==='8'");
+    await edit("[id='field-row:1'] input","9");
+    const adjust = label => evaluate(panel+".querySelector('[aria-label="+JSON.stringify(label)+"]').click()");
+    await adjust("Remove set from Press");
+    await click("Retry set change");
+    await until(sets+".length===4");
+    assert.equal(await evaluate(sets+"[1].querySelector('input').value"),"9");
+    await adjust("Add set to Row");
+    await until(sets+"[4]?.textContent.includes('Extra set')");
+    await adjust("Remove set from Row");
+    await until(sets+".length===4");
+    await adjust("Restore set to Press");
+    await until(sets+".length===5");
+    assert.equal(await evaluate(sets+"[1].querySelector('input').value"),"9");
+    await evaluate(sets+"[0].querySelector('button[aria-label]').click()");
+    await until(saved(0));
+    assert.equal(await evaluate(sets+"[1].querySelector('input').value"),"9");
+    assert.ok(!await evaluate(saved(1)));
+    assert.equal(await evaluate(button+".getAttribute('aria-expanded')"),"true");
+    await click("Save");
+    await until(saved(1));
+    await edit("#field-strength-occurrence textarea","Press note");
+    await edit("#field-row textarea","Row note");
+    await evaluate(button+".click()");
+    await until(button+".getAttribute('aria-expanded')==='false'");
+    await reload();
+    await until(button+".textContent.includes('2 of 5')");
+    assert.ok(await evaluate(saved(0)+" && "+saved(1)+" && !"+saved(2)));
+    assert.deepEqual(await evaluate("Array.from("+panel+".querySelectorAll('textarea'),t=>t.value)"),["Press note","Row note"]);
+    assert.ok(!await evaluate("document.getElementById('field-second-press:1').textContent.includes('Logged')"));
+    for (const i of [2,3,4]) {
+      if (i===4) {
+        await evaluate(sets+"[4].querySelector('button[aria-expanded]').click()");
+        await until(sets+"[4].querySelector('input')!==null");
+        await edit("[id='field-strength-occurrence:3'] input","7");
+        await click("Save");
+      } else {
+        await evaluate(sets+"["+i+"].querySelector('button[aria-label]').click()");
+      }
+      await until(saved(i));
+    }
+    await until(button+".textContent.includes('5 of 5')");
+    await evaluate('(()=>{const s=document.querySelector("select[required]");s.value="7.5";s.dispatchEvent(new Event("change",{bubbles:true}))})()');
+    await click("Complete Workout");
+    await click("Confirm Complete Workout");
+    await until("document.body.textContent.includes('Completed — workout saved')");
+    await reload();
+    await until("document.body.textContent.includes('Finalized · read only')");
+    assert.ok(await evaluate(button+".textContent.includes('5 of 5')"));
+    assert.equal(await evaluate(panel+".querySelectorAll('fieldset[aria-label^=Set] button').length"),0);
+    const records = await evaluate("JSON.parse(sessionStorage.getItem('synthetic-61-sets-pair-"+width+"')).data.entries");
+    assert.deepEqual(records.filter(r=>r.kind==="strength_set").map(r=>[r.occurrence_id,r.set_ordinal,r.value.reps]),
+      [["strength-occurrence",1,12],["row",1,9],["strength-occurrence",2,10],["row",2,8],["strength-occurrence",3,7]]);
+    console.log(JSON.stringify({width,superset:true,orderedSets:5,partnerDraft:true,partialReload:true,finalized:true}));
   }
 } finally {
   server.close();

@@ -590,3 +590,77 @@ test('weekly titles and scheduling estimates require a comparable workout identi
   for(const seconds of [Infinity,NaN,-1,0,86401])
     assert.equal(estimateDuration(target,[{...rows[0],seconds}]),undefined)
 })
+
+test('MCP superset positions are explicit, disjoint and scoped to the pinned workout', async t => {
+  const service = createTrainingService(database, () => new Date('2027-04-16T12:00:00Z'))
+  const adapter = createMcpTrainingPublisher(() => service)
+  const mcp = createEricHealthMcpServer(false, {canReadOura:false, trainingPrincipal:owner,
+    publishingAdapter:adapter, actualsAdapter:createMcpTrainingActuals(()=>service)})
+  const client = new Client({name:'synthetic-superset', version:'1'})
+  const [local, remote] = InMemoryTransport.createLinkedPair()
+  await mcp.connect(remote)
+  await client.connect(local)
+  t.after(async () => { await client.close(); await mcp.close() })
+  const tool = (await client.listTools()).tools.find(t=>t.name==='publish_approved_workout')!
+  assert.match(JSON.stringify(tool.inputSchema), /supersetPositions/)
+  const proposal = {
+    expectedPrescriptionRevision:0, title:'Synthetic supersets', overview,
+    newPlan:{date:'2027-04-16', timeZone:'UTC', kind:'strength', purpose:'Synthetic paired work'},
+    approvalNote:'Synthetic owner approved the alternating rounds',
+  }
+  const pair = {...strength[0], supersetPositions:[1,2]}
+  const third = {...strength[0], key:'press', name:'Press'}
+  const invalid = [
+    ...[[], [1], [1,1], [2,1], [1,3], [1,2,3,4], [0,1], [1,1.5], [1,randomUUID()]]
+      .map(supersetPositions => [{...pair,supersetPositions}, strength[1], third]),
+    [pair, {...strength[1],supersetPositions:[2,3]}, third],
+    [pair, {...strength[1],sessionId:randomUUID()}],
+    [pair, run[0]], [pair, strength[0]],
+  ]
+  for (const exercises of invalid)
+    await assert.rejects(adapter.publish(owner,request({...proposal, exercises}) as never),status(400))
+
+  const exercises = [pair, strength[1], {...strength[0],supersetPositions:[3,4]}, third]
+  const input = request({...proposal, exercises})
+  const publish = () => client.callTool({name:tool.name, arguments:input})
+  const published = await publish()
+  assert.ok(!published.isError)
+  assert.deepEqual((await publish()).structuredContent, published.structuredContent)
+  const id = (published.structuredContent as {plannedSessionId:string}).plannedSessionId
+  const day = await read(owner,{date:proposal.newPlan.date})
+  const approved = day.dateOnlyWorkouts.find(w=>w.id===id)!.prescription!
+  assert.deepEqual(approved.exercises.map(e=>e.supersetPositions), [[1,2],undefined,[3,4],undefined])
+  const {workout} = await service.write(owner, request({operation:'start_workout', plannedSessionId:id,
+    expectedPrescriptionRevision:1, expectedSessionRevision:0}))
+  const pinned = workout!.snapshot!
+  assert.deepEqual(pinned.exercises, exercises)
+  const ids = pinned.occurrences.map(o=>o.id)
+  assert.equal(new Set(ids).size,4)
+  await adapter.publish(owner, request({...proposal, plannedSessionId:id, newPlan:undefined,
+    expectedPrescriptionRevision:1, exercises:strength}) as never)
+  let revision = workout!.revision
+  for (const [index, reps] of [[0,4],[1,8],[2,6]]) {
+    const saved = await service.write(owner, request({operation:'log_workout',sessionId:workout!.id,
+      expectedSessionRevision:revision, expectedItemRevision:0, item:{kind:'strength_set',
+        occurrenceId:ids[index],setOrdinal:1,actual:{reps,load:null,rpe:null,source:'user_reported'}}}))
+    revision = saved.sessionRevision!
+    assert.deepEqual((await service.workout(owner,id))?.snapshot, pinned)
+    assert.equal((await service.results(owner,workout!.id)).entries.length,index+1)
+  }
+  await service.write(owner, request({operation:'complete_workout',sessionId:workout!.id,
+    sessionRpe:7,expectedSessionRevision:revision}))
+  const saved = await client.callTool({name:'get_saved_workout_results',arguments:{plannedSessionId:id,history:true}})
+  const history = saved.structuredContent as unknown as Awaited<ReturnType<typeof service.results>>
+  assert.equal(history.status,'completed')
+  const reader = createTrainingHistoryReader(()=>database)
+  for (const [exerciseKey, expected] of [['squat',[ids[0],ids[2]]],['row',[ids[1]]]] as const) {
+    const page = await reader(readOnly,{category:'workouts',exerciseKey})
+    const entries = page.records.filter(record=>record.details.sessionId===workout!.id)
+    assert.deepEqual(entries.map(record=>record.details.occurrenceId).sort(),[...expected].sort())
+    assert.ok(entries.every(record=>record.details.setOrdinal===1 && record.details.sessionStatus==='completed'))
+  }
+  assert.deepEqual(history.exercisePrescriptions?.map(e=>e.supersetPositions),[[1,2],undefined,[3,4],undefined])
+  assert.deepEqual(history.entries.map(e=>[e.occurrence_id,e.set_ordinal,'reps' in e.value && e.value.reps]),
+    [[ids[0],1,4],[ids[1],1,8],[ids[2],1,6]])
+  assert.deepEqual((await service.workout(owner,id))?.snapshot,pinned)
+})

@@ -1,20 +1,12 @@
 {
-  "issue": 131,
-  "owner": "codex-f0a20707-acfa-48a6-9722-7fc7b5b2e233",
-  "spec": "d29192e6ee13f8e5fd46427975d969bb48119e65eb93658fcfa28800d53622c7",
-  "epoch": 2,
-  "attempts": 1,
+  "issue": 139,
+  "owner": "codex-7f11aa83-f481-40ca-9c38-f2e1025e61a8",
+  "spec": "c37eb114ef246d7297ac87a6dcbfa965bb62bc54ae2765db6358d0803fd3814c",
+  "epoch": 1,
+  "attempts": 0,
   "state": "review",
-  "heartbeat": "2026-12-16T13:50:14.226969+00:00",
-  "expires": "2026-12-16T14:45:14.226969+00:00",
-  "checkpoint": "Correction 1 prevents a numeric dose hiding a named legacy variant. 31 focused tests, 65 UI, typecheck, optimized build, 402px browser and whitespace checks passed. Request fresh exact-head review.",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "f1f5e1979d54201a490cca5cb427654fe4b8f62d",
-      "findings": [
-        "legacy-dose-hides-family-qualifier"
-      ]
-    }
-  ]
+  "heartbeat": "2026-12-25T02:19:30.816332+00:00",
+  "expires": "2026-12-25T03:14:30.816332+00:00",
+  "checkpoint": "Integrated #136\u2013138 with paired adjustment regression for independent review.",
+  "corrections": []
 }

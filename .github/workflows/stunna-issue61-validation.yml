@@ -27,8 +27,12 @@ on:
       - work/issue-124
       - work/issue-104
       - work/issue-127
+      - work/issue-134
       - work/issue-129
       - work/issue-131
+      - work/issue-133
+      - work/issue-135
+      - work/issue-139
 
 permissions:
   contents: read
