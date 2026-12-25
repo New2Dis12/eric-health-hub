@@ -182,6 +182,13 @@ if(mode==="wide"){
     target("cycling_cadence","rpm",123.456789,234.567891),target("resistance","%",12.3456789,98.7654321)]
 }
 example.intervalBlocks.push({repeat:1,segments:[{...bike,phase:"cooldown",label:"Gradually ease off",durationSeconds:300,targets:[]}]});
+if (mode==="polish") {
+  example.intervalBlocks[0].segments[0].label="Maintain smooth pedal strokes";
+  example.intervalBlocks[1].segments=[
+    {...bike,phase:"cooldown",label:"Easy",durationSeconds:60,targets:[target("power","W",65,85)]},
+    {...bike,phase:"cooldown",label:"Cooldown below 65 W",durationSeconds:120,targets:[target("power","W",0,64)]}
+  ];
+}
 const sport=query.get("phase");
 const phased=sport==="run" || sport==="row" || sport==="bike";
 const base=sport==="run"?run:sport==="row"?row:bike;

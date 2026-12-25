@@ -34,6 +34,7 @@ on:
       - work/issue-135
       - work/issue-139
       - work/issue-141
+      - work/issue-143
 
 permissions:
   contents: read

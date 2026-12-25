@@ -169,7 +169,7 @@ try {
       const notes = player.querySelectorAll("textarea");
       if (notes.length !== 1 || notes[0].getBoundingClientRect().top <= table.getBoundingClientRect().bottom ||
           !player.textContent.includes("Workout Notes") || player.querySelector('button[aria-controls]')) errors.push("standalone cardio controls incorrect");
-      if (table.querySelector("button")) errors.push("cardio table exposes progress controls");
+      if (table.querySelector("button:not([popovertarget])")) errors.push("cardio table exposes progress controls");
     }
     if (!["59:00–01:00:30", "5.4–5.6", "0.5–2.5%"].every(value => tables[0].textContent.includes(value)))
       errors.push("run clock or targets lost");
@@ -470,9 +470,11 @@ try {
   await evaluate("document.querySelectorAll('table').forEach(table=>table.closest('details').firstElementChild.click())")
   await until("document.querySelector('table').style.fontSize!==''")
   assert.ok(await evaluate(`[...document.querySelectorAll('table')].every(table=>table.parentElement.scrollWidth===table.parentElement.clientWidth) &&
-    document.querySelectorAll('tbody')[0].textContent.includes('relaxed shoulders') &&
+    document.querySelectorAll('tbody')[0].rows[0].cells[1].textContent==='Warm-up 1' &&
     !document.querySelector('table').parentElement.parentElement.parentElement.textContent.includes('RPE') &&
     document.querySelectorAll('tbody')[1].rows.length===24`))
+  await evaluate("document.querySelector('tbody button').click()")
+  assert.ok(await evaluate("document.querySelector(':popover-open').textContent.includes('relaxed shoulders')"))
   await evaluate("document.querySelectorAll('tbody')[1].querySelector('button').click()")
   assert.ok(await evaluate("document.querySelector(':popover-open').textContent.includes('during the final ten seconds')"))
   await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?cycling=wide"},sessionId)
@@ -640,14 +642,14 @@ try {
     await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}));})()");
   }
   const backButtons = "Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.trim()==='Back to Overview')";
-  async function checkBottomBack(cardio = false) {
+  async function checkBottomBack() {
     await until(backButtons+".length===2");
     const geometry = await evaluate(`(()=>{
       const [top,bottom]=${backButtons};
       const player=bottom.closest('section[aria-label="Workout player"]');
-      const accordion=player.querySelector('${cardio ? "details:has(table[data-sport])" : "button[aria-controls]"}');
+      const panel=player.querySelector("#field-overall");
       const face=bottom.querySelector("span");
-      const a=accordion.getBoundingClientRect(), b=face.getBoundingClientRect();
+      const a=panel.getBoundingClientRect(), b=face.getBoundingClientRect();
       return {
         first:player.firstElementChild===top,
         last:player.lastElementChild.contains(bottom),
@@ -663,10 +665,30 @@ try {
   for (const width of [375,390,402,430]) {
     const url="http://127.0.0.1:"+server.address().port+"/?";
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
+    await send("Page.navigate",{url:url+"cycling=polish"},sessionId);
+    await until("document.querySelectorAll('table').length===3");
+    await evaluate("document.querySelectorAll('table').forEach(t=>t.closest('details').open=true)");
+    await until("Array.from(document.querySelectorAll('table')).every(t=>t.style.fontSize)");
+    const rows=await evaluate(`Array.from(document.querySelectorAll('tbody tr'),r=>({
+      segment:r.cells[1].textContent, value:r.cells[2].textContent, height:r.getBoundingClientRect().height,
+      fits:r.closest('table').parentElement.scrollWidth<=r.closest('table').parentElement.clientWidth
+    }))`);
+    assert.ok(rows.every(r=>r.fits && r.height>=44 && Math.abs(r.height-rows[0].height)<1),JSON.stringify(rows));
+    assert.deepEqual(rows.slice(-2).map(r=>[r.segment,r.value]),[["Easy","65–85"],["Cooldown","<65"]]);
+    await evaluate("document.querySelectorAll('tbody')[2].querySelector('button').click()");
+    assert.ok(await evaluate("document.querySelector(':popover-open').textContent.includes('Cooldown below 65 W')"));
     for (const status of ["active","finalized"]) {
       await send("Page.navigate",{url:url+"phase=run&effort=1&status="+status},sessionId);
       await until("document.body?.textContent.includes('"+(status==="active"?"In progress":"Completed — workout saved")+"')");
-      await checkBottomBack(true);
+      await checkBottomBack();
+      assert.ok(await evaluate(`(()=>{
+        const player=document.querySelector('section[aria-label="Workout player"]');
+        const main=player.querySelector('.device-complete');
+        return !player.querySelector('h4:not(.device-results h4)') &&
+          player.querySelector('h3').getBoundingClientRect().top>=player.querySelector('button').getBoundingClientRect().bottom+10 &&
+          (document.body.textContent.includes('Finalized · read only') ? !main :
+            main?.disabled && !player.querySelector('.device-results h5'));
+      })()`));
     }
     const overview=url+"flow=back-"+width;
     await send("Page.navigate",{url:overview},sessionId);

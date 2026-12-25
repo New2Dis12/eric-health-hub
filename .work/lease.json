@@ -1,12 +1,12 @@
 {
-  "issue": 141,
-  "owner": "codex-03367f26-2e79-4f3b-9b81-2028dbecc12f",
-  "spec": "006149fb8dc6e63d5dace22a67a9a161c0f8a08c74dd55dbc1d3a790fc375ade",
+  "issue": 143,
+  "owner": "codex-1af36b1c-2812-4dca-9f0e-bbdad1f3aa96",
+  "spec": "e79d9b5f3d1fb0ac652c1748710a6e8492b5cd2279e0f021f3dd380a1fb2173d",
   "epoch": 1,
   "attempts": 0,
   "state": "review",
-  "heartbeat": "2026-12-25T02:50:51.897663+00:00",
-  "expires": "2026-12-25T03:45:51.897663+00:00",
-  "checkpoint": "Shared navigation, slim full-width button and synthetic mobile coverage. Await independent exact-head review and combined CI.",
+  "heartbeat": "2026-12-25T18:42:52.180897+00:00",
+  "expires": "2026-12-25T19:37:52.180897+00:00",
+  "checkpoint": "Cardio rows and cue details, completion hierarchy, inset navigation, print fallback. Focused mobile checks passed. Await independent review and full CI.",
   "corrections": []
 }
