@@ -33,6 +33,7 @@ on:
       - work/issue-133
       - work/issue-135
       - work/issue-139
+      - work/issue-141
 
 permissions:
   contents: read
