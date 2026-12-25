@@ -1,12 +1,12 @@
 {
-  "issue": 143,
-  "owner": "codex-1af36b1c-2812-4dca-9f0e-bbdad1f3aa96",
-  "spec": "e79d9b5f3d1fb0ac652c1748710a6e8492b5cd2279e0f021f3dd380a1fb2173d",
+  "issue": 145,
+  "owner": "codex-c30bf174-cb6e-4a1a-a679-d2fbe7dd2261",
+  "spec": "eae66d39255a793bc71716b576ec5ba762def31e714c3b41c5783d737383be0c",
   "epoch": 1,
   "attempts": 0,
   "state": "review",
-  "heartbeat": "2026-12-25T18:42:52.180897+00:00",
-  "expires": "2026-12-25T19:37:52.180897+00:00",
-  "checkpoint": "Cardio rows and cue details, completion hierarchy, inset navigation, print fallback. Focused mobile checks passed. Await independent review and full CI.",
+  "heartbeat": "2026-12-25T22:11:10.132777+00:00",
+  "expires": "2026-12-25T23:06:10.132777+00:00",
+  "checkpoint": "Grouped warm-ups and compact set controls. Await independent review and CI.",
   "corrections": []
 }

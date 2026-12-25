@@ -539,9 +539,9 @@ export function hasCardioExercise(workout: WorkoutSession): boolean {
   });
 }
 
-function SetControls({id,name,planned,count,logged,dirty,revision,busy,disabled,save,changed,reveal}:{
+function SetControls({id,name,count,planned,logged,dirty,revision,busy,save,changed,reveal}:{
   id:string; name:string; planned:number; count:number; logged:LogEntry[]; dirty:boolean;
-  revision:number; busy:boolean; disabled:boolean; save:Save;
+  revision:number; busy:boolean; save:Save;
   changed:(key:string,value:boolean)=>void; reveal:()=>void;
 }) {
   const pending=useRef<unknown>(null)
@@ -567,11 +567,6 @@ function SetControls({id,name,planned,count,logged,dirty,revision,busy,disabled,
     }
   }
   return <div className={styles.adjust} role="group" aria-label={name+" working sets"}>
-    <div aria-live="polite">{planned} prescribed · {logged.length} of {count} logged
-      {count<planned && <> · {planned-count} omitted</>}
-      {count>planned && <> · {count-planned} extra</>}
-    </div>
-    {!disabled && <>
       {retry!==null ? <button type="button" disabled={busy} onClick={()=>void adjust(retry)}>Retry set change</button> :
         <div className={styles.adjustButtons}>
           <button type="button" aria-label={"Remove set from "+name} disabled={busy||!!blocked}
@@ -582,7 +577,6 @@ function SetControls({id,name,planned,count,logged,dirty,revision,busy,disabled,
       {blocked && <small>{blocked}</small>}
       {count>=50 && <small>Maximum 50 working sets.</small>}
       {message && <p role="alert">{message}</p>}
-    </>}
   </div>
 }
 
@@ -685,10 +679,17 @@ export function PlayerView({
     const planned=exercise.sets ?? 0
     const activeCount=workingCount(data,occurrence.id,planned)
     const visible=Math.max(activeCount,...Array.from(draftKeys).filter(k=>k.startsWith(occurrence.id+":")).map(k=>Number(k.split(":")[1])))
-    const controls=strength && planned>0 && <SetControls id={occurrence.id} name={exercise.name}
+    const setSummary = strength && planned > 0 && (
+      <div className={styles.setSummary} aria-live="polite">
+        {planned} prescribed · {logged.length} of {activeCount} logged
+        {activeCount < planned && <> · {planned - activeCount} omitted</>}
+        {activeCount > planned && <> · {activeCount - planned} extra</>}
+      </div>
+    );
+    const controls=strength && planned>0 && !disabled && <SetControls id={occurrence.id} name={exercise.name}
       planned={planned} count={activeCount} logged={logged} dirty={draftKeys.has(occurrence.id+":"+activeCount)}
       revision={data.entries.find(e=>e.kind==="set_count" && e.occurrence_id===occurrence.id)?.revision??0}
-      busy={busy} disabled={disabled} save={save} changed={changed} reveal={()=>reveal(panel)} />
+      busy={busy} save={save} changed={changed} reveal={()=>reveal(panel)} />
     const segments=snapshot.occurrences.filter(o=>o.exercise===index && (o.type==="interval" || o.type==="warmup"))
     const segmentsSaved=!!segments.length && segments.every(o=>data.entries.some(e=>e.occurrence_id===o.id &&
       (e.kind==="interval" || (e.kind==="execution_check" && "checked" in e.value && e.value.checked))))
@@ -704,6 +705,29 @@ export function PlayerView({
     })}
     const detailName = sport && snapshot.exercises.length === 1 && exercise.name !== snapshot.title && blocks.length > 0 ? exercise.name : null;
     const rest = exercise.restSeconds !== null && <p>Rest for {durationWords(exercise.restSeconds)}</p>;
+    const warmup = strength && !blocks.length && warmups.length > 0 && (
+        <details key={occurrence.id}>
+          <summary>
+            <span>{exercise.name}</span>
+            <span>({warmups.length})</span>
+          </summary>
+          <ol>
+            {warmups.map((segment, i) => (
+              <li key={i}>
+                <p>{instructionDurations(segment.label)}</p>
+                {segment.durationSeconds !== null && <p>{elapsed(segment.durationSeconds)}</p>}
+                {segment.strength && <p>
+                  {[
+                    segment.strength.sets !== null ? `${segment.strength.sets} ${segment.strength.sets === 1 ? "set" : "sets"}` : null,
+                    segment.strength.reps !== null ? `${segment.strength.reps} reps` : null,
+                    segment.strength.target ? `${segment.strength.target.value} ${segment.strength.target.unit}` : null,
+                  ].filter(Boolean).join(" · ")}
+                </p>}
+              </li>
+            ))}
+          </ol>
+        </details>
+    );
     const preparation = <>
       <div className={styles.plan}>
         {strength && !exercise.workingSets && <p>
@@ -734,26 +758,6 @@ export function PlayerView({
         {strength && exercise.loadBasis && loadBases.some((basis) => basis !== "total" && basis === exercise.loadBasis) &&
           <p>Load convention: {exercise.loadBasis.replaceAll("_", " ")}</p>}
       </div>
-      {strength && !blocks.length && warmups.length > 0 && (
-        <div className={styles.warmups} role="group" aria-label="Prescribed warm-ups">
-          <h5>Warm-up</h5>
-          <ol>
-            {warmups.map((segment, i) => (
-              <li key={i}>
-                <p>{instructionDurations(segment.label)}</p>
-                {segment.durationSeconds !== null && <p>{elapsed(segment.durationSeconds)}</p>}
-                {segment.strength && <p>
-                  {[
-                    segment.strength.sets !== null ? `${segment.strength.sets} sets` : null,
-                    segment.strength.reps !== null ? `${segment.strength.reps} reps` : null,
-                    segment.strength.target ? `${segment.strength.target.value} ${segment.strength.target.unit}` : null,
-                  ].filter(Boolean).join(" · ")}
-                </p>}
-              </li>
-            ))}
-          </ol>
-        </div>
-      )}
       {!sport && cardioRows.length > 0 && <>
         {separateWarmups && <CardioRows rows={warmupRows} clockStart={start} intervals={false} layout={warmupLayout} />}
         <CardioRows rows={separateWarmups ? [steadyRow] : cardioRows} clockStart={start}
@@ -811,8 +815,9 @@ export function PlayerView({
       />}
     </>;
     const count = new Set(logged.filter(e=>e.set_ordinal>=1 && e.set_ordinal<=sets.length).map(e=>e.set_ordinal)).size;
-    return { id: occurrence.id, exercise, work, rpeLabel, complete, preparation, controls, sets, notes, count };
+    return { id: occurrence.id, exercise, work, rpeLabel, complete, warmup, preparation, setSummary, controls, sets, notes, count };
   });
+  const warmupGroups = members.map(member => member?.warmup).filter(Boolean);
   const headings = (
     <div className={styles.strengthRow}>
       <span className={styles.completionHeading}>Completion</span><span>Set</span><span>Load (lb)</span><span>Reps</span><span>Edit</span>
@@ -831,6 +836,12 @@ export function PlayerView({
         <p>{progress.prescribed>0 && <>{progress.recorded} of {progress.adjusted ?? progress.prescribed} working sets logged</>}</p>
       </header>
       {noteError && <p role="alert">{noteError}</p>}
+      {warmupGroups.length > 0 && (
+        <section className={styles.warmups} aria-label="Prescribed warm-ups">
+          <h4>Warm-up</h4>
+          {warmupGroups}
+        </section>
+      )}
       {sport ? <CardioPhaseTable snapshot={snapshot} sport={sport}/> : <div className={styles.columnLabels} aria-hidden="true"><span>Exercise</span><span>Sets × reps</span><span>RPE</span><span>✓</span><span /></div>}
       {members.map((leader, index) => {
         if ((leaders.get(index) ?? index) !== index) return null;
@@ -865,7 +876,7 @@ export function PlayerView({
                 {group.map(m => <div key={m.id}>
                   <h5>{m.exercise.name}</h5>
                   {m.preparation}
-                  {m.controls}
+                  {m.setSummary}
                 </div>)}
                 {Array.from({length:rounds}, (_, round) => (
                   <div key={round} className={styles.round} role="group" aria-label={"Round "+(round+1)}>
@@ -879,14 +890,19 @@ export function PlayerView({
                     ))}
                   </div>
                 ))}
-                {group.map(m => <div key={m.id}>{m.notes}</div>)}
+                {group.map(m => <div key={m.id}>
+                  {m.controls && <h5>{m.exercise.name}</h5>}
+                  {m.controls}
+                  {m.notes}
+                </div>)}
               </> : <>
                 {leader.preparation}
                 {leader.sets.length > 0 && <div aria-label="Strength sets">
                   <h5>Working sets</h5>
-                  {leader.controls}
+                  {leader.setSummary}
                   {headings}
                   {leader.sets}
+                  {leader.controls}
                 </div>}
                 {leader.notes}
               </>}

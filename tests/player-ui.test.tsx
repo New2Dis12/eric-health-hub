@@ -121,14 +121,20 @@ test("strength warm-ups are ordered full-width instructions before intact work s
   const items = group.findAllByType("li");
   assert.equal(items.length, 2);
   assert.deepEqual(items[0].findAllByType("p").map(p => p.children.join("")), [label, "03:00"]);
-  assert(items[1].findAllByType("p").some(p => p.children.join("").includes("1 sets · 8 reps · 5 lb")));
+  assert(items[1].findAllByType("p").some(p => p.children.join("").includes("1 set · 8 reps · 5 lb")));
   assert.equal(group.findAllByType("button").length, 0);
   assert.equal(group.findAllByType("input").length, 0);
   assert.equal(group.findAll(node => node.props.className === "strengthRow").length, 0);
   const section = group.parent!;
   const children = section.children.filter(child => typeof child !== "string");
-  const sets = section.find(node => node.props["aria-label"] === "Strength sets");
-  assert(children.indexOf(group) > 0 && children.indexOf(group) < children.indexOf(sets));
+  const columns = section.find(node => node.props.className === "columnLabels");
+  assert(children.indexOf(group) > 0 && children.indexOf(group) < children.indexOf(columns));
+  const disclosure = group.findByType("details");
+  assert(!disclosure.props.open);
+  const summary = disclosure.findByType("summary");
+  assert.deepEqual(summary.findAllByType("span").map(span => span.children.join("")),
+    [fixture.snapshot!.exercises[0].name, "(2)"]);
+  const sets = section.findAll(node => node.props["aria-label"] === "Strength sets")[0];
   const rows = sets.findAll(node => node.props.className === "strengthRow");
   assert.equal(rows.length, 3); // header plus the two real work sets only
   assert.deepEqual(rows[0].findAllByType("span").map(span => span.children.join("")),

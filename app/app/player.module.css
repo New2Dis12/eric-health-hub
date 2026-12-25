@@ -75,21 +75,25 @@
   margin-top: 14px;
   min-width: 0;
 }
-.warmups {
-  margin-block: 12px;
-  padding: 12px;
-  border: 1px solid #405749;
-  border-radius: 12px;
-  min-width: 0;
-  overflow-wrap: break-word;
+.warmups { min-width:0; margin-bottom:6px }
+.warmups h4 { margin:4px 0 6px; color:#c9f779; font-size:1rem }
+.warmups details { background:#192b21; border:1px solid #405749; border-radius:10px }
+.warmups details + details { margin-top:5px }
+.warmups summary {
+  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:9px;
+  align-items:center; min-height:44px; padding:5px 12px; cursor:pointer;
+  list-style:none; font-size:.9rem; font-weight:600; border-radius:10px;
 }
-.warmups ol {
-  margin: 0;
-  padding-left: 20px;
+.warmups summary::-webkit-details-marker { display:none }
+.warmups summary::before {
+  content:""; width:.45rem; height:.45rem; border:solid #c9f779;
+  border-width:0 2px 2px 0; transform:rotate(-45deg);
 }
-.warmups li + li {
-  margin-top: 12px;
-}
+.warmups details[open] summary::before { transform:rotate(45deg) }
+.warmups summary span:last-child { color:#cfdfd4 }
+.warmups ol { list-style:none; margin:0; padding:0 12px 10px }
+.warmups li { border-top:1px solid #405749; padding-top:8px }
+.warmups li + li { margin-top:8px }
 .fields {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -319,9 +323,9 @@
 .bikeGrid [data-columns="3"] :is(th,td):first-child { padding-left:var(--phase-inset, 10px) }
 .bikeGrid [data-columns="3"] :is(th,td):last-child { padding-right:var(--phase-inset, 10px) }
 @media (max-width: 380px) { .bikeGrid [data-hour-range] { --phase-inset:3px } }
-.adjust { margin:8px 0; font-size: .95rem; line-height:1.45 }
+.setSummary, .adjust { margin:8px 0; font-size: .95rem; line-height:1.45 }
 .adjustButtons { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:4px }
-.adjustButtons button { flex:1; margin:0; min-height:44px }
+.adjustButtons button { flex:0 0 24%; min-width:max-content; margin:0; min-height:44px; padding:6px 10px }
 .adjustButtons button:first-child { color:#e6f2ea; border:1px solid #72957f; background:#213a2c }
 .adjust small { display:block; color:#cfdfd4 }
 
