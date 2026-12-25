@@ -195,13 +195,14 @@ try {
     const warmups = strength.querySelector('[aria-label="Prescribed warm-ups"]');
     const sets = strength.querySelector('[aria-label="Strength sets"]');
     if (!warmups || !sets) return { width: innerWidth, measured, errors: [...errors, "strength warm-ups missing"] };
+    warmups.querySelector("details").open = true;
     const warmBox = warmups.getBoundingClientRect(), setBox = sets.getBoundingClientRect();
     if (Math.abs(warmBox.width - setBox.width) > 1 || warmBox.bottom > setBox.top)
       errors.push("warm-ups are not full-width above sets");
     if (warmups.querySelector('button,input,[role="row"]') || warmups.closest('[aria-label="Strength sets"]'))
       errors.push("warm-ups contain set controls or rows");
     if (warmups.querySelectorAll("li").length !== 2 || !warmups.textContent.includes("03:00") ||
-        !warmups.textContent.includes("1 sets · 8 reps · 5 lb")) errors.push("warm-up order, duration or strength dose lost");
+        !warmups.textContent.includes("1 set · 8 reps · 5 lb")) errors.push("warm-up order, duration or strength dose lost");
     if (sets.querySelectorAll('button[aria-label^="Log Set"]').length !== 2 ||
         [...sets.querySelectorAll("button")].filter(button => button.textContent === "Edit").length !== 2)
       errors.push("working set actions changed");
@@ -641,6 +642,49 @@ try {
   async function edit(selector,value) {
     await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}));})()");
   }
+  async function checkSetButtons(panelId, memberIds) {
+    const geometry = await evaluate(`(()=>{
+      const panel = document.getElementById(${JSON.stringify(panelId)});
+      const last = Array.from(panel.querySelectorAll('fieldset[aria-label^=Set]')).at(-1).getBoundingClientRect();
+      const groups = panel.querySelectorAll('[role=group][aria-label$=" working sets"]');
+      return Array.from(groups, (group,i)=>{
+        const [minus,plus] = group.querySelectorAll('button');
+        const a=minus.getBoundingClientRect(), b=plus.getBoundingClientRect();
+        const note=document.getElementById('field-'+${JSON.stringify(memberIds)}[i]).getBoundingClientRect();
+        const box=group.getBoundingClientRect();
+        return {
+          under:last.bottom<=a.top, beforeNotes:box.bottom<=note.top,
+          left:Math.abs(a.left-note.left)<2 && a.top===b.top && a.right<b.left,
+          compact:a.width<=box.width*.28 && b.width<=box.width*.36,
+          touch:Math.min(a.height,b.height,a.width,b.width)>=44
+        }
+      })
+    })()`);
+    assert.equal(geometry.length,memberIds.length);
+    for(const result of geometry) assert.ok(Object.values(result).every(Boolean),JSON.stringify(result));
+  }
+  async function checkWarmups(names) {
+    const root = "document.querySelector('[aria-label=\"Prescribed warm-ups\"]')";
+    const items = root+".querySelectorAll('details')";
+    assert.deepEqual(await evaluate("Array.from("+items+", d=>d.querySelector('summary').textContent)"),names);
+    assert.ok(await evaluate(`(()=>{
+      const root=${root}, rows=Array.from(${items});
+      return root.previousElementSibling.tagName==='HEADER' && root.nextElementSibling.textContent.includes('Sets') &&
+        !root.querySelector('input,button,textarea') &&
+        rows.every(d=>!d.open && d.firstElementChild.offsetHeight>=44 &&
+          getComputedStyle(d.firstElementChild).listStyleType==='none' &&
+          getComputedStyle(d.firstElementChild,'::before').content==='""')
+    })()`));
+    const trigger=items+"[0].querySelector('summary')";
+    await evaluate(trigger+".focus()");
+    await send("Input.dispatchKeyEvent",{type:"keyDown",text:"\r",key:"Enter",code:"Enter",windowsVirtualKeyCode:13},sessionId);
+    await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13},sessionId);
+    await until(items+"[0].open");
+    assert.ok(await evaluate("document.activeElement==="+trigger+" && "+root+".querySelectorAll('details[open]').length===1 && document.documentElement.scrollWidth===innerWidth"));
+    assert.ok(await evaluate(items+"[0].textContent.includes('03:00')"));
+    await evaluate(trigger+".click()");
+    await until("!"+items+"[0].open");
+  }
   const backButtons = "Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.trim()==='Back to Overview')";
   async function checkBottomBack() {
     await until(backButtons+".length===2");
@@ -694,6 +738,8 @@ try {
     await send("Page.navigate",{url:overview},sessionId);
     await click("Start Workout");
     await checkBottomBack();
+    await checkWarmups(["Single-arm half-kneeling overhead press(2)"]);
+    await checkSetButtons("detail-strength-occurrence",["strength-occurrence"]);
     if(width===375) {
       await edit("#field-overall textarea","Keep this note");
       await evaluate(backButtons+"[1].click()");
@@ -712,7 +758,7 @@ try {
     await until("location.href==="+JSON.stringify(overview));
     console.log(JSON.stringify({width,bottomNavigation:true}));
   }
-  for(const width of widths) {
+  for(const width of [...widths,430]) {
     const url="http://127.0.0.1:"+server.address().port+"/?flow="+width;
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
     await send("Page.navigate",{url},sessionId);
@@ -773,7 +819,7 @@ try {
     await until("location.href==="+JSON.stringify(url));
     console.log(JSON.stringify({width,accordion:true,autoSave:true,staleRecovery:true,idempotentRetry:true,finalizedReload:true}))
   }
-  for(const width of widths) {
+  for(const width of [...widths,430]) {
     const url="http://127.0.0.1:"+server.address().port+"/?flow=sets-"+width
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId)
     await send("Page.navigate",{url},sessionId);await click("Start Workout")
@@ -810,10 +856,12 @@ try {
     await until("!window.__beforeReload && "+rows+".length===2")
     assert.ok(await evaluate("document.body.textContent.includes('1 omitted')"))
     assert.ok(await evaluate("document.querySelector('[aria-label^=\"Remove set\"]').disabled"))
+    await checkSetButtons("detail-strength-occurrence",["strength-occurrence"]);
     await click("+ Restore")
     await until(rows+"[2]?.textContent.includes('7–8 reps · 10 kg')")
     await click("+ Set")
     await until(rows+"[3]?.textContent.includes('Extra set')")
+    await checkSetButtons("detail-strength-occurrence",["strength-occurrence"]);
     await evaluate(rows+"[3].querySelector('button[aria-expanded]').click()")
     await until(rows+"[3].querySelector('input')!==null")
     assert.deepEqual(await evaluate("Array.from("+rows+"[3].querySelectorAll('input,select'),e=>e.value)"),["","",""])
@@ -853,7 +901,7 @@ try {
     assert.equal(await evaluate("document.querySelectorAll('[aria-label^=\"Remove set\"],[aria-label^=\"Add set\"]').length"),0)
     assert.ok(await evaluate("document.body.textContent.includes('3 prescribed · 2 of 4 logged')"))
   }
-  for (const width of widths) {
+  for (const width of [...widths,430]) {
     const url = "http://127.0.0.1:"+server.address().port+"/?flow=sets-pair-"+width;
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
     await send("Page.navigate",{url},sessionId);
@@ -874,7 +922,10 @@ try {
     assert.deepEqual(await evaluate("Array.from("+sets+",r=>r.id)"),[
       "field-strength-occurrence:1","field-row:1","field-strength-occurrence:2","field-row:2","field-strength-occurrence:3"
     ]);
-    assert.match(await evaluate(panel+".textContent"),/Keep wrists stacked.*Warm-up.*Pause at the top.*Round 1.*Round 2.*Round 3/);
+    await checkWarmups(["Press(2)","Press(2)"]);
+    await checkSetButtons("detail-strength-occurrence",["strength-occurrence","row"]);
+    assert.doesNotMatch(await evaluate(panel+".textContent"),/Warm-up|Practice the movement/);
+    assert.match(await evaluate(panel+".textContent"),/Keep wrists stacked.*Pause at the top.*Round 1.*Round 2.*Round 3.*Press.*− Set.*Press · Exercise Notes.*Row.*− Set.*Row · Exercise Notes/);
     assert.match(await evaluate(sets+"[1].textContent"),/8 reps · 20 lb · Rest/);
     assert.match(await evaluate(sets+"[2].textContent"),/10 reps · 15 lb · RPE 6–7/);
     assert.equal(await evaluate(panel+".querySelectorAll('textarea').length"),2);
@@ -934,6 +985,7 @@ try {
     await reload();
     await until("document.body.textContent.includes('Finalized · read only')");
     assert.ok(await evaluate(button+".textContent.includes('5 of 5')"));
+    await checkWarmups(["Press(2)","Press(2)"]);
     assert.equal(await evaluate(panel+".querySelectorAll('fieldset[aria-label^=Set] button').length"),0);
     const records = await evaluate("JSON.parse(sessionStorage.getItem('synthetic-61-sets-pair-"+width+"')).data.entries");
     assert.deepEqual(records.filter(r=>r.kind==="strength_set").map(r=>[r.occurrence_id,r.set_ordinal,r.value.reps]),
