@@ -29,6 +29,40 @@
   padding-top: 20px;
   min-width: 0;
 }
+.player .superset {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  width: 100%;
+  gap: 10px;
+  margin: 0;
+  text-align: left;
+  background: #20352a;
+  color: #c9f779;
+  border: 1px solid #567460;
+}
+.member {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  color: #f4f7f4;
+}
+.member > span {
+  font-size: 13px;
+  font-weight: 500;
+}
+.round {
+  margin-block: 12px;
+  padding: 0 10px 10px;
+  border: 1px solid #405749;
+  border-radius: 12px;
+}
+.round > [role="group"] {
+  margin-top: 12px;
+  font-size: 14px;
+}
 .plan {
   background: #21362b;
   padding: 12px;
@@ -173,6 +207,8 @@
   border-radius: 8px;
 }
 
+.set > small { display:block; margin-top:4px }
+
 .setStatus:empty {
   display: none;
 }
@@ -239,7 +275,7 @@
 .bikeGrid table { width:100%; border-collapse:collapse; font-size:16px; line-height:1.4 }
 .bikeGrid th,.bikeGrid td { white-space:nowrap; padding:.3em 1px; text-align:center; border:0; border-bottom:1px solid #405048 }
 .bikeGrid th:first-child,.bikeGrid td:first-child { text-align:left }
-.bikeGrid [data-columns="3"] th { width:33.333% }
+.bikeGrid [data-columns="3"] th:is(:first-child,:last-child) { width:var(--outer-width, 33.333%) }
 .bikeGrid [data-columns="5"] :is(th, td):nth-child(-n+2) { width:1% }
 .bikeGrid th small {display:block}
 @media (max-width:480px) {
@@ -264,3 +300,15 @@
 .bikeGrid [data-columns="5"] :is(th,td) { padding:.25em 1.5px .25em 0 }
 .bikeGrid [data-sport="row"][data-columns="5"] :is(th,td) { padding-right:5px }
 .bikeGrid [data-columns="5"] :is(th,td):last-child { padding-right:0 }
+
+/* Anchor the visible outer text to the phase header. Dense tables retain
+   their existing inter-column spacing and full fitting width. */
+.bikeGrid :is(th,td):last-child { text-align:right }
+.bikeGrid [data-columns="3"] :is(th,td):first-child { padding-left:var(--phase-inset, 10px) }
+.bikeGrid [data-columns="3"] :is(th,td):last-child { padding-right:var(--phase-inset, 10px) }
+@media (max-width: 380px) { .bikeGrid [data-hour-range] { --phase-inset:3px } }
+.adjust { margin:8px 0; font-size: .95rem; line-height:1.45 }
+.adjustButtons { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:4px }
+.adjustButtons button { flex:1; margin:0; min-height:44px }
+.adjustButtons button:first-child { color:#e6f2ea; border:1px solid #72957f; background:#213a2c }
+.adjust small { display:block; color:#cfdfd4 }

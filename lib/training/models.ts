@@ -62,8 +62,14 @@ export const approvedWorkoutFields = z.strictObject({
   expectedPrescriptionRevision: z.number().int().min(0).max(2147483646),
   title: z.string().trim().min(1).max(120),
   overview: workoutOverview.nullable(),
-  exercises: prescriptionExercises.refine(rows=>new Set(rows.map(row=>canonicalKey(row.key))).size===rows.length,
-    'Use a unique key for each exercise'),
+  exercises: prescriptionExercises.refine(rows => {
+    // A movement may recur in another prescribed panel. Keep the existing
+    // uniqueness rule within each group and across all standalone movements.
+    const panels = new Map<number, number>()
+    rows.forEach((row, i) => row.supersetPositions?.forEach(position => panels.set(position, i + 1)))
+    const identities = rows.map((row, i) => (panels.get(i + 1) ?? 0) + ':' + canonicalKey(row.key))
+    return new Set(identities).size === rows.length
+  }, 'Use a unique exercise key within a superset and among standalone exercises'),
   approvalNote: z.string().trim().min(10).max(500),
 }).refine(value => (value.plannedSessionId === undefined) !== (value.newPlan === undefined),
   'Supply exactly one existing planned session or a new date-only plan')
