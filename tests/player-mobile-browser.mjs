@@ -639,6 +639,57 @@ try {
   async function edit(selector,value) {
     await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}));})()");
   }
+  const backButtons = "Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.trim()==='Back to Overview')";
+  async function checkBottomBack(cardio = false) {
+    await until(backButtons+".length===2");
+    const geometry = await evaluate(`(()=>{
+      const [top,bottom]=${backButtons};
+      const player=bottom.closest('section[aria-label="Workout player"]');
+      const accordion=player.querySelector('${cardio ? "details:has(table[data-sport])" : "button[aria-controls]"}');
+      const face=bottom.querySelector("span");
+      const a=accordion.getBoundingClientRect(), b=face.getBoundingClientRect();
+      return {
+        first:player.firstElementChild===top,
+        last:player.lastElementChild.contains(bottom),
+        separated:bottom.getBoundingClientRect().top>=player.lastElementChild.previousElementSibling.getBoundingClientRect().bottom+8,
+        aligned:Math.abs(a.left-b.left)<1 && Math.abs(a.right-b.right)<1,
+        slim:b.height===36 && b.height<top.offsetHeight && bottom.offsetHeight>=44,
+        sameColor:getComputedStyle(face).backgroundColor===getComputedStyle(top).backgroundColor,
+        fits:document.documentElement.scrollWidth<=innerWidth && b.left>=0 && b.right<=innerWidth
+      };
+    })()`);
+    assert.ok(Object.values(geometry).every(Boolean), JSON.stringify(geometry));
+  }
+  for (const width of [375,390,402,430]) {
+    const url="http://127.0.0.1:"+server.address().port+"/?";
+    await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
+    for (const status of ["active","finalized"]) {
+      await send("Page.navigate",{url:url+"phase=run&effort=1&status="+status},sessionId);
+      await until("document.body?.textContent.includes('"+(status==="active"?"In progress":"Completed — workout saved")+"')");
+      await checkBottomBack(true);
+    }
+    const overview=url+"flow=back-"+width;
+    await send("Page.navigate",{url:overview},sessionId);
+    await click("Start Workout");
+    await checkBottomBack();
+    if(width===375) {
+      await edit("#field-overall textarea","Keep this note");
+      await evaluate(backButtons+"[1].click()");
+      await until("document.body.textContent.includes('Keep my draft')");
+      assert.equal(await evaluate("document.querySelector('#field-overall textarea').value"),"Keep this note");
+      await click("Keep my draft");
+    }
+    await evaluate(backButtons+"[1].click()");
+    await until("location.href==="+JSON.stringify(overview));
+    const saved=await evaluate("JSON.parse(sessionStorage.getItem('synthetic-61-back-"+width+"')).data");
+    assert.equal(saved.status,"in_progress");
+    if(width===375) assert.equal(saved.notes,"Keep this note");
+    await click("Resume Workout");
+    await until(backButtons+".length===2");
+    await evaluate(backButtons+"[0].click()");
+    await until("location.href==="+JSON.stringify(overview));
+    console.log(JSON.stringify({width,bottomNavigation:true}));
+  }
   for(const width of widths) {
     const url="http://127.0.0.1:"+server.address().port+"/?flow="+width;
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
@@ -695,6 +746,9 @@ try {
     assert.equal(sets.length,1);assert.equal(sets[0].value.reps,7);assert.equal(sets[0].value.load,null);
     assert.equal(Object.keys(state.receipts).length,4);assert.ok(new Set(state.keys).size<state.keys.length);
     assert.ok(await evaluate(headers+"[0].textContent.includes('7.5–8.5') && "+headers+"[0].textContent.includes('✓')"));
+    await checkBottomBack();
+    await evaluate(backButtons+"[1].click()");
+    await until("location.href==="+JSON.stringify(url));
     console.log(JSON.stringify({width,accordion:true,autoSave:true,staleRecovery:true,idempotentRetry:true,finalizedReload:true}))
   }
   for(const width of widths) {
@@ -792,6 +846,7 @@ try {
       await until("!window.__beforeReload && "+button+"?.textContent.includes('Superset')");
     };
     await until(button+"?.textContent.includes('0 of 5')");
+    await checkBottomBack();
     assert.equal(await evaluate("document.querySelectorAll('button[aria-controls]').length"),3);
     assert.match(await evaluate(button+".textContent"),/Press.*Row/);
     assert.deepEqual(await evaluate("Array.from("+sets+",r=>r.id)"),[
@@ -861,6 +916,7 @@ try {
     const records = await evaluate("JSON.parse(sessionStorage.getItem('synthetic-61-sets-pair-"+width+"')).data.entries");
     assert.deepEqual(records.filter(r=>r.kind==="strength_set").map(r=>[r.occurrence_id,r.set_ordinal,r.value.reps]),
       [["strength-occurrence",1,12],["row",1,9],["strength-occurrence",2,10],["row",2,8],["strength-occurrence",3,7]]);
+    await checkBottomBack();
     console.log(JSON.stringify({width,superset:true,orderedSets:5,partnerDraft:true,partialReload:true,finalized:true}));
   }
 } finally {

@@ -1106,19 +1106,15 @@ export function WorkoutPlayer({
   const cardio = hasCardioExercise(workout);
   const sport = standaloneCardio(workout.snapshot);
   const selection = useRef<string | null>(null);
+  async function backToOverview() {
+    if (!await flushDrafts()) return;
+    if (onBack) onBack();
+    else window.location.assign(returnHref ?? "/app");
+  }
+  const backProps = { type: "button" as const, disabled: busy || batchBusy, onClick: backToOverview };
   return (
     <section aria-label="Workout player">
-      <button
-        className={styles.back}
-        type="button"
-        disabled={busy || batchBusy}
-        onClick={async () => {
-          if (await flushDrafts())
-            { if (onBack) onBack(); else window.location.assign(returnHref ?? "/app"); }
-        }}
-      >
-        Back to Overview
-      </button>
+      <button className={styles.back} {...backProps}>Back to Overview</button>
       {error && (
         <div role="alert">
           {error}
@@ -1194,6 +1190,13 @@ export function WorkoutPlayer({
           {completionError && <div role="alert">{completionError}{failedField && <button type="button" onClick={failedField.reveal}>Review field</button>}</div>}
         </div>
       ) : null}
+      {currentData && workout.snapshot && (
+        <div className={styles.bottomNav}>
+          <button className={sport ? styles.cardioBack : styles.bottomBack} {...backProps}>
+            <span>Back to Overview</span>
+          </button>
+        </div>
+      )}
     </section>
   );
 }

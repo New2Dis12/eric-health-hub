@@ -132,7 +132,7 @@
   opacity: 0.65;
 }
 .player :focus-visible,
-.back:focus-visible {
+.back:focus-visible, .bottomNav button:focus-visible {
   outline: 2px solid #dbff9d;
   outline-offset: 3px;
 }
@@ -268,10 +268,20 @@
 .player .exerciseRow { min-height:48px; margin:0; background:#20352a; color:#f4f7f4; border:1px solid #567460; font-size:.9rem }
 .exerciseRow span:first-child,.columnLabels span:first-child { text-align:left }
 .player button,.finishPanel button,.back { min-width:44px; min-height:44px; cursor:pointer }
-.finishPanel button,.back { background:#c9f779; color:#142417; border:1px solid #87a950; border-radius:.5rem; padding:.65rem; font-weight:750 }
+.finishPanel button,.back,.bottomNav span { background:#c9f779; color:#142417; border:1px solid #87a950; border-radius:.5rem; padding:.65rem; font-weight:750 }
 .finishPanel :focus-visible { outline:3px solid #bae973; outline-offset:2px }
 
-.bikeGrid { width:100%; min-width:0 }
+.bottomNav { display:grid; grid-template-columns:minmax(0,1fr); margin-top:1rem }
+.bottomNav button {
+  min-height:44px; padding:4px 0; background:transparent; border:0;
+  cursor:pointer; text-align:center; min-width:0;
+}
+.bottomNav button:disabled { opacity:.65; cursor:default }
+.bottomNav button span {
+  display:grid; place-items:center; box-sizing:border-box; min-height:36px;
+  padding:2px .65rem; overflow-wrap:anywhere;
+}
+.bottomBack, .cardioBack, .bikeGrid { width:100%; min-width:0 }
 .bikeGrid table { width:100%; border-collapse:collapse; font-size:16px; line-height:1.4 }
 .bikeGrid th,.bikeGrid td { white-space:nowrap; padding:.3em 1px; text-align:center; border:0; border-bottom:1px solid #405048 }
 .bikeGrid th:first-child,.bikeGrid td:first-child { text-align:left }
@@ -279,7 +289,7 @@
 .bikeGrid [data-columns="5"] :is(th, td):nth-child(-n+2) { width:1% }
 .bikeGrid th small {display:block}
 @media (max-width:480px) {
-  .bikeGrid { width:min(calc(100vw - 8px), calc(100% + 24px)); justify-self:center }
+  .bikeGrid, .cardioBack { width:min(calc(100vw - 8px), calc(100% + 24px)); justify-self:center }
 }
 
 .bikePhase { min-width:0; border:1px solid #496451; border-radius:14px; background:#192b21; color:#f4f7f4 }
