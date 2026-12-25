@@ -120,6 +120,7 @@
 }
 .player button,
 .back {
+  margin-bottom:12px;
   min-height: 44px;
   padding: 10px 14px;
   border-radius: 8px;
@@ -281,7 +282,7 @@
   display:grid; place-items:center; box-sizing:border-box; min-height:36px;
   padding:2px .65rem; overflow-wrap:anywhere;
 }
-.bottomBack, .cardioBack, .bikeGrid { width:100%; min-width:0 }
+.bottomBack, .bikeGrid { width:100%; min-width:0 }
 .bikeGrid table { width:100%; border-collapse:collapse; font-size:16px; line-height:1.4 }
 .bikeGrid th,.bikeGrid td { white-space:nowrap; padding:.3em 1px; text-align:center; border:0; border-bottom:1px solid #405048 }
 .bikeGrid th:first-child,.bikeGrid td:first-child { text-align:left }
@@ -289,7 +290,7 @@
 .bikeGrid [data-columns="5"] :is(th, td):nth-child(-n+2) { width:1% }
 .bikeGrid th small {display:block}
 @media (max-width:480px) {
-  .bikeGrid, .cardioBack { width:min(calc(100vw - 8px), calc(100% + 24px)); justify-self:center }
+  .bikeGrid { width:min(calc(100vw - 8px), calc(100% + 24px)); justify-self:center }
 }
 
 .bikePhase { min-width:0; border:1px solid #496451; border-radius:14px; background:#192b21; color:#f4f7f4 }
@@ -303,7 +304,7 @@
 .bikePhase[open] > summary i { transform:rotate(225deg) }
 .bikeScroll { width:100%; overflow-x:auto; padding-bottom:6px }
 .bikeLegend { display:block; padding:5px 8px; color:#c9d9ce }
-.bikeGrid td.segmentLabel { white-space:normal; overflow-wrap:anywhere; min-width:4em }
+.bikeGrid td.segmentLabel { min-width:4em }
 .player .cueLink { background:transparent; color:#c9f779; text-decoration:underline dotted; text-underline-offset:4px; margin:0; padding:0 2px; font:inherit; min-width:2em; overflow-wrap:anywhere }
 .cue { margin:auto; width:min(20rem,90vw); padding:16px; border:1px solid #496451; border-radius:14px; background:#192b21; color:#f4f7f4; overflow-wrap:anywhere }
 .cue::backdrop { background:#0008 }
@@ -314,6 +315,7 @@
 /* Anchor the visible outer text to the phase header. Dense tables retain
    their existing inter-column spacing and full fitting width. */
 .bikeGrid :is(th,td):last-child { text-align:right }
+.bikeGrid table[data-columns] tbody td { height:45px; padding-block:0; vertical-align:middle }
 .bikeGrid [data-columns="3"] :is(th,td):first-child { padding-left:var(--phase-inset, 10px) }
 .bikeGrid [data-columns="3"] :is(th,td):last-child { padding-right:var(--phase-inset, 10px) }
 @media (max-width: 380px) { .bikeGrid [data-hour-range] { --phase-inset:3px } }
@@ -322,3 +324,10 @@
 .adjustButtons button { flex:1; margin:0; min-height:44px }
 .adjustButtons button:first-child { color:#e6f2ea; border:1px solid #72957f; background:#213a2c }
 .adjust small { display:block; color:#cfdfd4 }
+
+/* Leave equal room for hour-long timestamps on narrow phones. */
+@media (max-width: 402px) {
+  .bikeGrid [data-hour-range][data-columns="3"] td.segmentLabel {
+    font-size:max(12px, .8em);
+  }
+}

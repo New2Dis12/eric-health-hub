@@ -1137,9 +1137,9 @@ test("cycling groups contiguous native phases, retaining unknown clocks, instruc
   const header=(n:typeof phases[number])=>n.findAllByType('span').map(span=>span.children.filter(c=>typeof c==='string').join('').trim())
   assert.deepEqual(phases.map(n=>n.findByType('strong').children[0]),['Main Set','Transition','Main Set','Cooldown'])
   assert.deepEqual(phases.map(header),[['00:00–01:20','01:20'],['01:20–—','—'],['—–—','01:00'],['—–—','00:20']])
-  assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').filter(r=>r.findAllByType('td').length>1).map(r=>r.findAllByType('td')[1].findAllByType('button')[0]?.children[0] ?? r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','Transition cue','W3','Finish'])
+  assert.deepEqual(tree.root.findAllByType('tbody').flatMap(n=>n.findAllByType('tr').filter(r=>r.findAllByType('td').length>1).map(r=>r.findAllByType('td')[1].findAllByType('button')[0]?.children[0] ?? r.findAllByType('td')[1].children[0])),['W1','R1','W2','R2','Transition 1','W3','Finish'])
   assert.match(text(tree),/75–86/);assert.doesNotMatch(text(tree),/RPM/);
-  assert.match(text(tree),/Second cue/);assert.match(text(tree),/0 level/);assert.match(text(tree),/0 %/)
+  assert.match(text(tree),/Transition cue/);assert.match(text(tree),/Second cue/);assert.match(text(tree),/0 level/);assert.match(text(tree),/0 %/)
   await act(async()=>tree.unmount())
 })
 
@@ -1343,7 +1343,11 @@ test('only running removes matching elapsed annotations and retains uncertain ti
         const trigger=cells[1].findByType('button')
         assert.equal(trigger.children.join(''),action)
         assert.equal(tree.root.findByProps({id:trigger.props.popoverTarget}).findByType('p').children.join(''),label)
-      } else assert.equal(cells[1].children.join(''),sport==='run'?action:label)
+      } else if (sport !== 'run' || action.length > 12) {
+        const trigger=cells[1].findByType('button')
+        assert.equal(trigger.children.join(''),'Warm-up 1')
+        assert.equal(tree.root.findByProps({id:trigger.props.popoverTarget}).findByType('p').children.join(''),sport==='run'?action:label)
+      } else assert.equal(cells[1].children.join(''),action)
       assert.deepEqual(snapshot,original)
       await act(async()=>tree.unmount())
     }
@@ -1367,4 +1371,26 @@ test("working set adjustments keep the original dose, pending totals and safe li
     assert.equal(buttons.find(b=>/^(Add|Restore) set/.test(b.props['aria-label']))?.props.disabled,count===50)
     await act(async()=>tree.unmount())
   }
+})
+
+test('cooldown limits require matching explicit cues and whole-watt ranges',async()=>{
+  const snapshot=structuredClone(workout.snapshot!)
+  const exercise=snapshot.exercises[0]
+  const cases:[string,number,number,string][]=[
+    ['Cooldown below 90 W',0,89,'<90'],
+    ['Cooldown below 90 W',0,90,'0–90'],
+    ['Easy',0,89,'0–89'],
+    ['Cooldown below 90 W',20,89,'20–89'],
+    ['Cooldown below 90 W',0,89.5,'0–89.5']
+  ]
+  snapshot.exercises=[{...exercise,warmups:[],targets:[],intervalBlocks:[{repeat:1,
+    segments:cases.map(([label,min,max])=>({label,modality:'bike',phase:'cooldown',durationSeconds:60,rpe:null,
+      targets:[{metric:'power',unit:'W',range:{min,max}}]}))}]}]
+  const before=structuredClone(snapshot)
+  let tree!:ReactTestRenderer
+  await act(async()=>{tree=create(<CardioPhaseTable sport="bike" snapshot={snapshot}/>)})
+  const rows=tree.root.findByType('tbody').findAllByType('tr')
+  assert.deepEqual(rows.map(r=>r.findAllByType('td')[2].children.join('')),cases.map(c=>c[3]))
+  assert.deepEqual(snapshot,before)
+  await act(async()=>tree.unmount())
 })

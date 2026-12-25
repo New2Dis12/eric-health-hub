@@ -702,6 +702,8 @@ export function PlayerView({
     const focusField=(key:string)=>{reveal(panel); if(typeof requestAnimationFrame!=="undefined") requestAnimationFrame(()=>{
       document.getElementById("field-"+key)?.querySelector<HTMLElement>("input,textarea,button")?.focus()
     })}
+    const detailName = sport && snapshot.exercises.length === 1 && exercise.name !== snapshot.title && blocks.length > 0 ? exercise.name : null;
+    const rest = exercise.restSeconds !== null && <p>Rest for {durationWords(exercise.restSeconds)}</p>;
     const preparation = <>
       <div className={styles.plan}>
         {strength && !exercise.workingSets && <p>
@@ -711,9 +713,11 @@ export function PlayerView({
             : (exercise.reps ?? "Unspecified")}{" "}
           reps
         </p>}
-        {exercise.restSeconds !== null && <p>Rest for {durationWords(exercise.restSeconds)}</p>}
+        {!sport && rest}
         {exercise.rpe && <p>Prescribed RPE {exercise.rpe.min}–{exercise.rpe.max}</p>}
-        {(exercise.notes || exercise.equipment || exercise.comparisonContext || !!exercise.adjustments?.length) && <details><summary>Exercise details</summary>
+        {(detailName || (sport && rest) || exercise.notes || exercise.equipment || exercise.comparisonContext || !!exercise.adjustments?.length) && <details><summary>Exercise details</summary>
+        {detailName && <p>{detailName}</p>}
+        {sport && rest}
         {exercise.notes && <p>{instructionDurations(exercise.notes)}</p>}
         {exercise.equipment && <p>Equipment · {exercise.equipment}</p>}
         {exercise.comparisonContext && (
@@ -839,7 +843,7 @@ export function PlayerView({
         const rounds = Math.max(0, ...group.map(m => m.sets.length));
         return (
           <section className={styles.exercise} key={id}>
-            {sport ? <h4>{exercise.name}</h4> : positions ? (
+            {sport ? (snapshot.exercises.length > 1 && <h4>{exercise.name}</h4>) : positions ? (
               <button type="button" className={styles.superset} aria-expanded={expanded}
                 aria-controls={"detail-"+id} disabled={busy} onClick={()=>void toggle(index,group.map(m=>m.id))}>
                 <span>Superset · {group.reduce((sum,m)=>sum+m.count,0)} of {group.reduce((sum,m)=>sum+m.sets.length,0)} sets logged</span>
@@ -1192,7 +1196,7 @@ export function WorkoutPlayer({
       ) : null}
       {currentData && workout.snapshot && (
         <div className={styles.bottomNav}>
-          <button className={sport ? styles.cardioBack : styles.bottomBack} {...backProps}>
+          <button className={styles.bottomBack} {...backProps}>
             <span>Back to Overview</span>
           </button>
         </div>

@@ -174,6 +174,11 @@ export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,f
   const single=sources[0]?.evidence
   const metrics=result?.reconciled?.summary??(single?.summary??[]).map(m=>({...m,sourceId:single!.sourceId}))
   const measured=metrics.filter(m=>m.value!==null)
+  // Empty discovery can return the standard selection prompt even with no options.
+  // Keep provider errors and other specific reasons visible.
+  const emptyReason = page?.status === 'unavailable' && page.reason &&
+    page.reason !== 'Select and explicitly confirm the Garmin activity. Time and modality are hints; no automatic association.'
+    ? page.reason : 'No additional recordings available.'
   const mainMetrics=measured.filter(m=>overviewFields.includes(m.field))
   const summary=mainMetrics.length?mainMetrics:measured.slice(0,4)
   return <section className="device-results" aria-label="Device source results">
@@ -203,24 +208,24 @@ export function WorkoutSourceResults({sessionId,sessionRevision,result,refresh,f
           </details></details>)}
       </details></>}
     {!paired && <>
-      <h5>Recordings</h5>
-      {!sources.length && <p>Device results not yet attached.</p>}
+      {!finish && sources.length > 0 && <h5>Recordings</h5>}
+      {!finish && !sources.length && <p>Device results not yet attached.</p>}
       {sources.map(s=><p key={s.id}>Saved · {originLabel(s.evidence.recording?.origin)} · activity {s.evidence.sourceId}</p>)}
       {loading && <p role="status">Finding recordings…</p>}
-      {page && <fieldset disabled={finishing || saving || !!pending.current}><legend>Select recordings for this workout</legend>
+      {page && <fieldset disabled={finishing || saving || !!pending.current}><legend>{finish ? "Select recordings to attach (optional)" : "Select recordings for this workout"}</legend>
         {page.candidates.filter(c=>!c.linked).map(c=><label className="device-row" key={c.activityId}>
           <input type="checkbox" value={c.activityId} checked={selected.includes(c.activityId)}
             disabled={!selected.includes(c.activityId) && identities.length>=2} onChange={()=>toggle(c.activityId)}/>
           <span><strong>{originLabel(c.origin)} · {c.name}</strong><small>{localTime(c.startUtc)} · {c.durationSeconds===null?'Duration unavailable':durationClock(c.durationSeconds)}</small>
           <small>{c.modality??'Modality unavailable'} · activity {c.activityId}</small></span>
         </label>)}
-        {!page.candidates.some(c=>!c.linked) && <p>{page.status==='unavailable'?page.reason:'No additional recordings available.'}</p>}
+        {!page.candidates.some(c=>!c.linked) && <p>{emptyReason}</p>}
       </fieldset>}
       {selected.length>0 && !validSelection && <p>{page?.rejectedPairs?.find(pair=>pair.ids.length===identities.length && pair.ids.every(id=>identities.includes(id)))?.reason ??
         (identities.length===2 ? 'Unable to verify both FIT recordings. Check sport and start times, then refresh discovery or attach Garmin alone.' : 'Select one Garmin recording or a Garmin and Peloton pair.')}</p>}
       {finish && <>
-        {selected.length>0 && <button type="button" disabled={needsEffort || finishing || !validSelection || loading} onClick={()=>void finishWith(selected)}>Complete workout and attach selected recordings</button>}
-        <button type="button" disabled={needsEffort || finishing} onClick={()=>void finishWith([])}>Complete workout without recordings</button>
+        {selected.length>0 && <button className="device-complete" type="button" disabled={needsEffort || finishing || !validSelection || loading} onClick={()=>void finishWith(selected)}>Complete workout and attach selected recordings</button>}
+        <button className={selected.length ? undefined : "device-complete"} type="button" disabled={needsEffort || finishing} onClick={()=>void finishWith([])}>Complete workout without recordings</button>
       </>}
       {!finish && (page || pending.current) && <button className="device-confirm" type="button" disabled={saving || (!pending.current && !validSelection)} onClick={()=>void confirm()}>
         {saving?'Saving recordings…':pending.current?'Retry confirmation':'Confirm selected recordings'}</button>}

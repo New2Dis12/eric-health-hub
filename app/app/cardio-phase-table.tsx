@@ -155,6 +155,24 @@ function rangeText(t: MetricTarget) {
       : t.range.min + '–' + t.range.max
     : 'Unspecified'
 }
+// Only restate a strict threshold when the cue and whole-watt bounds agree.
+function cooldownLimit(row: Row, target: MetricTarget) {
+  if (row.phase !== 'cooldown' || target.metric !== 'power' || target.unit !== 'W' ||
+      !target.range || target.range.min !== 0 || target.range.max <= 0 || !Number.isInteger(target.range.max)) return
+  const cue = /^(?:cool[ -]?down\s+)?(?:below|under|<)\s*(\d+)\s*(?:w|watts?)\.?$/i.exec(row.label.trim())
+  if (cue && Number(cue[1]) === target.range.max + 1) return '<' + Number(cue[1])
+}
+
+function compactLabel(row: Row, section: Section, dense: boolean) {
+  const label = row.label.trim()
+  if (label && label.length <= (dense ? 9 : 12) &&
+      !/(?:\d\s*(?:w(?:atts?)?|rpm|mph|spm|%)|[<>@]|\d+:\d+|\b(?:below|under|above|hold|keep|until)\b)/i.test(label))
+    return label
+  if (row.phase === 'cooldown') return 'Cooldown'
+  if (row.phase === 'work' && !row.block) return 'Steady ' + row.ordinal
+  return section.name + ' ' + row.ordinal
+}
+
 function clockRange(start: number | null, end: number | null) {
   return [start, end].map((value) => (value === null ? '—' : durationClock(value))).join('–')
 }
@@ -315,10 +333,10 @@ function PhaseTable({
         ? fullLabel
         : prefix
           ? prefix + row.ordinal
-          : label || section.name + ' ' + row.ordinal
+          : compactLabel(row, section, metrics.length > 1)
     const details: string[] = []
     if (row.timing) details.push(row.timing)
-    else if (prefix && label && !routine(row.phase, label)) details.push(label)
+    else if (label && (prefix ? !routine(row.phase, label) : segment !== label)) details.push(label)
     for (const target of row.targets) {
       if (target.metric === 'incline' && !metrics.some((m) => m.metric === 'incline')) continue
       if (!target.range || !metrics.some((m) => m.metric === target.metric))
@@ -396,7 +414,7 @@ function PhaseTable({
                     {r.targets
                       .filter((t) => t.metric === metric && hasNumericTarget(t))
                       .map((t) =>
-                        metric === 'resistance' && !unit
+                        cooldownLimit(r, t) ?? (metric === 'resistance' && !unit
                           ? rangeText(t) + ' ' + t.unit
                           : formattedTarget(
                               t,
@@ -404,7 +422,7 @@ function PhaseTable({
                                 metric === 'cycling_cadence' ||
                                 metric === 'stroke_rate' ||
                                 metric === 'rowing_split',
-                            ),
+                            )),
                       )
                       .join(' / ')}
                   </td>

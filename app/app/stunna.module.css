@@ -92,3 +92,8 @@
 .prescriptionDetails summary { cursor: pointer; padding: 16px 20px; min-height: 48px; color: #c7d9cb; font-size: 13px; }
 
 .startArea .demoSession { color: #c9f779; font-weight: 700; }
+
+/* Avoid a diagonal gradient seam in full-page PDF exports. */
+@media print {
+  .shell { background:#142a22; print-color-adjust:exact; -webkit-print-color-adjust:exact }
+}
