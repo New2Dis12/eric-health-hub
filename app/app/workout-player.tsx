@@ -5,7 +5,7 @@ import { CardioPhaseTable } from "./cardio-phase-table";
 import { intent } from "@/lib/training/cardio/context";
 import { standaloneCardio } from "@/lib/training/standalone-cardio";
 import { WorkoutSourceResults } from "./workout-source-results";
-import { type CSSProperties, createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { WorkoutSession } from "@/lib/training/session";
 import type {
   LogInput,
@@ -608,6 +608,7 @@ export function PlayerView({
       return next
     })
   }
+  const warmupName = useId();
   const [expandedSet, setExpandedSet] = useState<string | null>(null);
   const [open,setOpen]=useState<Set<number>>(()=>new Set([0]));
   const drafts=useContext(Drafts);
@@ -706,11 +707,8 @@ export function PlayerView({
     const detailName = sport && snapshot.exercises.length === 1 && exercise.name !== snapshot.title && blocks.length > 0 ? exercise.name : null;
     const rest = exercise.restSeconds !== null && <p>Rest for {durationWords(exercise.restSeconds)}</p>;
     const warmup = strength && !blocks.length && warmups.length > 0 && (
-        <details key={occurrence.id}>
-          <summary>
-            <span>{exercise.name}</span>
-            <span>({warmups.length})</span>
-          </summary>
+        <details key={occurrence.id} name={warmupName}>
+          <summary><span>{exercise.name}</span></summary>
           <ol>
             {warmups.map((segment, i) => (
               <li key={i}>
@@ -838,9 +836,19 @@ export function PlayerView({
       {noteError && <p role="alert">{noteError}</p>}
       {warmupGroups.length > 0 && (
         <section className={styles.warmups} aria-label="Prescribed warm-ups">
-          <h4>Warm-up</h4>
-          {warmupGroups}
+          <details onToggle={event => {
+            const panel = event.currentTarget;
+            if (!panel.open) {
+              panel.querySelectorAll<HTMLDetailsElement>("details[open]").forEach(row => { row.open = false; });
+            }
+          }}>
+            <summary><h4 className={styles.liftHeading}>Warm-up</h4></summary>
+            <div className={styles.warmupList}>{warmupGroups}</div>
+          </details>
         </section>
+      )}
+      {!sport && members.some(m => m && strengthExercise(snapshot.kind, m.exercise)) && (
+        <h4 className={styles.liftHeading}>Main lifts</h4>
       )}
       {sport ? <CardioPhaseTable snapshot={snapshot} sport={sport}/> : <div className={styles.columnLabels} aria-hidden="true"><span>Exercise</span><span>Sets × reps</span><span>RPE</span><span>✓</span><span /></div>}
       {members.map((leader, index) => {

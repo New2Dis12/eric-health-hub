@@ -129,11 +129,15 @@ test("strength warm-ups are ordered full-width instructions before intact work s
   const children = section.children.filter(child => typeof child !== "string");
   const columns = section.find(node => node.props.className === "columnLabels");
   assert(children.indexOf(group) > 0 && children.indexOf(group) < children.indexOf(columns));
-  const disclosure = group.findByType("details");
-  assert(!disclosure.props.open);
-  const summary = disclosure.findByType("summary");
-  assert.deepEqual(summary.findAllByType("span").map(span => span.children.join("")),
-    [fixture.snapshot!.exercises[0].name, "(2)"]);
+  const disclosures = group.findAllByType("details");
+  assert.equal(disclosures.length, 2);
+  assert(disclosures.every(d => !d.props.open));
+  assert.equal(disclosures[0].findAllByType("details").at(-1), disclosures[1]);
+  assert.equal(group.findByType("h4").children.join(""), "Warm-up");
+  assert.equal(disclosures[1].findByType("summary").findByType("span").children.join(""), fixture.snapshot!.exercises[0].name);
+  const lifts = section.find(node => node.type === "h4" && node.children.join("") === "Main lifts");
+  assert.equal(children.indexOf(lifts), children.indexOf(columns) - 1);
+  assert.equal(lifts.props.className, group.findByType("h4").props.className);
   const sets = section.findAll(node => node.props["aria-label"] === "Strength sets")[0];
   const rows = sets.findAll(node => node.props.className === "strengthRow");
   assert.equal(rows.length, 3); // header plus the two real work sets only
