@@ -61,26 +61,8 @@ function Evidence({ e }: { e: Exposure }) {
     </article>
   )
 }
-export function Cardio({
-  sport,
-  range,
-  start,
-  today,
-  initial,
-  requested,
-  noBlock = false,
-}: {
-  sport: Sport
-  range: string
-  start?: string
-  today: string
-  initial: Exposure[]
-  requested?: string
-  noBlock?: boolean
-}) {
+export function useCardioRows(initial: Exposure[], sport: Sport, range: string) {
   const [rows, setRows] = useState(initial)
-  const [selection, select] = useState(choice(sport, requested))
-  const [comparison, compare] = useState('')
   const [failed, fail] = useState(false)
   useEffect(() => {
     const controller = new AbortController()
@@ -104,6 +86,28 @@ export function Cardio({
     void load()
     return () => controller.abort()
   }, [initial, sport, range])
+  return { rows, failed }
+}
+export function Cardio({
+  sport,
+  range,
+  start,
+  today,
+  initial,
+  requested,
+  noBlock = false,
+}: {
+  sport: Sport
+  range: string
+  start?: string
+  today: string
+  initial: Exposure[]
+  requested?: string
+  noBlock?: boolean
+}) {
+  const { rows, failed } = useCardioRows(initial, sport, range)
+  const [selection, select] = useState(choice(sport, requested))
+  const [comparison, compare] = useState('')
   const series = useMemo(
     () => selectedSeries(rows, sport, start, today).filter((t) => t.title === selection),
     [rows, sport, start, today, selection],

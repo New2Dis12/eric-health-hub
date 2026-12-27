@@ -437,6 +437,7 @@ export async function readCardio(
   database = getTrainingDatabase,
   now = () => new Date(),
   hydrate = fullFit,
+  through?: string,
 ) {
   assertSourceAccess(principal, 'training.read')
   const { sport, range, detail } = cardioFields.parse(input)
@@ -449,7 +450,8 @@ export async function readCardio(
     )
     if (!owner) throw Error('No owner')
     const zone = owner.time_zone,
-      today = localTrainingDate(now(), zone)
+      local = localTrainingDate(now(), zone),
+      today = through && through < local ? through : local
     const start =
       range === 'four'
         ? moveTrainingDate(today, -27)

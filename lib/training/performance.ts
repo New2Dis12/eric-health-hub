@@ -7,17 +7,18 @@ import {localTrainingDate,moveTrainingDate} from './context-models'
 import {strategicContext} from './strategy'
 import type {BodyMeasurement} from './models'
 
-export async function readPerformance(principal:TrainingPrincipal, period:string, view:string, database=getTrainingDatabase, now=()=>new Date()) {
+export async function readPerformance(principal:TrainingPrincipal, period:string, view:string, database=getTrainingDatabase, now=()=>new Date(), window?: {start:string; end:string}) {
   assertTrainingAccess(principal,'training.read')
   return database().transaction(principal.subject, async tx=>{
     const {rows:[athlete]}=await tx.query<{id:string;time_zone:string}>(
       'SELECT id,time_zone FROM stunna.athletes WHERE auth0_sub=$1',[principal.subject])
     if(!athlete) return {block:null,measurements:[],exercises:[],start:undefined,today:undefined}
-    const today=localTrainingDate(now(),athlete.time_zone)
+    const local=localTrainingDate(now(),athlete.time_zone)
+    const today=window && window.end<local ? window.end : local
     const {active}=await strategicContext(tx,athlete.id,today)
     const block=active?.strategy ?? null
     const noBlock=period==='block' && !block
-    const start=period==='block'?block?.startsOn:period==='all'?null:moveTrainingDate(today,-27)
+    const start=window ? window.start : period==='block'?block?.startsOn:period==='all'?null:moveTrainingDate(today,-27)
     const keys=view==='strength' ? (await tx.query<{key:string}>(`SELECT DISTINCT key FROM (
       SELECT exercise_key AS key FROM stunna.exercise_benchmarks b WHERE athlete_id=$1 AND ${currentBenchmark}
       UNION ALL SELECT a.prescription_snapshot->'exercises'->((o->>'exercise')::int)->>'key'
@@ -39,6 +40,6 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
         FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement} AND (measured_at AT TIME ZONE time_zone)::date < $2
         ORDER BY kind,(measured_at AT TIME ZONE time_zone)::date DESC, measured_at DESC,id DESC`,[athlete.id,start])).rows:[]
     for(const row of prior)last[row.kind]=localTrainingDate(new Date(row.measured_at),row.time_zone)
-    return {block,measurements:rows,exercises,start:start??undefined,today,last,prior}
+    return {block,blockId:active?.id,measurements:rows,exercises,start:start??undefined,today,last,prior}
   })
 }

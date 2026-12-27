@@ -4,9 +4,9 @@
   "spec": "7deeeed4e14ad26f1d7325cbf6ba2e0d639923280fe541eea36c8b9ccd0471fb",
   "epoch": 1,
   "attempts": 0,
-  "state": "in-progress",
-  "heartbeat": "2026-12-27T18:55:39.402Z",
-  "expires": "2026-12-27T19:50:39.402Z",
-  "checkpoint": "Reserve Sprint 7.4 block review and exclude branch deployments (#150)",
+  "state": "review",
+  "heartbeat": "2026-12-27T19:02:45.239Z",
+  "expires": "2026-12-27T19:57:45.239Z",
+  "checkpoint": "Add current and previous training block reviews to Performance (#150)",
   "corrections": []
 }

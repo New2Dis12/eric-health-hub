@@ -781,3 +781,69 @@ test('a completed incline press appears once after a log retry and remains disti
   const picker = await readPerformance(principal, 'all', 'strength', () => database)
   assert.deepEqual(picker.exercises.slice(0, 2).map(e => e.key), ['bench-press', key])
 })
+
+test('block review respects owner, approved revisions, local cutoff and the reviewed week across blocks', async () => {
+  const {readBlockReview} = await import('../lib/training/block-review')
+  const {readPerformance} = await import('../lib/training/performance')
+  const {moveTrainingDate} = await import('../lib/training/context-models')
+  const {rows:[a]} = await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[owner])
+  const start='2026-09-13', end='2026-10-24'
+  const clock=()=>new Date('2026-10-25T04:59:00Z')
+  const load=(id?:string)=>readBlockReview(principal,id,()=>database,clock)
+  const add=async (date:string,stop:string)=>{
+    const id=randomUUID()
+    await db.query("INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES($1,$2,'Test','Context',$3,$4,'manual')",[id,a.id,date,stop])
+    return id
+  }
+  const revision=async (id:string,n:number,context:object)=>{
+    await db.query("INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason) VALUES($1,$2,$3,$4,'test')",[a.id,id,n,JSON.stringify(context)])
+  }
+  const id=await add(start,'2026-12-31')
+  const initial={startsOn:start,endsOn:'2026-12-31',status:'active',plan:{title:'Training'}}
+  await revision(id,1,{strategy:initial,action:'open'})
+  assert.equal((await load(id))?.detail?.through,end)
+  await revision(id,2,{strategy:{...initial,assessment:'Checkpoint'},action:'assess'})
+  await revision(id,3,{strategy:{...initial,endsOn:end,status:'closed',aar:'Complete'},action:'close'})
+  for(let i=1;i<=6;i++){
+    const day=moveTrainingDate(start,i*7)
+    const week=await add(day,moveTrainingDate(day,6))
+    await revision(week,1,{strategicBlockId:i===6?randomUUID():id,coachingHandoff:{
+      reviewedWeekStartsOn:moveTrainingDate(day,-7),assessment:'Review '+i,
+      observations:[],approvedDecisions:[],pendingIdeas:[],constraintsAndIntent:[],questionsOrEvidenceGaps:[],
+    }})
+  }
+  const detail=(await load(id))?.detail
+  assert.ok(detail)
+  assert.equal(detail.block.revision,3)
+  assert.equal(detail.today,end)
+  assert.equal(detail.assessments[0].assessment,'Checkpoint')
+  assert.equal(detail.reviews.length,6)
+  assert.equal(detail.reviews[0].handoff.assessment,'Review 6')
+  assert.ok(detail.weeks.find(w=>w.number===6)?.counts.get('strength')?.completed)
+  assert.ok((await load())?.previous.some(b=>b.id===id))
+  const {rows:[foreign]}=await db.query<{id:string}>("SELECT id FROM stunna.athletes WHERE auth0_sub=$1",[other])
+  const hidden=randomUUID()
+  await db.query("INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES($1,$2,'Private','Private',$3,$4,'manual')",[hidden,foreign.id,start,end])
+  await db.query("INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason) VALUES($1,$2,1,$3,'Test')",[foreign.id,hidden,JSON.stringify({strategy:initial})])
+  assert.equal(await load(hidden),null)
+  assert.equal(await load('malformed'),null)
+  await assert.rejects(readBlockReview({...principal,scopes:[]},id,()=>database),reject(403))
+  const body=await readPerformance(principal,'all','body',()=>database,clock,{start:'2026-10-02',end:'2026-10-14'})
+  assert.ok(body.prior?.some(m=>m.kind==='weight'))
+  assert.ok(body.measurements.every(m=>new Date(m.measured_at)<new Date('2026-10-15T05:00:00Z')))
+})
+
+test('execution separates moved completions, rest, future work and extra actuals',async()=>{
+  const {execution}=await import('../lib/training/block-review')
+  const planned='2026-02-01', done='2026-02-08'
+  const session={planned,done,kind:'run',actualKind:'run',purpose:'Training',imported:false,exercises:null}
+  const weeks=execution([session,{...session,planned:done,imported:true,actualKind:'bike'},
+    {...session,done:null,kind:'other',purpose:'Rest day'},
+    {...session,planned:'2026-02-10',done:null},
+    {...session,planned:'2026-02-19',done:'2026-02-19'}],planned,'2026-02-14',done)
+  assert.equal(weeks.length,2)
+  assert.deepEqual(weeks[0].counts.get('run'),{planned:0,completed:1,future:1,extra:0})
+  assert.equal(weeks[0].counts.get('bike')?.extra,1)
+  assert.equal(weeks[1].counts.get('run')?.planned,1)
+  assert.deepEqual(weeks[1].rest,[planned])
+})

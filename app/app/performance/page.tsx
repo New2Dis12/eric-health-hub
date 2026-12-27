@@ -1,8 +1,9 @@
+import { BlockReview, BlockLink } from './block-review'
 import {measurementPoint} from '@/lib/training/canonical'
 import { readCardio } from '@/lib/training/cardio/read'
 import { Cardio } from './cardio'
 import { canonicalKey } from '@/lib/training/identity'
-import { Activity, ArrowLeft, ChevronRight, Dumbbell, HeartPulse, Layers, Scale, Timer } from 'lucide-react'
+import { ArrowLeft, ChevronRight, Dumbbell, HeartPulse, Scale } from 'lucide-react'
 import { notFound, redirect } from 'next/navigation'
 import { getWebSubject } from '@/lib/web-auth'
 import { readPerformance } from '@/lib/training/performance'
@@ -26,8 +27,6 @@ const periods = [
 const sections = [
   ['Strength', Dumbbell, 'strength'],
   ['Cardiovascular', HeartPulse, 'cardio'],
-  ['Training load', Activity, null],
-  ['Recovery', Timer, null],
   ['Body composition', Scale, 'body'],
 ] as const
 
@@ -96,6 +95,7 @@ function Measurement({
 }
 
 type Params = {
+  block?: string
   metric?: string
   sport?: string
   view?: string
@@ -112,7 +112,8 @@ export default async function Performance({ searchParams }: { searchParams: Prom
   const view = params.view === 'cardio' || params.view === 'body' || params.view === 'strength' ? params.view : ''
   const range = params.range === 'all' || params.range === 'block' ? params.range : 'four'
   const principal = { subject, scopes: ['training.read'] as const, source: 'browser' as const }
-  const { block, measurements, exercises, start, today, last, prior } = await readPerformance(
+  if (params.view === 'blocks') return <BlockReview principal={principal} requested={params.block} />
+  const { block, blockId, measurements, exercises, start, today, last, prior } = await readPerformance(
     principal,
     range,
     view,
@@ -169,38 +170,22 @@ export default async function Performance({ searchParams }: { searchParams: Prom
         </header>
         {!view ? (
           <div className={shell.schedule}>
-            <section className={shell.empty}>
-              <p className={shell.eyebrow}>
-                <Layers size={16} />
-                Current training block
-              </p>
-              {block ? (
-                <>
-                  <h2>{block.plan.title}</h2>
-                  <p className={shell.muted}>
-                    {displayDay(block.startsOn)} – {displayDay(block.endsOn)} (planned)
-                  </p>
-                </>
-              ) : (
+            {block && blockId && today ? (
+              <BlockLink id={blockId} strategy={block} today={today} />
+            ) : (
+              <section className={shell.empty}>
                 <p>No current strategic block.</p>
-              )}
-            </section>
+                <a className={shell.button} href="?view=blocks">Previous Training Blocks</a>
+              </section>
+            )}
             <nav className={shell.workout} aria-label="Performance sections">
-              {sections.map(([name, Icon, destination]) =>
-                destination ? (
-                  <a key={name} className={s.section} href={link(destination)}>
-                    <Icon />
-                    {name}
-                    <ChevronRight />
-                  </a>
-                ) : (
-                  <div key={name} className={s.section}>
-                    <Icon />
-                    {name}
-                    <small>Coming later</small>
-                  </div>
-                ),
-              )}
+              {sections.map(([name, Icon, destination]) => (
+                <a key={name} className={s.section} href={link(destination)}>
+                  <Icon />
+                  {name}
+                  <ChevronRight />
+                </a>
+              ))}
             </nav>
           </div>
         ) : (

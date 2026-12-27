@@ -118,15 +118,24 @@ pg.Pool.prototype.connect = async () => ({
           ? []
           : [
               {
-                id: 'block',
+                id: '2f6f1314-73bd-4b44-883d-66b82b75b273',
                 strategy: {
                   startsOn: day(20),
-                  endsOn: day(2),
+                  endsOn: day(-14),
                   status: 'active',
-                  plan: { title: 'Strength foundation', evidenceReferences: ['bench-press'] },
+                  plan: { title: 'Strength foundation', objectives:'Build strength', baseline:'Starting observations', evidenceReferences: ['bench-press'] },
                 },
               },
             ]
+    else if (sql.includes('WITH slots AS')) rows = [
+      {planned:day(6),kind:'strength',purpose:'Training',done:day(6),actualKind:'strength'},
+      {planned:day(-1),kind:'run',purpose:'Running'},
+    ]
+    else if (sql.includes('WITH weekly AS')) rows = [{handoff:{
+      reviewedWeekStartsOn:day(13),observations:['Steady work'],constraintsAndIntent:[],questionsOrEvidenceGaps:[],assessment:'Reviewed week',
+      approvedDecisions:[{action:'hold',nextExposure:'Next session',rationale:'Review'}],pendingIdeas:['Unapproved option']
+    }}]
+    else if (sql.includes("context->>'action'='assess'")) rows = [{date:day(10),assessment:'First review'}]
     else if (sql.includes('has_table_privilege')) rows=[{available:true}]
     else if (sql.includes('SELECT id,performed_at AS at,performance')) rows=[31,22,16,10,6,3].map((ago,i)=>({
       id:'actual'+i,at:event(ago),verification_status:'verified',performance:{
@@ -177,11 +186,18 @@ pg.Pool.prototype.connect = async () => ({
     } else if (sql.includes('WITH current_sets'))
       rows = sets(values[1])
         .filter((r) => !values[2] || r.observed.toISOString().slice(0, 10) >= values[2])
+        .filter((r) => !values[3] || r.observed.toISOString().slice(0, 10) <= values[3])
         .slice(values[6], values[6] + values[5])
     else if (sql.includes('FROM stunna.planned_sessions') || sql.includes('FROM stunna.training_blocks'))
       rows = []
     else if (!['BEGIN', 'ROLLBACK', 'COMMIT'].includes(sql) && !sql.includes('set_config'))
       throw Error('Unexpected fixture query')
+    if (sql.includes('FROM blocks WHERE') && sql.includes('ORDER BY') && !sql.includes('LIMIT 2')) {
+      rows.push({id:'ac592624-92e6-4d96-ae0a-6064c6026001',strategy:{
+        startsOn:day(78),endsOn:day(21),status:'closed',aar:'Completed review',
+        plan:{title:'Previous phase',objectives:'Prior objectives',baseline:'Earlier observations'},
+      }})
+    }
     return { rows }
   },
 })

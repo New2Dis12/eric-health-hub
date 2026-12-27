@@ -1,0 +1,144 @@
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 50px;
+  overflow-wrap: anywhere;
+}
+.link svg,
+.review summary svg {
+  flex: none;
+  color: #c9f779;
+  width: 20px;
+}
+.link strong,
+.review .group summary {
+  color: #c9f779;
+}
+.link p:last-child,
+.review header p:last-child {
+  font-size: 14px;
+  margin-top: 4px;
+  color: #c3d2c9;
+}
+.review {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.review > a {
+  min-height: 44px;
+}
+.review header {
+  padding: 10px 0 14px;
+}
+.review details {
+  border-radius: 16px;
+  border: 1px solid #344a40;
+  background: #172621;
+}
+.review summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 60px;
+  padding: 14px 16px;
+  cursor: pointer;
+  font-size: 17px;
+  font-weight: 650;
+  list-style: none;
+}
+.review summary::-webkit-details-marker {
+  display: none;
+}
+.review summary:focus-visible {
+  outline: 2px solid #c9f779;
+  outline-offset: 2px;
+  border-radius: 16px;
+}
+.review details[open] > summary svg {
+  transform: rotate(180deg);
+}
+.inside {
+  padding: 0 16px 16px;
+}
+.inside h3 {
+  font-weight: 650;
+  margin-top: 14px;
+}
+.inside p {
+  margin-top: 6px;
+  color: #d3dfd9;
+  font-size: 15px;
+  line-height: 1.5;
+  white-space: pre-line;
+}
+.review small,
+.review dt {
+  display: block;
+  font-size: 13px;
+  color: #b6c9bf;
+  font-weight: 400;
+}
+.review article,
+.inside .link {
+  border-top: 1px solid #344a40;
+  margin-top: 12px;
+  padding-top: 12px;
+}
+.inside article h3 {
+  margin: 0 0 4px;
+}
+.review .group {
+  border: 0;
+  border-radius: 0;
+  border-top: 1px solid #344a40;
+  margin-top: 12px;
+}
+.group summary {
+  min-height: 44px;
+  padding: 8px 0;
+  font-size: 16px;
+}
+.group article:first-of-type {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.review table {
+  text-align: right;
+  width: 100%;
+  margin-top: 8px;
+  font-size: 14px;
+}
+.review th:first-child {
+  text-align: left;
+}
+.review th {
+  font-weight: 500;
+  color: #c3d2c9;
+}
+.review td,
+.review th {
+  padding: 4px 0;
+}
+.values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 10px;
+}
+.values div {
+  background: #22362e;
+  border-radius: 10px;
+  padding: 10px;
+}
+.values dd {
+  font-size: 17px;
+  font-weight: 650;
+  margin-top: 4px;
+}
