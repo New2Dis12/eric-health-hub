@@ -195,7 +195,7 @@ try {
     const warmups = strength.querySelector('[aria-label="Prescribed warm-ups"]');
     const sets = strength.querySelector('[aria-label="Strength sets"]');
     if (!warmups || !sets) return { width: innerWidth, measured, errors: [...errors, "strength warm-ups missing"] };
-    warmups.querySelector("details").open = true;
+    warmups.querySelectorAll("details").forEach(d => d.open = true);
     const warmBox = warmups.getBoundingClientRect(), setBox = sets.getBoundingClientRect();
     if (Math.abs(warmBox.width - setBox.width) > 1 || warmBox.bottom > setBox.top)
       errors.push("warm-ups are not full-width above sets");
@@ -665,25 +665,48 @@ try {
   }
   async function checkWarmups(names) {
     const root = "document.querySelector('[aria-label=\"Prescribed warm-ups\"]')";
-    const items = root+".querySelectorAll('details')";
-    assert.deepEqual(await evaluate("Array.from("+items+", d=>d.querySelector('summary').textContent)"),names);
+    const parent=root+".querySelector('details')";
+    const items=root+".querySelectorAll('details details')";
+    assert.deepEqual(await evaluate("Array.from("+items+", d=>d.firstElementChild.textContent)"),names);
     assert.ok(await evaluate(`(()=>{
-      const root=${root}, rows=Array.from(${items});
-      return root.previousElementSibling.tagName==='HEADER' && root.nextElementSibling.textContent.includes('Sets') &&
-        !root.querySelector('input,button,textarea') &&
-        rows.every(d=>!d.open && d.firstElementChild.offsetHeight>=44 &&
-          getComputedStyle(d.firstElementChild).listStyleType==='none' &&
-          getComputedStyle(d.firstElementChild,'::before').content==='""')
+      const root=${root}, outer=${parent}, lifts=root.nextElementSibling;
+      return root.previousElementSibling.tagName==='HEADER' && lifts.textContent==='Main lifts' &&
+        lifts.nextElementSibling.textContent.includes('Sets') &&
+        !root.querySelector('input,button,textarea') && !outer.open &&
+        outer.firstElementChild.offsetHeight>=44 && outer.firstElementChild.textContent==='Warm-up' &&
+        getComputedStyle(root.querySelector('h4')).font===getComputedStyle(lifts).font &&
+        Array.from(${items}).every(d=>!d.firstElementChild.offsetHeight)
     })()`));
-    const trigger=items+"[0].querySelector('summary')";
+    const outerTrigger=parent+".firstElementChild";
+    const trigger=items+"[0].firstElementChild";
+    await send("Emulation.setTouchEmulationEnabled",{enabled:true},sessionId);
+    const point=await evaluate(`(()=>{const el=${outerTrigger};el.scrollIntoView({block:'center'});
+      const r=el.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2}})()`);
+    await send("Input.dispatchTouchEvent",{type:"touchStart",touchPoints:[point]},sessionId);
+    await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]},sessionId);
+    await until(parent+".open");
+    await send("Emulation.setTouchEmulationEnabled",{enabled:false},sessionId);
+    await until("Array.from("+items+").every(d=>!d.open && d.firstElementChild.offsetHeight>=44 && getComputedStyle(d.firstElementChild).listStyleType==='none')");
     await evaluate(trigger+".focus()");
     await send("Input.dispatchKeyEvent",{type:"keyDown",text:"\r",key:"Enter",code:"Enter",windowsVirtualKeyCode:13},sessionId);
     await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13},sessionId);
     await until(items+"[0].open");
-    assert.ok(await evaluate("document.activeElement==="+trigger+" && "+root+".querySelectorAll('details[open]').length===1 && document.documentElement.scrollWidth===innerWidth"));
+    assert.ok(await evaluate("document.activeElement==="+trigger+" && "+root+".querySelectorAll('details details[open]').length===1 && document.documentElement.scrollWidth===innerWidth"));
     assert.ok(await evaluate(items+"[0].textContent.includes('03:00')"));
+    if(names.length>1) {
+      await evaluate(items+"[1].firstElementChild.click()");
+      await until(items+"[1].open && !"+items+"[0].open");
+    }
+    await evaluate(outerTrigger+".click()");
+    await until("!"+parent+".open && !"+root+".querySelector('details[open]')");
+    await evaluate(outerTrigger+".click()");
+    await until(parent+".open && !"+root+".querySelector('details details[open]')");
+    await evaluate(trigger+".click()");
+    await until(items+"[0].open");
     await evaluate(trigger+".click()");
     await until("!"+items+"[0].open");
+    await evaluate(outerTrigger+".click()");
+    await until("!"+parent+".open");
   }
   const backButtons = "Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.trim()==='Back to Overview')";
   async function checkBottomBack() {
@@ -738,7 +761,7 @@ try {
     await send("Page.navigate",{url:overview},sessionId);
     await click("Start Workout");
     await checkBottomBack();
-    await checkWarmups(["Single-arm half-kneeling overhead press(2)"]);
+    await checkWarmups(["Single-arm half-kneeling overhead press"]);
     await checkSetButtons("detail-strength-occurrence",["strength-occurrence"]);
     if(width===375) {
       await edit("#field-overall textarea","Keep this note");
@@ -922,7 +945,7 @@ try {
     assert.deepEqual(await evaluate("Array.from("+sets+",r=>r.id)"),[
       "field-strength-occurrence:1","field-row:1","field-strength-occurrence:2","field-row:2","field-strength-occurrence:3"
     ]);
-    await checkWarmups(["Press(2)","Press(2)"]);
+    await checkWarmups(["Press","Press"]);
     await checkSetButtons("detail-strength-occurrence",["strength-occurrence","row"]);
     assert.doesNotMatch(await evaluate(panel+".textContent"),/Warm-up|Practice the movement/);
     assert.match(await evaluate(panel+".textContent"),/Keep wrists stacked.*Pause at the top.*Round 1.*Round 2.*Round 3.*Press.*− Set.*Press · Exercise Notes.*Row.*− Set.*Row · Exercise Notes/);
@@ -985,7 +1008,7 @@ try {
     await reload();
     await until("document.body.textContent.includes('Finalized · read only')");
     assert.ok(await evaluate(button+".textContent.includes('5 of 5')"));
-    await checkWarmups(["Press(2)","Press(2)"]);
+    await checkWarmups(["Press","Press"]);
     assert.equal(await evaluate(panel+".querySelectorAll('fieldset[aria-label^=Set] button').length"),0);
     const records = await evaluate("JSON.parse(sessionStorage.getItem('synthetic-61-sets-pair-"+width+"')).data.entries");
     assert.deepEqual(records.filter(r=>r.kind==="strength_set").map(r=>[r.occurrence_id,r.set_ordinal,r.value.reps]),

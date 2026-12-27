@@ -1,12 +1,12 @@
 {
-  "issue": 145,
-  "owner": "codex-c30bf174-cb6e-4a1a-a679-d2fbe7dd2261",
-  "spec": "eae66d39255a793bc71716b576ec5ba762def31e714c3b41c5783d737383be0c",
+  "issue": 147,
+  "owner": "codex-010918ef-384f-43f0-b90b-d82622a0c987",
+  "spec": "f6f7920d0eaa9662ad781a4e6eaa00ea35b4ca6c89c75000b1f1b4a259a86bef",
   "epoch": 1,
   "attempts": 0,
   "state": "review",
-  "heartbeat": "2026-12-25T22:11:10.132777+00:00",
-  "expires": "2026-12-25T23:06:10.132777+00:00",
-  "checkpoint": "Grouped warm-ups and compact set controls. Await independent review and CI.",
+  "heartbeat": "2026-12-27T00:45:04.264784+00:00",
+  "expires": "2026-12-27T01:40:04.264784+00:00",
+  "checkpoint": "Nested warm-ups and matching Main lifts heading. Await CI and independent review.",
   "corrections": []
 }

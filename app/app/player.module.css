@@ -75,23 +75,23 @@
   margin-top: 14px;
   min-width: 0;
 }
-.warmups { min-width:0; margin-bottom:6px }
-.warmups h4 { margin:4px 0 6px; color:#c9f779; font-size:1rem }
-.warmups details { background:#192b21; border:1px solid #405749; border-radius:10px }
-.warmups details + details { margin-top:5px }
+.player h4.liftHeading { margin:0; color:#c9f779; font-size:1rem; font-weight:700 }
+.player > h4.liftHeading { margin-bottom:-12px }
+.warmups { min-width:0; padding-bottom:10px; border-bottom:1px solid #405749 }
 .warmups summary {
-  display:grid; grid-template-columns:auto minmax(0,1fr) auto; gap:9px;
-  align-items:center; min-height:44px; padding:5px 12px; cursor:pointer;
-  list-style:none; font-size:.9rem; font-weight:600; border-radius:10px;
+  display:grid; grid-template-columns:minmax(0,1fr) auto; gap:9px;
+  align-items:center; min-height:44px; cursor:pointer; list-style:none;
 }
 .warmups summary::-webkit-details-marker { display:none }
-.warmups summary::before {
+.warmups summary::after {
   content:""; width:.45rem; height:.45rem; border:solid #c9f779;
-  border-width:0 2px 2px 0; transform:rotate(-45deg);
+  border-width:0 2px 2px 0; transform:rotate(-45deg); margin-right:4px;
 }
-.warmups details[open] summary::before { transform:rotate(45deg) }
-.warmups summary span:last-child { color:#cfdfd4 }
-.warmups ol { list-style:none; margin:0; padding:0 12px 10px }
+.warmups details[open] > summary::after { transform:rotate(45deg) }
+.warmupList { background:#192b21; border:1px solid #405749; border-radius:10px; padding:0 12px }
+.warmupList details + details { border-top:1px solid #405749 }
+.warmupList summary { font-size:.9rem; font-weight:600 }
+.warmups ol { list-style:none; margin:0; padding:0 0 10px }
 .warmups li { border-top:1px solid #405749; padding-top:8px }
 .warmups li + li { margin-top:8px }
 .fields {
