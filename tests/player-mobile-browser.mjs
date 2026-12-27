@@ -668,15 +668,20 @@ try {
     const parent=root+".querySelector('details')";
     const items=root+".querySelectorAll('details details')";
     assert.deepEqual(await evaluate("Array.from("+items+", d=>d.firstElementChild.textContent)"),names);
-    assert.ok(await evaluate(`(()=>{
+    const collapsed=await evaluate(`(()=>{
       const root=${root}, outer=${parent}, lifts=root.nextElementSibling;
-      return root.previousElementSibling.tagName==='HEADER' && lifts.textContent==='Main lifts' &&
-        lifts.nextElementSibling.textContent.includes('Sets') &&
-        !root.querySelector('input,button,textarea') && !outer.open &&
-        outer.firstElementChild.offsetHeight>=44 && outer.firstElementChild.textContent==='Warm-up' &&
-        getComputedStyle(root.querySelector('h4')).font===getComputedStyle(lifts).font &&
-        Array.from(${items}).every(d=>!d.firstElementChild.offsetHeight)
-    })()`));
+      return {
+        placement:root.previousElementSibling.tagName==='HEADER' && lifts.textContent==='Main lifts' &&
+          lifts.nextElementSibling.textContent.includes('Sets'),
+        readOnly:!root.querySelector('input,button,textarea'),
+        closed:!outer.open,
+        header:outer.firstElementChild.offsetHeight>=44 && outer.firstElementChild.textContent==='Warm-up',
+        typography:getComputedStyle(root.querySelector('h4')).font===getComputedStyle(lifts).font,
+        // Chrome can lay out descendants of a closed disclosure without painting them.
+        hidden:Array.from(${items}).every(d=>!d.firstElementChild.checkVisibility())
+      };
+    })()`);
+    assert.ok(Object.values(collapsed).every(Boolean), JSON.stringify(collapsed));
     const outerTrigger=parent+".firstElementChild";
     const trigger=items+"[0].firstElementChild";
     await send("Emulation.setTouchEmulationEnabled",{enabled:true},sessionId);
@@ -686,7 +691,7 @@ try {
     await send("Input.dispatchTouchEvent",{type:"touchEnd",touchPoints:[]},sessionId);
     await until(parent+".open");
     await send("Emulation.setTouchEmulationEnabled",{enabled:false},sessionId);
-    await until("Array.from("+items+").every(d=>!d.open && d.firstElementChild.offsetHeight>=44 && getComputedStyle(d.firstElementChild).listStyleType==='none')");
+    await until("Array.from("+items+").every(d=>!d.open && d.firstElementChild.checkVisibility() && d.firstElementChild.offsetHeight>=44 && getComputedStyle(d.firstElementChild).listStyleType==='none')");
     await evaluate(trigger+".focus()");
     await send("Input.dispatchKeyEvent",{type:"keyDown",text:"\r",key:"Enter",code:"Enter",windowsVirtualKeyCode:13},sessionId);
     await send("Input.dispatchKeyEvent",{type:"keyUp",key:"Enter",code:"Enter",windowsVirtualKeyCode:13},sessionId);

@@ -4,10 +4,10 @@
   "spec": "f6f7920d0eaa9662ad781a4e6eaa00ea35b4ca6c89c75000b1f1b4a259a86bef",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-27T00:48:17.000Z",
-  "expires": "2026-12-27T01:43:17.000Z",
-  "checkpoint": "Reserve correction 1 for nested warm-up browser validation (#147)",
+  "state": "review",
+  "heartbeat": "2026-12-27T00:48:38.000Z",
+  "expires": "2026-12-27T01:43:38.000Z",
+  "checkpoint": "Check actual visibility of nested warm-ups and report individual browser checks (#147)",
   "corrections": [
     {
       "attempt": 1,
