@@ -2,11 +2,19 @@
   "issue": 147,
   "owner": "codex-010918ef-384f-43f0-b90b-d82622a0c987",
   "spec": "f6f7920d0eaa9662ad781a4e6eaa00ea35b4ca6c89c75000b1f1b4a259a86bef",
-  "epoch": 1,
-  "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-27T00:45:04.264784+00:00",
-  "expires": "2026-12-27T01:40:04.264784+00:00",
-  "checkpoint": "Nested warm-ups and matching Main lifts heading. Await CI and independent review.",
-  "corrections": []
+  "epoch": 2,
+  "attempts": 1,
+  "state": "in-progress",
+  "heartbeat": "2026-12-27T00:48:17.000Z",
+  "expires": "2026-12-27T01:43:17.000Z",
+  "checkpoint": "Reserve correction 1 for nested warm-up browser validation (#147)",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "89734dfb8e009c9fc379dc78e094618f0aa0f4dc",
+      "findings": [
+        "nested-warmup-browser-validation"
+      ]
+    }
+  ]
 }
