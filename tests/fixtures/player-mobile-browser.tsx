@@ -228,9 +228,9 @@ function weeklyFixture(published:boolean): TrainingContext {
   const date='2026-11-10'
   const title='B7W2'
   const cards=[
+    ['mobility','Hip mobility','Move through a comfortable range.','Prepare for the next lower-body session.','Gentle',15],
     ['strength','Upper A','Build pressing strength.','Progress the main lifts without rushing.','RPE 7–8',45],
     ['run','Easy intervals','Keep each repeat relaxed.','Accumulate aerobic work between harder days.','Easy',30],
-    ['mobility','Hip mobility','Move through a comfortable range.','Prepare for the next lower-body session.','Gentle',15],
   ] as const
   const purpose='B7W2 — Easy intervals — Keep each repeat relaxed. RPE 3–4. Detailed prescription pending.'
   const legacy=legacyOverview(purpose,title)

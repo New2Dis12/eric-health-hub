@@ -31,6 +31,10 @@ test('only the selected day’s standalone cardio and strength card slots are re
     assert.deepEqual(dailyCardOrder([cardio,strength]),[cardio,strength])
   }
   const day=[strength,ambiguous,row,secondStrength,mixed,run,bike]
+  const yoga={kind:'mobility',prescription:null,id:'yoga'}
+  const stretch={...yoga,id:'stretch'}
+  assert.deepEqual(dailyCardOrder([yoga,stretch]),[yoga,stretch])
+  assert.deepEqual(dailyCardOrder([yoga,strength,stretch,run,mixed]),[run,strength,mixed,yoga,stretch])
   const before=structuredClone(day)
   const ordered=dailyCardOrder(day)
   assert.deepEqual(ordered.map(c=>c.id),['row','swim','run','bike','multi','lift','lift2'])
