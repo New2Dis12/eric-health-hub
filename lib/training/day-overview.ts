@@ -1,9 +1,10 @@
+import { timedMobility } from './timed-mobility'
 import { standaloneCardio } from './standalone-cardio'
 import type { Workout } from './workout-summary'
 
 type Exercise = NonNullable<Workout['prescription']>['exercises'][number]
 type Block = NonNullable<Exercise['intervalBlocks']>[number]
-type Card = { workout:Workout; shared?:boolean; parent?:string }
+type Card = { workout:Workout; shared?:boolean; parent?:string; timed?:boolean }
 const work = (s:Block['segments'][number]) => s.phase==='work' && s.modality==='mobility'
 
 // Structured keys only. Free text, recovery effort and lift warm-ups are not classifications.
@@ -37,6 +38,12 @@ export function daySections(workouts:Workout[]) {
     if(workout.kind==='mobility'||workout.recovery){sections.Mobility.push({workout});continue}
     const p=workout.prescription
     const {main,mobility}=splitExercises(p?.exercises??[])
+    const timed=!mobility.length && timedMobility(workout)
+    if(timed) {
+      sections.Strength.push({workout:timed.lift,shared:timed.shared})
+      sections.Mobility.push({workout:timed.block,parent:workout.id,timed:true})
+      continue
+    }
     const hasBoth=!!(mobility.length && main.length)
     if(p && mobility.length) {
       sections.Mobility.push({workout:{...workout,prescription:{...p,exercises:mobility}},

@@ -43,6 +43,7 @@ on:
       - work/issue-152
       - work/issue-158
       - work/issue-162
+      - work/issue-163
       - work/issue-155
 
 permissions:

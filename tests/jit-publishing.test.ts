@@ -873,3 +873,28 @@ test('confirmed recovery FIT uses the actual identity, deduplicates and leaves t
   assert.equal(results.recovery?.minutes,20)
   assert.equal((await read(owner,{date})).dateOnlyWorkouts.length,1)
 })
+
+test('legacy timed block separates on fresh reads without changing the stored prescription',async()=>{
+  const {daySections}=await import('../lib/training/day-overview')
+  const date='2027-10-04'
+  const svc=createTrainingService(database,()=>new Date(date+'T12:00:00Z'))
+  const title='Practice + 6 min mobility'
+  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-10-03',
+    timeZone:'UTC',title:'Synthetic mixed week',focus:'Practice',days:[{date,kind:'strength',purpose:title,
+      overview:{title,objective:'Practice + 6 min hip mobility (30–50 min total)'}}]}))
+  const plannedSessionId=week.plannedSessionIds![0]
+  const tail=['hip-flexor-stretch','cat-cow'].map(key=>({key,name:key,sets:3,reps:null,durationSeconds:60,
+    target:null,restSeconds:null,notes:'Stay relaxed.'}))
+  await svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,expectedPrescriptionRevision:0,
+    title,overview:{...overview,rationale:'Practice plus 6 min mobility. Take breaks.'},
+    exercises:[...strength,...tail],approvalNote:'Approved synthetic mixed session'}))
+  const saved=(await read(owner,{date})).dateOnlyWorkouts
+  const {Strength,Mobility}=daySections(saved)
+  assert.equal(Strength[0].workout.intent?.objective,'Practice')
+  assert.equal(Strength[0].workout.prescription?.overview?.rationale,'Practice. Take breaks.')
+  assert.deepEqual(Strength[0].workout.prescription?.overview?.expectedDurationMinutes,{min:24,max:44})
+  assert.equal(Mobility[0].parent,plannedSessionId)
+  assert.deepEqual(Mobility[0].workout.prescription?.exercises.map(e=>e.key),tail.map(e=>e.key))
+  assert.deepEqual((await read(owner,{date})).dateOnlyWorkouts,saved)
+  assert.equal(await svc.workout(owner,plannedSessionId),null)
+})

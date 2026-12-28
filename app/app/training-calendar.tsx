@@ -90,7 +90,7 @@ function PrescriptionDetails({ workout, showPrevious }: { workout: Workout; show
   </details>
 }
 
-function WorkoutOverview({ workout, showPrevious, week, shared, parent }: { shared?:boolean; parent?:string; week?:string|null; workout: Workout; showPrevious: boolean }) {
+function WorkoutOverview({ workout, showPrevious, week, shared, parent, timed }: { timed?:boolean; shared?:boolean; parent?:string; week?:string|null; workout: Workout; showPrevious: boolean }) {
   if (workout.recovery) return <section data-workout-overview>
     <article className={styles.workout}>
       <div className={styles.workoutHeader}>
@@ -109,7 +109,7 @@ function WorkoutOverview({ workout, showPrevious, week, shared, parent }: { shar
     <article className={styles.workout}>
       <div className={styles.workoutHeader}>
         <h2>{title ? cardTitle(title,workout.block.title,week ?? '') : workout.purpose}</h2>
-        <p>Included in the original workout time</p>
+        {!timed && <p>Included in the original workout time</p>}
       </div>
       <div className={styles.overviewBody}>
         <ol className={styles.planOutline}>{prescription.exercises.map(e=><li key={e.position}>
@@ -117,7 +117,7 @@ function WorkoutOverview({ workout, showPrevious, week, shared, parent }: { shar
           {e.intervalBlocks?.length ? e.intervalBlocks.map((b,i)=><div key={i}>
             {b.repeat>1 && <p>{b.repeat} rounds</p>}
             <ol>{b.segments.map((segment,j)=><SegmentLine key={j} segment={segment}/>)}</ol>
-          </div>) : <span>{exerciseSummary(e)}</span>}
+          </div>) : <span>{timed && e.durationSeconds ? e.sets+' × '+duration(e.durationSeconds) : exerciseSummary(e)}</span>}
           {e.notes && <p>{instructionDurations(e.notes)}</p>}
           {e.restSeconds!=null && <p>Rest {duration(e.restSeconds)}</p>}
           {e.workingSets?.map(row=><p key={row.ordinal}>{workingSetLabel(row)}</p>)}

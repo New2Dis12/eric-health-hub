@@ -225,6 +225,7 @@ if(sport==="run" && layout){
   ]
 }
 function weeklyFixture(published:boolean): TrainingContext {
+  const timed=query.has('timed')
   const date='2026-11-10'
   const title='B7W2'
   const cards=[
@@ -245,10 +246,11 @@ function weeklyFixture(published:boolean): TrainingContext {
       ...(kind==='run'?{estimate}:{intent:{title:title+' — '+name,objective,rationale,intensity,expectedDurationMinutes:{min:minutes,max:minutes}}}),
       ...(kind==='strength' && {estimate:{minutes,samples:3}}),
       prescription:published && kind==='strength'?{
-        revision:1,title:title+' — '+name,reason:'Approved prescription',approvedAt:date,source:'manual',approvalNote:null,
-        overview:{expectedDurationMinutes:{min:50,max:55},rationale:null,rpe:null},
+        revision:1,title:title+' — '+name+(timed?' + 4 min mobility':''),reason:'Approved prescription',approvedAt:date,source:'manual',approvalNote:null,
+        overview:{expectedDurationMinutes:{min:50,max:55},rationale:timed?'Press plus 4 min mobility (50–55 min total). Keep control.':null,rpe:null},
         exercises:[{position:1,key:'press',name:'Bench press',sets:3,reps:6,durationSeconds:null,restSeconds:120,
           target:null,notes:null,previous:null,adjustments:[{condition:'If fatigued',action:'Reduce the load'}]},
+          ...(timed?[{position:2,key:'cat-cow',name:'Cat cow',sets:4,reps:null,durationSeconds:60,restSeconds:null,target:null,notes:'Breathe evenly',previous:null}]:[]),
           ...(query.has('embedded')?[{position:2,key:'hip-mobility',name:'Hip flow',sets:null,reps:null,durationSeconds:300,restSeconds:null,target:null,notes:'Move slowly',previous:null}]:[])]
       }:null,
     })),

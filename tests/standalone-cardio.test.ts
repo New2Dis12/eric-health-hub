@@ -73,3 +73,22 @@ test('split only dedicated work, never infer by display name or overwrite repeat
   assert.deepEqual(mobility[0].intervalBlocks,[{repeat:2,segments:[move]}])
   assert.equal(segments.length,4)
 })
+
+test('only a complete documented timed suffix can leave the main lift',()=>{
+  const lift={position:1,key:'press',name:'Press',sets:2,reps:5}
+  const tail={position:2,key:'wall-slides',sets:2,durationSeconds:60}
+  function project(rows:unknown[],title='Practice + 2 min mobility') {
+    return daySections([{kind:'strength',id:'a',purpose:'Practice',prescription:{title,exercises:rows}} as Workout])
+  }
+  for(const key of ['wall-slides','thoracic-rotation','open-books','thread-the-needle','kneeling-bench-lat-stretch','doorway-pec-stretch']) {
+    const result=project([lift,{...tail,key}])
+    assert.equal(result.Mobility[0].parent,'a')
+    assert.equal(result.Strength[0].shared,true)
+  }
+  for(const change of [{key:'plank'},{durationSeconds:30},{sets:null},{reps:4},{target:{value:2,unit:'kg'}},
+    {loadBasis:'added'},{performanceContext:'recovery'},{warmups:[{}]},{workingSets:[{}]},{optional:true}])
+    assert.equal(project([lift,{...tail,...change}]).Mobility.length,0)
+  assert.equal(project([{...lift,supersetPositions:[1,2]},tail]).Mobility.length,0)
+  assert.equal(project([tail,lift]).Mobility.length,0)
+  assert.equal(project([lift,tail],'Practice').Mobility.length,0)
+})
