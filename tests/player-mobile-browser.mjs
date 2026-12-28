@@ -460,6 +460,17 @@ try {
     !document.querySelector('section[aria-label=Strength]').textContent.includes('Hip flow') &&
     document.querySelector('a[href="#overview-strength"]').hash==='#overview-strength'`),true)
   await captureOverview('embedded')
+  await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?calendar=1&timed=1"},sessionId)
+  await until("location.search.includes('timed') && document.querySelectorAll('[data-workout-overview]').length===4")
+  assert.equal(await evaluate(`(()=>{
+    const lift=document.querySelector('section[aria-label=Strength]').textContent
+    const groups=document.querySelectorAll('section[aria-label=Mobility]')
+    const flow=groups[0].textContent
+    return groups.length===1 && !/mobility|Cat cow/i.test(lift) && lift.includes('46–51 min') &&
+      lift.includes('Keep control.') && flow.includes('4 min mobility') && flow.includes('4 × 1 minute') &&
+      flow.split('Breathe evenly').length===2 && flow.includes('Cat cow') && !!groups[0].querySelector('a[href="#overview-strength"]')
+  })()`),true)
+  await captureOverview('timed')
   for (const width of [375,390,402,430]) {
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId)
     await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?calendar=1&recovery=1"},sessionId)

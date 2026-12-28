@@ -38,3 +38,5 @@ targets, rest, cues and Exercise Notes. Three sets paired with two produce
 two alternating rounds and one final set of the first member. Group positions
 belong to the pinned revision. Read results by occurrence ID and set ordinal,
 including when an exercise recurs or a replacement plan has been published.
+
+Verify distinct same-day IDs and kinds after saving weekly intent. Resolve missing mobility slots through approved planning. After detailed publication, verify each ID has only its own exercises, title, objective, rationale and minutes. The overview can display a recognized timed mobility suffix separately for older prescriptions. This leaves one original log and never creates a second plan.
