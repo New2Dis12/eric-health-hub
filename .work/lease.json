@@ -5,8 +5,8 @@
   "epoch": 1,
   "attempts": 0,
   "corrections": [],
-  "state": "in-progress",
-  "heartbeat": "2026-12-28T13:39:08.000Z",
-  "expires": "2026-12-28T14:34:08.000Z",
-  "checkpoint": "Claim #159 for optional recovery FIT evidence"
+  "state": "review",
+  "heartbeat": "2026-12-28T13:45:29.000Z",
+  "expires": "2026-12-28T14:40:29.000Z",
+  "checkpoint": "Confirm synced or local FIT evidence against completed recovery sessions (#159)"
 }

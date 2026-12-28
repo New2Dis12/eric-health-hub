@@ -336,7 +336,7 @@ export function decodeGarminFitArchive(
     available: true as const,
     source: 'original Garmin FIT file, downloaded and decoded on demand',
     contentSha256: createHash('sha256').update(fit).digest('hex'),
-    ...(evidenceFields && {recordBounds: recordBounds(records), fileManufacturer: messages.fileIdMesgs?.length === 1 && messages.fileIdMesgs[0].type === 'activity'
+    ...(evidenceFields && {activityFile: messages.fileIdMesgs?.length === 1 && messages.fileIdMesgs[0].type === "activity",recordBounds: recordBounds(records), fileManufacturer: messages.fileIdMesgs?.length === 1 && messages.fileIdMesgs[0].type === 'activity'
       ? messages.fileIdMesgs[0].manufacturer : null}),
     fitSessionCount: messages.sessionMesgs?.length ?? 0,
     // Multisport summaries must not be silently collapsed into one activity.

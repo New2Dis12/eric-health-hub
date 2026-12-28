@@ -9,9 +9,8 @@ const pageSchema = z.strictObject({
   offset: z.coerce.number().int().min(0).max(10000).default(0),
 })
 
-export async function readCommand(request: Request): Promise<unknown> {
+export async function readCommand(request: Request, max = 16 * 1024): Promise<unknown> {
   if (request.headers.get('content-type')?.split(';')[0].trim() !== 'application/json') throw new ApiError(415, 'Expected application/json')
-  const max = 16 * 1024
   if (Number(request.headers.get('content-length')) > max) throw new ApiError(413, 'Request too large')
   if (!request.body) throw new ApiError(400, 'Missing request body')
   const reader = request.body.getReader()

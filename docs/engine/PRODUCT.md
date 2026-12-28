@@ -70,7 +70,7 @@ One persistent, data-driven training operating system supporting **three connect
 
 ## Non-goals for initial release
 
-No second Vercel project, custom native iOS app, new Garmin connection, duplicate coaching chatbot, full offline app, proprietary overall fitness score, manual FIT uploads, ingestion of every historical record before daily use works, or automatic unapproved rewriting of an entire training block.
+No second Vercel project, custom native iOS app, new Garmin connection, duplicate coaching chatbot, full offline app, proprietary overall fitness score, manual FIT uploads outside confirmed recovery evidence (#159), ingestion of every historical record before daily use works, or automatic unapproved rewriting of an entire training block.
 
 ## MVP gate
 

@@ -1,3 +1,4 @@
+import { recoveryReceipt } from './effective-history'
 import { steadyEvidence } from './cardio/forward'
 import 'server-only'
 import { fullFit } from './cardio/coverage'
@@ -42,6 +43,9 @@ async function owned(tx: Queryable, subject: string, session: string, lock=false
   if (discoveryEnd && s.status==='in_progress' && standaloneCardio(s.prescription_snapshot)) {
     return {athlete:a.id,session:{...s,completed_at:discoveryEnd}}
   }
+  if(s.prescription_snapshot?.kind==='mobility' && (await tx.query(
+    `SELECT 1 FROM stunna.actual_sessions a WHERE a.athlete_id=$1 AND a.id=$2 AND ${recoveryReceipt} IS NOT NULL`,
+    [a.id,session])).rows.length)throw new ApiError(409,'Use the recovery recording picker.')
   if (s.status!=='completed' || !s.prescription_snapshot) throw new ApiError(409,'Completed pinned session required')
   return {athlete:a.id,session:s}
 }
@@ -185,6 +189,9 @@ export function createSourceEvidenceService(database: TrainingDatabase, garmin: 
           const prior=await checkPrior(tx,live.athlete)
           if (prior) return prior
           if (live.session.revision!==command.expectedSessionRevision) throw new ApiError(409,'Session revision conflict')
+          if((await tx.query(`SELECT 1 FROM stunna.source_evidence_revisions WHERE athlete_id=$1 AND
+            evidence->>'provider' IN ('fit_upload','fit_upload_peloton') AND evidence->>'contentSha256'=$2 LIMIT 1`,
+            [live.athlete,evidence.contentSha256])).rows.length)throw new ApiError(409,'Recording already attached to a recovery.')
           const sources=(await readSourceResult(tx,live.athlete,command.sessionId)).evidence.filter(e=>e.evidence.provider==='garmin')
           const current=sources.find(e=>e.evidence.sourceId===String(command.activityId))
           const others=sources.filter(e=>e!==current)

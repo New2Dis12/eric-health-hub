@@ -472,10 +472,31 @@ try {
         Array.from(form.querySelectorAll('input,select,button')).every(x=>x.offsetHeight>=44 && x.getBoundingClientRect().right<=innerWidth)]
     })()`)
     assert.deepEqual(check,[true,true,true,true])
+    if(width!==430){
+      await click('Add FIT recording (optional)')
+      await click('Cancel recording')
+      await click('Add FIT recording (optional)')
+      if(width===390){
+        await click('Find synced recordings')
+        await click('Peloton · Synthetic flow ·')
+      }else{
+        await evaluate(`(()=>{const el=document.querySelector('input[type=file]'), d=new DataTransfer()
+          d.items.add(new File(['synthetic'],'synthetic.fit'));el.files=d.files;el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
+      }
+      await until("document.body.innerText.includes('Save recovery first')")
+      assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'))
+      if(width===402)await captureOverview('fit-confirmation')
+    }
     await click('Save recovery')
     await click('Retry save')
     await until("document.body.textContent.includes('Recovery saved')")
     assert.equal(await evaluate("document.querySelector('div[role=status] a').getAttribute('href')"),'/app?date=2026-11-10')
+    if(width!==430){
+      await click('Confirm attachment')
+      await until("document.body.innerText.includes('Recovery saved.')")
+      await click('Confirm attachment')
+      await until("document.body.innerText.includes('Attached')")
+    }
     console.log(JSON.stringify({width,recovery:true,replayed:true}))
   }
   await send("Emulation.setDeviceMetricsOverride",{width:402,height:1200,deviceScaleFactor:1,mobile:true},sessionId)

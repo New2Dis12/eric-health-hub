@@ -255,8 +255,21 @@ function weeklyFixture(published:boolean): TrainingContext {
 }
 if(query.has('calendar'))globalThis.fetch=async()=>Response.json({workout:null})
 if(query.has('recovery')){
-  let pending:string|undefined
+  let pending:string|undefined,attachment:string|undefined
   globalThis.fetch=async(url,init)=>{
+    if(String(url).includes('/recovery/fit')){
+      const command=JSON.parse(String(init?.body))
+      if(command.action==='list')return Response.json({choices:[{id:47,name:'Synthetic flow',origin:'peloton_import'}]})
+      if(command.action==='preview')return Response.json({provider:command.source.file?'fit_upload':'garmin',id:'47',sport:'yoga',
+        origin:'peloton_import',hash:'test',start:'2026-11-10T08:00:00Z',seconds:1200})
+      if(command.session!=='saved'||command.revision!==1||command.confirmedHash!=='test'||!command.idempotencyKey||
+        (attachment&&attachment!==init?.body))return new Response('',{status:400})
+      if(!attachment){attachment=String(init?.body);throw Error('Synthetic lost recording response')}
+      return Response.json({evidenceId:'file'})
+    }
+    if(String(url).includes('/results?session=saved'))return Response.json({sessionId:'saved',sourceResult:{evidence:[{
+      id:'file',evidence:{summary:[],contentSha256:'test',provider:'garmin',startUtc:'2026-11-10T08:00:00Z'}
+    }]}})
     if(String(url).includes('/recovery?')) return Response.json({date:'2026-11-10',plans:[
       {id:'first',revision:1,title:'Synthetic morning flow'},
       {id:'second',revision:0,title:'Synthetic second session with a long activity description on a small screen'},
@@ -269,7 +282,7 @@ if(query.has('recovery')){
       return Response.json({plannedSessionId:'second',actualSessionId:'saved',completedAt:'2026-11-10T08:20:00Z',recovery:{minutes:20}})
     }
     return Response.json({workout:pending && String(url).endsWith('workout=second') ?
-      {id:'saved',status:'completed',completedAt:'2026-11-10T08:20:00Z'}:null})
+      {id:'saved',revision:1,status:'completed',completedAt:'2026-11-10T08:20:00Z'}:null})
   }
 }
 if(query.has('effort'))globalThis.fetch=async(url)=>Response.json(String(url).includes('/sources')?
