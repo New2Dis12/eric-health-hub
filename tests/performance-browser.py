@@ -76,7 +76,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                     assert bounds[3] == (name == "closed") and bounds[6], bounds
                     if name != "closed":
                         assert bounds[4] <= 1 and bounds[5] <= 1, bounds
-                if width == 402 and name in ("expanded","incline","strength","body","running","cycling","rowing"):
+                if width == 402 and name in ("blocks","progress","expanded","incline","strength","body","running","cycling","rowing"):
                     page.screenshot(path=output/f"{name}-{width}.png",full_page=True)
                 print(width,name,overflow,flush=True)
             def chart(title,count):
@@ -101,6 +101,35 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 page.get_by_role("link",name="Strength",exact=True).wait_for()
                 shot("landing")
                 if width == 402:
+                    assert not page.get_by_text("Coming later").count()
+                    page.get_by_role("link",name="Current training block").click()
+                    page.get_by_text("Build strength",exact=True).wait_for()
+                    page.get_by_text("Week 3 of 5",exact=True).wait_for()
+                    shot("blocks")
+                    def expand(title, expected):
+                        summary=page.locator("summary").filter(has_text=title)
+                        summary.focus()
+                        summary.press("Enter")
+                        page.get_by_text(expected,exact=False).first.wait_for()
+                        assert page.get_by_text("Build strength",exact=True).is_visible()
+                    expand("Performance Progress","Estimated 1RM")
+                    expand("Cardiovascular","Running · Estimated 5K")
+                    expand("Body composition","Waist circumference")
+                    assert "faster" in page.locator("article").filter(has_text="Running · Estimated 5K").first.inner_text()
+                    page.get_by_text("Waist circumference",exact=True).wait_for()
+                    shot("progress")
+                    expand("Training Execution","1 upcoming")
+                    expand("Weekly Assessments","Reviewed week")
+                    expand("Block Assessment","First review")
+                    expand("Previous Training Blocks","Previous phase")
+                    page.get_by_role("link",name="Previous phase").click()
+                    page.get_by_text("Prior objectives").wait_for()
+                    page.locator("summary").filter(has_text="Performance Progress").click()
+                    page.get_by_text("Estimated 1RM",exact=False).first.wait_for()
+                    assert "251.3 lb" not in page.locator("main").inner_text()
+                    page.locator("summary").filter(has_text="Block Assessment").click()
+                    page.get_by_text("Completed review").wait_for()
+                    link("Performance")
                     link("Cardiovascular")
                     chart("Estimated 5K",5)
                     menu=page.locator("select")
@@ -215,6 +244,10 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 page.get_by_role("navigation",name="Time range").get_by_text("All history").click()
                 chart("Bodyweight in lb",2)
                 mode.write_text("no-block")
+                visit(origin+"/app/performance")
+                link("Previous Training Blocks")
+                page.get_by_role("link",name="Previous phase").wait_for()
+                visit(origin+"/app/performance?view=body&range=all")
                 link("Current block")
                 page.get_by_text("No current strategic block.",exact=False).wait_for()
                 assert not page.locator("figure").count()

@@ -31,7 +31,7 @@ const ex = { key: 'synthetic-lift', name: 'Synthetic lift', sets: 3, reps: 5, du
 before(async () => {
   process.env.STUNNA_ENABLED = 'true'
   process.env.AUTH0_ALLOWED_SUB = subject
-  for (const name of ['001_foundation','002_prescriptions','003_methodology','004_workout_overviews','005_session_start','006_session_entries','007_execution_checks','009_source_evidence']) {
+  for (const name of ['001_foundation','002_prescriptions','003_methodology','004_workout_overviews','005_session_start','006_session_entries','007_execution_checks','008_jit_publishing','009_source_evidence']) {
     await db.exec(await readFile(new URL('../db/migrations/'+name+'.up.sql',import.meta.url),'utf8'))
   }
   await db.exec('CREATE ROLE stunna_runtime')
@@ -194,6 +194,7 @@ test('a newly completed pinned trial with an unlogged warmup automatically reach
  const trend=report.series.find(s=>s.title==='Estimated 5K')!
  assert.equal(trend.points.length,1)
  assert.equal(trend.kind,'Predicted')
+ assert.equal(trend.points[0].date,'2026-01-03')
  assert.equal(trend.points[0].value,1243*(5000/4970)**1.06)
  assert.equal(report.predictions[0].anchor.meters,4970)
  assert.equal(report.predictions[0].anchor.id,session.id)

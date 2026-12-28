@@ -18,13 +18,13 @@ export const strategyFields=z.strictObject({
 type Input=z.infer<typeof strategyFields>
 type Strategy={startsOn:string;endsOn:string;plan:z.infer<typeof plan>;predecessorId:string|null;
   status:'active'|'closed';assessment:string|null;aar:string|null;approvalNote:string}
-const latest=`SELECT DISTINCT ON (block_id) block_id AS id, revision, context->'strategy' AS strategy
+export const latestStrategies=`SELECT DISTINCT ON (block_id) block_id AS id, revision, context->'strategy' AS strategy
   FROM stunna.block_context_revisions WHERE athlete_id=$1 AND context ? 'strategy'
   AND approved_at<=transaction_timestamp() ORDER BY block_id, revision DESC`
-type Row={id:string;revision:number;strategy:Strategy}
+export type StrategyRow={id:string;revision:number;strategy:Strategy}
 
 export async function strategicContext(tx:Queryable,athlete:string,date:string) {
-  const {rows}=await tx.query<Row>(`WITH blocks AS (${latest})
+  const {rows}=await tx.query<StrategyRow>(`WITH blocks AS (${latestStrategies})
     SELECT * FROM blocks WHERE strategy->>'startsOn'<=$2 AND
     (strategy->>'status'='active' OR strategy->>'endsOn'<=$2)
     ORDER BY strategy->>'startsOn' DESC,id LIMIT 2`,[athlete,date])
@@ -54,7 +54,7 @@ export async function saveStrategy(tx:Queryable,athlete:string,input:Input,newId
     (action==='open'||action==='revise')!==!!input.plan) throw new ApiError(400,'Invalid strategic decision')
   const opening=action==='open'
   const id=opening?newId:input.blockId
-  const {rows:[last]}=await tx.query<Row>(`SELECT * FROM (${latest}) b ORDER BY strategy->>'startsOn' DESC,id LIMIT 1`,[athlete])
+  const {rows:[last]}=await tx.query<StrategyRow>(`SELECT * FROM (${latestStrategies}) b ORDER BY strategy->>'startsOn' DESC,id LIMIT 1`,[athlete])
   if(opening){
     if(input.blockId || input.expectedRevision!==0 || input.predecessorId!==last?.id ||
       (last && (last.strategy.status!=='closed'||startsOn<=last.strategy.endsOn))) throw new ApiError(409,'Check predecessor closeout and dates')

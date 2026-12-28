@@ -13,6 +13,7 @@ import {
   historicalStatus,
   modality,
   performed,
+  reportingDay,
 } from '../effective-history'
 import { localTrainingDate, moveTrainingDate } from '../context-models'
 import { strategicContext } from '../strategy'
@@ -49,6 +50,7 @@ type Fact = {
   verification_status: string
 }
 type Saved = {
+  report_day: string
   device?: DeviceReview
   context?: unknown
   anchor?: string
@@ -437,6 +439,7 @@ export async function readCardio(
   database = getTrainingDatabase,
   now = () => new Date(),
   hydrate = fullFit,
+  through?: string,
 ) {
   assertSourceAccess(principal, 'training.read')
   const { sport, range, detail } = cardioFields.parse(input)
@@ -449,7 +452,8 @@ export async function readCardio(
     )
     if (!owner) throw Error('No owner')
     const zone = owner.time_zone,
-      today = localTrainingDate(now(), zone)
+      local = localTrainingDate(now(), zone),
+      today = through && through < local ? through : local
     const start =
       range === 'four'
         ? moveTrainingDate(today, -27)
@@ -471,7 +475,7 @@ export async function readCardio(
       await tx.query<Saved>(
         `SELECT a.id,a.notes,a.prescription_snapshot AS snapshot,correction.event->'device' AS device,correction.event->>'anchor' AS anchor,
  COALESCE(correction.event->'cardio',(SELECT w.result->'cardio' FROM stunna.write_requests w
- WHERE w.athlete_id=a.athlete_id AND w.result->>'actualSessionId'=a.id::text AND w.result ? 'completedAt' AND w.result ? 'cardio' LIMIT 1)) AS context,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
+ WHERE w.athlete_id=a.athlete_id AND w.result->>'actualSessionId'=a.id::text AND w.result ? 'completedAt' AND w.result ? 'cardio' LIMIT 1)) AS context,${reportingDay('$3')}::text AS report_day,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
  ARRAY(SELECT jsonb_build_object('actual',value,'occurrence',occurrence_id,'revision',revision,'entry',id,
  'normalized',(SELECT w.result->'normalized' FROM stunna.write_requests w WHERE w.athlete_id=a.athlete_id AND w.result->>'entryId'=actual.id::text LIMIT 1))
  FROM (SELECT DISTINCT ON(item_key) value,item_key,occurrence_id,revision,id FROM stunna.session_entries WHERE athlete_id=a.athlete_id AND session_id=a.id AND kind='interval' ORDER BY item_key,revision DESC) actual) AS entries,
@@ -483,8 +487,8 @@ export async function readCardio(
      : 'ARRAY[]::jsonb[]'
  } AS records
  FROM stunna.actual_sessions a JOIN stunna.planned_sessions p ON p.id=a.planned_session_id AND p.athlete_id=a.athlete_id ${eventJoin}
- WHERE a.athlete_id=$1 AND (${performed} AT TIME ZONE $3)::date <= $2::date AND ${modality} IN ($4,'other')
- ORDER BY ${performed} DESC,a.id LIMIT 201`,
+ WHERE a.athlete_id=$1 AND ${reportingDay('$3')} <= $2::date AND ${modality} IN ($4,'other')
+ ORDER BY report_day DESC,${performed} DESC,a.id LIMIT 201`,
         [...args, sport],
       )
     ).rows
@@ -530,7 +534,7 @@ export async function readCardio(
     const e: Exposure = {
       sport,
       id: s.id,
-      date: localTrainingDate(new Date(s.at), zone),
+      date: s.report_day,
       at: new Date(s.at).getTime(),
       setup: setting(sport, '', ctx, machine),
       recorded: s.anchor === 'recorded' || (s.anchor !== 'chicago-noon' && !!s.snapshot),

@@ -1,0 +1,12 @@
+{
+  "issue": 150,
+  "owner": "codex-14572946-2d5d-4b54-b514-7a0284caefe1",
+  "spec": "7deeeed4e14ad26f1d7325cbf6ba2e0d639923280fe541eea36c8b9ccd0471fb",
+  "epoch": 1,
+  "attempts": 0,
+  "state": "review",
+  "heartbeat": "2026-12-27T19:02:45.239Z",
+  "expires": "2026-12-27T19:57:45.239Z",
+  "checkpoint": "Add current and previous training block reviews to Performance (#150)",
+  "corrections": []
+}

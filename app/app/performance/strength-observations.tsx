@@ -14,7 +14,7 @@ function provenance(record: TrainingHistoryItem) {
         ? 'Standardized noon date anchor'
         : (record.details.eventCorrection as {at?:string}|null)?.at ? 'Reviewed performance date' : record.category === 'benchmark'
           ? 'Stored performance date'
-          : 'Session start date'}
+          : 'Workout reporting date'}
       {record.category === 'benchmark' &&
         typeof record.details.verificationStatus === 'string' &&
         ' · ' + record.details.verificationStatus}

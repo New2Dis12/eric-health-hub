@@ -1,5 +1,5 @@
 import {measurementPoint} from './canonical'
-import {eventJoin,performed,modality,measurementReview,normalizedMeasurement,reviewedSets} from './effective-history'
+import {eventJoin,reportingDay,performed,modality,measurementReview,normalizedMeasurement,reviewedSets} from './effective-history'
 import 'server-only'
 import {matchingKeys, canonicalKey} from './identity'
 import {currentMeasurement,currentBenchmark,historicalStatus} from './effective-history'
@@ -45,7 +45,7 @@ type BenchmarkRow = {
   comparison_context: string; source_reference: string | null
 }
 type WorkoutRow = {
-  original_at:Date; original_kind:string; event?:Record<string,unknown>
+  report_day:string; original_at:Date; original_kind:string; event?:Record<string,unknown>
   id: string; started_at: Date | string; completed_at: Date | string | null
   status: string; notes: string | null; rpe: number | null; source: string
   kind: string; purpose: string; plan_source: string; plan_id: string; pinned: boolean
@@ -141,7 +141,7 @@ function workoutProvenance(row: WorkoutRow) {
 // Page the union in PostgreSQL. The stable session/occurrence/ordinal order is
 // independent of correction IDs. Only logged values supply reps, load and effort.
 async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.infer<typeof historyFields>, key: string, includeIntervals:boolean) {
-  const { rows } = await tx.query<TrainingHistoryItem & { observed: Date }>(`
+  const { rows } = await tx.query<TrainingHistoryItem & { observed: Date; report_day: string }>(`
     WITH current_sets AS (
       SELECT DISTINCT ON (e.session_id,e.item_key) e.*
       FROM stunna.session_entries e WHERE e.athlete_id=$1 AND
@@ -158,7 +158,7 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
         ON e.session_id=r.session_id AND e.occurrence_id=(r.patch->>'occurrenceId')::uuid
         AND e.set_ordinal=(r.patch->>'ordinal')::int AND e.kind='strength_set'
     ), matched AS (
-      SELECT e.*, ${performed} AS started_at,a.started_at AS original_at,correction.event,
+      SELECT e.*, ${reportingDay('$5', 'plan')}::text AS report_day, ${performed} AS started_at,a.started_at AS original_at,correction.event,
         coalesce(plan.planned_on,(plan.scheduled_at AT TIME ZONE plan.time_zone)::date)::text AS plan_day,
         ${historicalStatus} AS status,a.planned_session_id,a.prescription_snapshot->>'purpose' AS purpose,
         exercise.value AS movement
@@ -170,10 +170,10 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
       WHERE a.athlete_id=$1 AND exercise.value->>'key'=ANY($10::text[])
         AND ((o->>'type'='exercise' AND e.kind='strength_set') OR (o->>'type'='interval' AND e.kind='interval'))
         AND $8 <> 'benchmarks'
-        AND ($3::date IS NULL OR (${performed} AT TIME ZONE $5)::date >= $3)
-        AND ($4::date IS NULL OR (${performed} AT TIME ZONE $5)::date <= $4)
+        AND ($3::date IS NULL OR ${reportingDay('$5', 'plan')} >= $3)
+        AND ($4::date IS NULL OR ${reportingDay('$5', 'plan')} <= $4)
     ), evidence AS (
-      SELECT id, started_at AS observed, kind AS category, movement->>'name' AS label,
+      SELECT id, started_at AS observed, report_day, kind AS category, movement->>'name' AS label,
         source, patch->>'source' AS "sourceReference", CASE WHEN event->>'anchor'='chicago-noon' THEN 'standardized_noon' ELSE 'recorded' END AS "timePrecision",
         session_id AS grouping, occurrence_id AS occurrence, set_ordinal AS ordinal,
         jsonb_build_object('sessionId',session_id,'sessionStatus',status,'occurrenceId',occurrence_id,
@@ -183,7 +183,7 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
           'equipment',movement->>'equipment','variant',movement->>'variant','performanceContext',movement->>'performanceContext','purpose',purpose,'plannedSessionId',planned_session_id) AS details
       FROM matched
       UNION ALL
-      SELECT id, performed_at, 'benchmark', exercise_key, source, source_reference,
+      SELECT id, performed_at, (performed_at AT TIME ZONE $5)::date::text, 'benchmark', exercise_key, source, source_reference,
         CASE WHEN performance->>'anchor'='recorded' THEN 'recorded' WHEN source='reviewed_import' AND strpos(source_reference,':noon')>0 THEN 'standardized_noon' ELSE 'stored' END,
         id,NULL::uuid,0,jsonb_build_object('canonicalKey',$2::text,'performance',performance,'verificationStatus',verification_status,
           'normalized',(SELECT w.result->'normalized' FROM stunna.write_requests w WHERE w.athlete_id=$1 AND w.idempotency_key=b.id),
@@ -192,11 +192,11 @@ async function readExerciseHistory(tx: Queryable, athlete: Athlete, filters: z.i
         AND ($3::date IS NULL OR (performed_at AT TIME ZONE $5)::date >= $3)
         AND ($4::date IS NULL OR (performed_at AT TIME ZONE $5)::date <= $4)
     )
-    SELECT id,observed,category,label,source,"sourceReference","timePrecision",details FROM evidence
-    ORDER BY observed DESC,category,grouping,occurrence,ordinal,id LIMIT $6 OFFSET $7`,
+    SELECT id,observed,report_day,category,label,source,"sourceReference","timePrecision",details FROM evidence
+    ORDER BY report_day DESC,observed DESC,category,grouping,occurrence,ordinal,id LIMIT $6 OFFSET $7`,
     [athlete.id,canonicalKey(key),filters.fromDate ?? null,filters.toDate ?? null,athlete.time_zone,filters.limit+1,filters.offset,filters.category,includeIntervals,filters.exactKey?[key]:matchingKeys(key)])
-  return { records: rows.slice(0,filters.limit).map(({observed,...row}) => ({
-    ...row, date:itemDate(observed,athlete.time_zone), timestamp:instant(observed),
+  return { records: rows.slice(0,filters.limit).map(({observed,report_day,...row}) => ({
+    ...row, date:report_day, timestamp:instant(observed),
   })), hasMore:rows.length > filters.limit, limit:filters.limit, offset:filters.offset, timeZone:athlete.time_zone,
     limitation:'Confirmed aliases cover saved strength sets (exactKey restricts to originals) and keyed benchmarks. Narrative-only sessions have no structured set identity.' }
 }
@@ -250,17 +250,17 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       }
       if (filters.category === 'all' || filters.category === 'workouts') {
         const { rows } = await tx.query<WorkoutRow>([
-          `SELECT a.id,${performed} AS started_at,a.started_at AS original_at,p.kind AS original_kind,correction.event,a.completed_at,${historicalStatus} AS status,a.notes,a.rpe,a.source,${modality} AS kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned`,
+          `SELECT a.id,${reportingDay('$4')}::text AS report_day,${performed} AS started_at,a.started_at AS original_at,p.kind AS original_kind,correction.event,a.completed_at,${historicalStatus} AS status,a.notes,a.rpe,a.source,${modality} AS kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned`,
           'FROM stunna.actual_sessions a JOIN stunna.planned_sessions p',
           `ON p.id=a.planned_session_id AND p.athlete_id=a.athlete_id ${eventJoin}`,
           'WHERE a.athlete_id=$1',
-          `AND ($2::date IS NULL OR (${performed} AT TIME ZONE $4::text)::date >= $2::date)`,
-          `AND ($3::date IS NULL OR (${performed} AT TIME ZONE $4::text)::date <= $3::date)`,
+          `AND ($2::date IS NULL OR ${reportingDay('$4')} >= $2::date)`,
+          `AND ($3::date IS NULL OR ${reportingDay('$4')} <= $3::date)`,
           `AND ($5::text IS NULL OR POSITION($5 IN LOWER(${modality} || ' ' || p.purpose || ' ' || COALESCE(a.notes,''))) > 0)`,
-          `ORDER BY ${performed} DESC,a.id ASC LIMIT $6`,
+          `ORDER BY report_day DESC,${performed} DESC,a.id ASC LIMIT $6`,
         ].join(' '), params)
         for (const r of rows) output.push({
-          id: r.id, category: 'workout', date: itemDate(r.started_at, athlete.time_zone),
+          id: r.id, category: 'workout', date: r.report_day,
           timestamp: instant(r.started_at), label: r.kind, ...workoutProvenance({...r,started_at:r.original_at??r.started_at}),
           ...(r.event?.anchor==='chicago-noon'?{timePrecision:'standardized_noon' as const}:r.event?.anchor==='recorded'?{timePrecision:'recorded' as const}:{}),
           details: { originalStartedAt:instant(r.original_at??r.started_at),originalKind:r.original_kind,eventCorrection:r.event,actualSource:r.source, planSource:r.plan_source, plannedSessionId:r.plan_id, status: r.status, purpose: r.purpose, notes: r.notes, rpe: r.rpe,

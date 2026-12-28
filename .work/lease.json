@@ -1,20 +1,12 @@
 {
-  "issue": 147,
-  "owner": "codex-010918ef-384f-43f0-b90b-d82622a0c987",
-  "spec": "f6f7920d0eaa9662ad781a4e6eaa00ea35b4ca6c89c75000b1f1b4a259a86bef",
-  "epoch": 2,
-  "attempts": 1,
+  "issue": 152,
+  "owner": "codex-f2481710-a6bd-4368-bc70-ac428d9e0c12",
+  "epoch": 1,
+  "attempts": 0,
+  "spec": "01f83efb61e7c02ef34133d413126bf3a376c67dcd46f37dbf4c30a31bbae776",
+  "corrections": [],
   "state": "review",
-  "heartbeat": "2026-12-27T00:48:38.000Z",
-  "expires": "2026-12-27T01:43:38.000Z",
-  "checkpoint": "Check actual visibility of nested warm-ups and report individual browser checks (#147)",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "89734dfb8e009c9fc379dc78e094618f0aa0f4dc",
-      "findings": [
-        "nested-warmup-browser-validation"
-      ]
-    }
-  ]
+  "heartbeat": "2026-12-28T00:23:29.549Z",
+  "expires": "2026-12-28T01:18:29.549Z",
+  "checkpoint": "Report prescribed workouts on their scheduled day and preserve reviewed overrides (#152)"
 }
