@@ -791,11 +791,13 @@ test('confirmed recovery FIT uses the actual identity, deduplicates and leaves t
   const browser:TrainingPrincipal={...owner,source:'browser'}
   const receipt=await service.write(browser,request({operation:'log_recovery',plan:null,date,timeZone:'UTC',
     startedAt,minutes:20,activity:'Yoga',sessionRpe:2}))
-  function recording(manufacturer='garmin',sport='training',offset=0){
+  function recording(manufacturer='garmin',sport='training',offset=0,delay=0,bounds=false){
     const encoder=new Encoder()
     encoder.onMesg(Profile.MesgNum.FILE_ID,{type:'activity',manufacturer} as never)
+    if(bounds)for(const time of [0,1200000])encoder.onMesg(Profile.MesgNum.RECORD,{
+      timestamp:new Date(Date.parse(startedAt)+time),heartRate:100} as never)
     encoder.onMesg(Profile.MesgNum.SESSION,{sport,subSport:'yoga',startTime:new Date(Date.parse(startedAt)+offset),
-      timestamp:new Date(Date.parse(startedAt)+1200000+offset),totalElapsedTime:1200,totalTimerTime:1200} as never)
+      timestamp:new Date(Date.parse(startedAt)+1200000+offset+delay),totalElapsedTime:1200,totalTimerTime:1200} as never)
     return Buffer.from(encoder.close())
   }
   const call=(cmd:unknown,p=browser)=>recoveryFit(p,cmd,()=>database,async()=>({activities:[
@@ -808,6 +810,12 @@ test('confirmed recovery FIT uses the actual identity, deduplicates and leaves t
   await assert.rejects(call({...preview,source:{file:'invalid'}}),status(400))
   for(const bytes of [Buffer.alloc(50),recording('garmin','running'),recording().subarray(0,40)])
     await assert.rejects(call({...preview,source:{file:bytes.toString('base64')}}),status(422))
+  const delayed=(bounds:boolean)=>call({...preview,source:{file:recording('garmin','training',0,180000,bounds).toString('base64')}})
+  await assert.rejects(delayed(false),status(422))
+  const verified=await delayed(true)
+  assert.equal(verified.seconds,1200)
+  assert.equal(verified.hasHeartRate,true)
+  assert.equal(verified.start,startedAt.replace('Z','.000Z'))
   const {hash}=await call(preview)
   const attach={...preview,action:'attach',confirmedHash:hash,session:receipt.actualSessionId,revision:receipt.sessionRevision,idempotencyKey:randomUUID()}
   await assert.rejects(call({...attach,session:randomUUID()}),status(404))
@@ -822,6 +830,11 @@ test('confirmed recovery FIT uses the actual identity, deduplicates and leaves t
     process.env.GARMIN_MCP_ENABLED='true'
     const choices=await call({action:'list',date})
     assert.equal(choices.choices[1].id,12)
+    const pages=await recoveryFit(browser,{action:'list',date},()=>database,async(_limit,range)=>({
+      activities:Array.from({length:20},(_,i)=>({activityId:(range?.offset??0)+i+1,activityType:{typeKey:'yoga_flow'},startTimeGMT:startedAt})),
+      nextOffset:(range?.offset??0)+20}))
+    assert.equal(pages.choices.length,60)
+    assert.equal(pages.truncated,true)
     await assert.rejects(call({...attach,source:{activityId:11,date},idempotencyKey:randomUUID()}),status(409))
     const source={activityId:12,date}
     const peloton=await call({...preview,source})

@@ -1,12 +1,12 @@
 {
-  "issue": 159,
-  "owner": "codex-bcc6649f-4f01-49b7-971e-b6bfbc6c82ce",
-  "spec": "d401d6d297c2fb87a594d3337728852d9897b309f73731bc8694041a282bd1b2",
-  "epoch": 1,
+  "issue": 162,
+  "owner": "codex-93fb714b-f719-4d2c-bde9-3a475bff140e",
+  "spec": "10c5a8055f902b9eadc0b9a782b5e68b4759ee0e655752139cb594c916af7019",
+  "epoch": 2,
   "attempts": 0,
   "corrections": [],
   "state": "review",
-  "heartbeat": "2026-12-28T13:45:29.000Z",
-  "expires": "2026-12-28T14:40:29.000Z",
-  "checkpoint": "Confirm synced or local FIT evidence against completed recovery sessions (#159)"
+  "heartbeat": "2026-12-28T19:20:59.000Z",
+  "expires": "2026-12-28T20:15:59.000Z",
+  "checkpoint": "Support paired recovery previews, verified elapsed time and editable local defaults (#162)"
 }
