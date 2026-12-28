@@ -1,12 +1,12 @@
 {
-  "issue": 162,
-  "owner": "codex-93fb714b-f719-4d2c-bde9-3a475bff140e",
-  "spec": "10c5a8055f902b9eadc0b9a782b5e68b4759ee0e655752139cb594c916af7019",
-  "epoch": 2,
+  "issue": 163,
+  "epoch": 1,
   "attempts": 0,
   "corrections": [],
-  "state": "review",
-  "heartbeat": "2026-12-28T19:20:59.000Z",
-  "expires": "2026-12-28T20:15:59.000Z",
-  "checkpoint": "Support paired recovery previews, verified elapsed time and editable local defaults (#162)"
+  "spec": "19feca5c393e10c707494d9dddaa74181b227b190cfe4cc2aa751cada4635545",
+  "state": "in-progress",
+  "expires": "2026-12-28T20:23:08.000Z",
+  "owner": "codex-e4d11276-db33-4d04-9dba-1fe175162f8f",
+  "heartbeat": "2026-12-28T19:28:08.000Z",
+  "checkpoint": "Claim #163 for a read-only mobility overview correction"
 }
