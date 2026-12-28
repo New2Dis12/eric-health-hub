@@ -111,3 +111,5 @@
   box-sizing:border-box; width:100%; min-width:0; min-height:44px; padding:8px;
   background:#10211b; border:1px solid #587560; border-radius:8px; color:white; font-size:16px; color-scheme:dark;
 }
+.dayGroup { display:grid; gap:10px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.dayGroup > h2 { margin:4px 0 0; font-size:20px; font-weight:750; color:#c9f779; }

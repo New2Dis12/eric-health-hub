@@ -1,7 +1,8 @@
 import { RecoveryForm } from './recovery-form'
 import type { TrainingContext } from '@/lib/training/context'
 import { cardTitle } from '@/lib/training/planning'
-import { standaloneCardio, dailyCardOrder } from '@/lib/training/standalone-cardio'
+import { daySections } from '@/lib/training/day-overview'
+import { standaloneCardio } from '@/lib/training/standalone-cardio'
 import { durationWords as duration, instructionDurations } from '@/lib/training/duration'
 import { ArrowLeft, ArrowRight, CalendarDays, Dumbbell } from 'lucide-react'
 import { moveTrainingDate, type Dose, type MetricTarget, type Segment } from '@/lib/training/context-models'
@@ -89,7 +90,7 @@ function PrescriptionDetails({ workout, showPrevious }: { workout: Workout; show
   </details>
 }
 
-function WorkoutOverview({ workout, showPrevious, week }: { week?:string|null; workout: Workout; showPrevious: boolean }) {
+function WorkoutOverview({ workout, showPrevious, week, shared, parent }: { shared?:boolean; parent?:string; week?:string|null; workout: Workout; showPrevious: boolean }) {
   if (workout.recovery) return <section data-workout-overview>
     <article className={styles.workout}>
       <div className={styles.workoutHeader}>
@@ -104,20 +105,42 @@ function WorkoutOverview({ workout, showPrevious, week }: { week?:string|null; w
   const intent = overviewFields(workout)
   const samples = prescription?.overview?.expectedDurationMinutes ? undefined : workout.estimate?.samples
   const title = prescription?.title ?? intent?.title
+  if (parent && prescription) return <section data-workout-overview>
+    <article className={styles.workout}>
+      <div className={styles.workoutHeader}>
+        <h2>{title ? cardTitle(title,workout.block.title,week ?? '') : workout.purpose}</h2>
+        <p>Included in the original workout time</p>
+      </div>
+      <div className={styles.overviewBody}>
+        <ol className={styles.planOutline}>{prescription.exercises.map(e=><li key={e.position}>
+          <strong>{e.name}{e.optional && ' · Optional'}</strong>
+          {e.intervalBlocks?.length ? e.intervalBlocks.map((b,i)=><div key={i}>
+            {b.repeat>1 && <p>{b.repeat} rounds</p>}
+            <ol>{b.segments.map((segment,j)=><SegmentLine key={j} segment={segment}/>)}</ol>
+          </div>) : <span>{exerciseSummary(e)}</span>}
+          {e.notes && <p>{instructionDurations(e.notes)}</p>}
+          {e.restSeconds!=null && <p>Rest {duration(e.restSeconds)}</p>}
+          {e.workingSets?.map(row=><p key={row.ordinal}>{workingSetLabel(row)}</p>)}
+          {e.adjustments?.map((a,i)=><p key={i}>{a.condition} · {a.action}</p>)}
+        </li>)}</ol>
+        <a className={styles.button} href={'#overview-'+parent}>Log in original workout</a>
+      </div>
+    </article>
+  </section>
   const sport = prescription && standaloneCardio({kind:workout.kind,exercises:prescription.exercises})
   const kind = sport==='row' ? 'Rowing' : workout.kind==='other' ? 'Workout' : workout.kind
   const displayTitle = title ? cardTitle(title,workout.block.title,week ?? '') : kind.charAt(0).toUpperCase()+kind.slice(1)+' session'
   const rules = prescription?.exercises.flatMap(exercise =>
     (exercise.adjustments ?? []).map(adjustment => ({ ...adjustment, exercise: exercise.name }))) ?? []
-  return <section data-workout-overview>
+  return <section data-workout-overview id={"overview-"+workout.id}>
     <article className={styles.workout}>
       <div className={styles.workoutHeader}>
-        {title && <p className={styles.eyebrow}>{kind}</p>}
+        {title && !['strength','mobility'].includes(kind) && <p className={styles.eyebrow}>{kind}</p>}
         <h2>{displayTitle}</h2>
       </div>
       <div className={styles.overviewBody}>
         <dl className={styles.overviewMetrics}>
-          <div><dt>Expected duration</dt><dd>{durationEstimate(workout)}
+          <div><dt>{shared?'Duration including mobility':'Expected duration'}</dt><dd>{durationEstimate(workout)}
             {samples && <small>Based on {samples} previous {samples===1?'session':'sessions'}</small>}
           </dd></div>
           <div><dt>Intended intensity</dt><dd>{effortSummary(workout)}</dd></div>
@@ -203,16 +226,21 @@ export function TrainingCalendar({context}:{context:TrainingContext}) {
           <ul>{methodology.progressionRules.map((rule, i) => <li key={i}>{rule}</li>)}</ul>
           <ol>{methodology.weeklyStructure.map((day, i) => <li key={i}>Day {day.weekday} · {day.slots.join(' → ')}</li>)}</ol>
         </details>}
-        <RecoveryForm key={context.date} date={context.date} />
         <div className={styles.schedule}>
           {slots?.length && workouts.length>0 && workouts.every(w=>w.recovery && !w.recovery.linked)
             ? <section className={styles.empty}><h2>Weekly intent</h2><p>{slots.join(' · ')}</p></section> : null}
           {workouts.length
-            ? dailyCardOrder(workouts).map(workout => <WorkoutOverview key={workout.id} week={week?.label} workout={workout} showPrevious={context.preferences.showPrevious} />)
+            ? Object.entries(daySections(workouts)).map(([section,cards])=>cards.length>0 && (
+              <section key={section} aria-label={section} className={styles.dayGroup}>
+                <h2>{section}</h2>
+                {cards.map(card=><WorkoutOverview key={card.workout.id} week={week?.label} {...card} showPrevious={context.preferences.showPrevious} />)}
+              </section>
+            ))
             : slots?.length ? <section className={styles.empty}><h2>Weekly intent</h2><p>{slots.join(' · ')}</p></section>
             : <section className={styles.empty}><h2>No workouts scheduled</h2><p>Select another day to view its saved plan.</p></section>}
           {context.hasMoreWorkouts && <p className={styles.muted}>Showing the first eight workouts scheduled for this day.</p>}
         </div>
+        <RecoveryForm key={context.date} date={context.date} />
       </div>
     </main>
   )

@@ -5,8 +5,8 @@
   "epoch": 1,
   "attempts": 0,
   "corrections": [],
-  "state": "in-progress",
-  "heartbeat": "2026-12-28T13:36:19.000Z",
-  "expires": "2026-12-28T14:31:19.000Z",
-  "checkpoint": "Claim #158 for grouped daily overview and recovery placement"
+  "state": "review",
+  "heartbeat": "2026-12-28T13:38:41.000Z",
+  "expires": "2026-12-28T14:33:41.000Z",
+  "checkpoint": "Group daily mobility, preserve mixed-plan logging and put recovery last (#158)"
 }
