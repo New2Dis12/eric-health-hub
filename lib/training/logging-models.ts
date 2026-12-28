@@ -38,6 +38,7 @@ export type LogValue = z.infer<typeof strengthActual> | z.infer<typeof intervalA
 export type LogEntry = { id: string; item_key: string; kind: string; occurrence_id: string | null; set_ordinal: number;
   revision: number; session_revision: number; value: LogValue; before_value: LogValue | null; actor_sub: string; source: 'browser'|'api'; reason: string; recorded_at: string }
 export type SessionResults = {
+  recovery?:import('./effective-history').RecoveryReceipt
   eventCorrection?: Record<string, unknown>
   nextReviewOffset?: number | null
   reviewedSets?: Record<string,unknown>[]

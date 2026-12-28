@@ -1,12 +1,21 @@
 {
-  "issue": 152,
-  "owner": "codex-f2481710-a6bd-4368-bc70-ac428d9e0c12",
-  "epoch": 1,
-  "attempts": 0,
-  "spec": "01f83efb61e7c02ef34133d413126bf3a376c67dcd46f37dbf4c30a31bbae776",
-  "corrections": [],
+  "issue": 154,
+  "owner": "codex-3293aab5-9d64-4b66-812e-c96891f4a85f",
+  "spec": "5aff33e12701aeac4d5b380d05c94376b53d6ae79bde663af8e26557a6f01c89",
+  "epoch": 2,
+  "attempts": 1,
   "state": "review",
-  "heartbeat": "2026-12-28T00:23:29.549Z",
-  "expires": "2026-12-28T01:18:29.549Z",
-  "checkpoint": "Report prescribed workouts on their scheduled day and preserve reviewed overrides (#152)"
+  "heartbeat": "2026-12-28T05:30:18.000Z",
+  "expires": "2026-12-28T06:25:18.000Z",
+  "checkpoint": "Keep separate recovery out of prescribed counts and fix mobile test initialization (#154)",
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "fca41a3285139a1b20b689fe4f440a02a61765c8",
+      "findings": [
+        "unplanned-recovery-counted-as-prescribed",
+        "mobile-click-before-initialization"
+      ]
+    }
+  ]
 }

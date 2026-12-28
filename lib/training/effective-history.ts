@@ -54,3 +54,10 @@ export function reportingDay(zone: '$3' | '$4' | '$5', plan: 'p' | 'plan' = 'p')
     END,
     (a.started_at AT TIME ZONE ${zone})::date)`
 }
+
+// Supplemental labels for manually logged recovery. Actual timestamps, effort,
+// and notes stay on the owner-scoped session. Never infer recovery from text.
+export const recoveryReceipt = `(SELECT w.result->'recovery' FROM stunna.write_requests w
+  WHERE w.athlete_id=a.athlete_id AND w.result ? 'recovery'
+    AND w.result->>'actualSessionId'=a.id::text LIMIT 1)`
+export type RecoveryReceipt = { title:string; minutes:number; linked:boolean }

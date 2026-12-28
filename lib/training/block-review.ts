@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { getTrainingDatabase } from './database'
 import { localTrainingDate, moveTrainingDate, type CoachingHandoff } from './context-models'
-import { eventJoin, historicalStatus, modality, reportingDay } from './effective-history'
+import { eventJoin, historicalStatus, modality, recoveryReceipt, reportingDay } from './effective-history'
 import { latestStrategies, type StrategyRow } from './strategy'
 import { standaloneCardio } from './standalone-cardio'
 import type { SessionSnapshot } from './session'
@@ -20,6 +20,7 @@ type Slot = {
   done: string | null
   actualKind: string
   imported: boolean
+  unplannedRecovery?: boolean
 }
 
 type Counts = { planned: number; completed: number; future: number; extra: number }
@@ -50,7 +51,7 @@ export function execution(slots: Slot[], start: string, end: string, today: stri
     const sport = exercises && standaloneCardio({ kind, exercises })
     const rest =
       !exercises?.length && kind === 'other' && /^(?:full )?rest(?: day)?[.!]?$/i.test(slot.purpose.trim())
-    const scheduled = planned >= start && planned <= end && !slot.imported && !rest
+    const scheduled = planned >= start && planned <= end && !slot.imported && !slot.unplannedRecovery && !rest
     if (scheduled) {
       const entry = count(planned, sport || kind)
       if (planned > today) entry.future++
@@ -102,6 +103,7 @@ export async function readBlockReview(
       WITH slots AS (
         SELECT COALESCE(p.planned_on,(p.scheduled_at AT TIME ZONE p.time_zone)::date)::text AS planned,
           p.kind,p.purpose,p.source='reviewed_import' AS imported,
+          CASE WHEN p.kind='mobility' AND a.id IS NOT NULL THEN (${recoveryReceipt}->>'linked')='false' END AS "unplannedRecovery",
           COALESCE(a.prescription_snapshot->'exercises',rx.exercises) AS exercises,
           CASE WHEN ${historicalStatus}='completed' THEN ${reportingDay('$4')}::text END AS done,
           ${modality} AS "actualKind"

@@ -591,6 +591,97 @@ test('weekly titles and scheduling estimates require a comparable workout identi
     assert.equal(estimateDuration(target,[{...rows[0],seconds}]),undefined)
 })
 
+test('block review preserves rest days and distinguishes extra recovery from a completed plan',async()=>{
+  const {readBlockReview}=await import('../lib/training/block-review')
+  const browser:TrainingPrincipal={...owner,source:'browser'}
+  const {rows:[a]}=await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[subject])
+  const block=randomUUID(), planned=randomUUID()
+  const strategy={startsOn:'2025-05-04',endsOn:'2025-05-10',status:'active',plan:{title:'Test'}}
+  await db.query("INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES($1,$2,'Test','Dates',$3,$4,'manual')",[block,a.id,strategy.startsOn,strategy.endsOn])
+  await db.query("INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason) VALUES($1,$2,1,$3,'Test')",[a.id,block,JSON.stringify({strategy,action:'open'})])
+  await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source) VALUES
+    ($1,$2,$3,'2025-05-05','UTC','other','Rest day','manual'),
+    ($4,$2,$3,'2025-05-06','UTC','mobility','Stretch','manual')`,[randomUUID(),a.id,block,planned])
+  for(const date of ['2025-05-05','2025-05-06']){
+    await service.write(browser,request({operation:'log_recovery',date,timeZone:'UTC',startedAt:date+'T16:00:00Z',
+      minutes:15,activity:'Stretching',sessionRpe:2,plan:date==='2025-05-05'?null:{id:planned,revision:0}}))
+    const week=(await readBlockReview(owner,block,()=>database,()=>new Date('2025-05-08T14:00Z')))!.detail!.weeks[0]
+    assert.deepEqual(week.rest,['2025-05-05'])
+    assert.deepEqual(week.counts.get('mobility'),{planned:1,completed:date==='2025-05-05'?0:1,future:0,extra:1})
+  }
+})
+
+test('owner manual recovery is atomic, local-date based and independently readable',async()=>{
+  const date='2025-07-05'
+  const browser:TrainingPrincipal={...owner,source:'browser'}
+  const cmd=request({operation:'log_recovery',date,timeZone:'America/Chicago',
+    startedAt:'2025-07-06T04:55:00Z',minutes:20,sessionRpe:1.5,activity:'Yoga',
+    classTitle:'Synthetic class',notes:'Synthetic notes',plan:null})
+  await assert.rejects(service.write(owner,cmd),status(403))
+  await assert.rejects(service.write({...browser,scopes:['training.read']},cmd),status(403))
+  await assert.rejects(service.write({...browser,subject:other.subject},cmd),status(403))
+  for(const invalid of [{minutes:0},{sessionRpe:null},{sessionRpe:4.9},{date:'2025-07-06'},
+    {activity:'strength'},{date:'2099-01-01',startedAt:'2099-01-01T17:00:00Z'}]){
+    await assert.rejects(service.write(browser,{...cmd,...invalid}),status(400))
+  }
+  const [a,b]=await Promise.all([service.write(browser,cmd),service.write(browser,cmd)])
+  assert.deepEqual(a,b)
+  assert.equal(a.completedAt,'2025-07-06T05:15:00.000Z')
+  await assert.rejects(service.write(browser,{...cmd,minutes:22}),status(409))
+  await assert.rejects(service.write(browser,{...cmd,idempotencyKey:randomUUID()}),status(409))
+  const day=await read(owner,{date})
+  assert.equal(day.dateOnlyWorkouts.length,1)
+  const card=day.dateOnlyWorkouts[0]
+  assert.equal(card.id,a.plannedSessionId)
+  assert.equal(card.prescription,null)
+  assert.deepEqual(card.recovery,{title:'Yoga — Synthetic class',minutes:20,linked:false})
+  const actual=await service.workout(owner,card.id)
+  assert.equal(actual?.id,a.actualSessionId)
+  assert.equal(actual?.status,'completed')
+  const result=await service.results(owner,actual!.id)
+  assert.equal(result.notes,'Synthetic notes')
+  assert.equal(result.sessionRpe,1.5)
+  assert.deepEqual(result.recovery,card.recovery)
+  const page=await createTrainingHistoryReader(()=>database)(owner,{category:'workouts',fromDate:date,toDate:date})
+  assert.equal(page.records.length,1)
+  assert.equal(page.records[0].id,actual!.id)
+  assert.deepEqual(page.records[0].details.recovery,card.recovery)
+})
+
+test('recovery explicitly links only eligible plans and preserves drafts and siblings',async()=>{
+  const browser:TrainingPrincipal={...owner,source:'browser'}
+  const date='2025-08-04'
+  const svc=createTrainingService(database,()=>new Date(date+'T23:00:00Z'))
+  const week=await svc.write(browser,request({operation:'save_weekly_intent',weekStartsOn:'2025-08-03',
+    timeZone:'UTC',title:'Synthetic recovery',focus:'Independent sessions',
+    days:['strength','mobility','mobility','mobility'].map((kind,i)=>({date,kind,purpose:'Synthetic '+i}))}))
+  const [lift,flow,draft,planned]=week.plannedSessionIds!
+  const save=(id:string,revision=0,hour=13)=>svc.write(browser,request({operation:'log_recovery',date,timeZone:'UTC',
+    startedAt:date+'T'+hour+':00:00Z',minutes:15,activity:'Stretching',sessionRpe:2,plan:{id,revision}}))
+  await assert.rejects(save(lift),status(409))
+  await assert.rejects(save(randomUUID()),status(409))
+  assert.equal((await read(owner,{date})).dateOnlyWorkouts.filter(w=>w.canLogRecovery).length,3)
+  for (const plannedSessionId of [draft,planned]) await svc.write(browser,request({
+    operation:'publish_approved_workout',plannedSessionId,expectedPrescriptionRevision:0,title:'Floor work',overview:null,
+    exercises:[{key:'stretch',name:'Stretch',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}],
+    approvalNote:'Synthetic approval for a separate movement'}))
+  const started=await svc.write(browser,request({operation:'start_workout',plannedSessionId:draft,expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  await assert.rejects(save(draft,1),status(409))
+  await assert.rejects(save(planned,0),status(409))
+  const a=await save(flow)
+  assert.equal(a.plannedSessionId,flow)
+  await assert.rejects(save(flow,0,14),status(409))
+  const b=await save(planned,1,15)
+  assert.equal((await svc.workout(owner,planned))?.prescriptionRevision,1)
+  assert.equal((await svc.results(owner,b.actualSessionId!)).sessionRpe,2)
+  assert.equal(await svc.workout(owner,lift),null)
+  assert.deepEqual(await svc.workout(owner,draft),started.workout)
+  const cards=(await read(owner,{date})).dateOnlyWorkouts
+  assert.equal(cards.length,4)
+  assert.equal(cards.filter(w=>w.recovery?.linked).length,2)
+  assert.equal(cards.filter(w=>w.canLogRecovery).length,0)
+})
+
 test('MCP superset positions are explicit, disjoint and scoped to the pinned workout', async t => {
   const service = createTrainingService(database, () => new Date('2027-04-16T12:00:00Z'))
   const adapter = createMcpTrainingPublisher(() => service)
@@ -663,4 +754,31 @@ test('MCP superset positions are explicit, disjoint and scoped to the pinned wor
   assert.deepEqual(history.entries.map(e=>[e.occurrence_id,e.set_ordinal,'reps' in e.value && e.value.reps]),
     [[ids[0],1,4],[ids[1],1,8],[ids[2],1,6]])
   assert.deepEqual((await service.workout(owner,id))?.snapshot,pinned)
+})
+
+test('dedicated mobility publishes and completes independently of same-day main sessions',async()=>{
+  const date='2027-08-02'
+  const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
+  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-08-01',
+    timeZone:'UTC',title:'Synthetic recovery week',focus:'Independent sessions',
+    days:['strength','mobility','run'].map(kind=>({date,kind,purpose:'Synthetic '+kind}))}))
+  const ids=week.plannedSessionIds!
+  assert.equal(new Set(ids).size,3)
+  const recovery=[{key:'floor-flow',name:'Floor flow',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}]
+  const sessions=[]
+  for(const [i,exercises] of [strength,recovery,run].entries()){
+    const plannedSessionId=ids[i]
+    assert.equal(await svc.workout(owner,plannedSessionId),null)
+    await svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,expectedPrescriptionRevision:0,
+      title:'Synthetic workout '+i,overview:null,exercises,approvalNote:'Synthetic approved independent session'}))
+    sessions.push((await svc.write(owner,request({operation:'start_workout',plannedSessionId,
+      expectedPrescriptionRevision:1,expectedSessionRevision:0}))).workout!)
+  }
+  const entry=await svc.write(owner,request({operation:'log_workout',sessionId:sessions[1].id,
+    expectedSessionRevision:1,expectedItemRevision:0,item:{kind:'workout_note',notes:'Synthetic recovery'}}))
+  await svc.write(owner,request({operation:'complete_workout',sessionId:sessions[1].id,sessionRpe:2,expectedSessionRevision:entry.sessionRevision}))
+  for(const i of [0,2]) assert.deepEqual(await svc.workout(owner,ids[i]),sessions[i])
+  assert.equal((await svc.results(owner,sessions[1].id)).notes,'Synthetic recovery')
+  assert.equal((await svc.workout(owner,ids[1]))?.status,'completed')
+  assert.equal((await read(owner,{date})).dateOnlyWorkouts.length,3)
 })

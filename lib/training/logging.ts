@@ -1,3 +1,4 @@
+import { recoveryReceipt, type RecoveryReceipt } from './effective-history'
 import {historicalStatus,eventJoin,reviewedSets} from './effective-history'
 import {normalizeActual} from './canonical'
 import {canonicalKey} from './identity'
@@ -15,7 +16,7 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
   // page. A lookahead distinguishes the last batch without counting all rows.
   const start=reviewOffset ?? 0
   const size=Math.min(25,limit)
-  const { rows } = await tx.query(`SELECT a.id,a.revision,a.status,a.notes,a.rpe,a.prescription_revision,a.prescription_snapshot,${historicalStatus} AS historical_status,
+  const { rows } = await tx.query(`SELECT a.id,${recoveryReceipt} AS recovery,a.revision,a.status,a.notes,a.rpe,a.prescription_revision,a.prescription_snapshot,${historicalStatus} AS historical_status,
     correction.event,(SELECT jsonb_agg(patch ORDER BY patch->>'occurrenceId',(patch->>'ordinal')::int) FROM (
       SELECT patch FROM (${reviewedSets}) r WHERE r.session_id=a.id AND r.patch ? 'actual'
       ORDER BY patch->>'occurrenceId',(patch->>'ordinal')::int LIMIT $3 OFFSET $4
@@ -61,7 +62,7 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
     return exercise?.workingSets ? [{occurrenceId:occurrence.id, exerciseKey:exercise.key, name:exercise.name,
       ...(exercise.loadBasis && {loadBasis:exercise.loadBasis}), workingSets:exercise.workingSets}] : []
   })
-  return { ...(rows[0].event && {eventCorrection:rows[0].event}), ...reviewPage, ...(rows[0].historical_status!==rows[0].status && {historicalStatus:rows[0].historical_status}),sessionRpe:rows[0].rpe, prescriptionRevision:rows[0].prescription_revision ?? null, exercisePrescriptions, ...(workingSetPrescriptions.length > 0 && {workingSetPrescriptions}), sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
+  return { ...(rows[0].recovery && {recovery:rows[0].recovery as RecoveryReceipt}), ...(rows[0].event && {eventCorrection:rows[0].event}), ...reviewPage, ...(rows[0].historical_status!==rows[0].status && {historicalStatus:rows[0].historical_status}),sessionRpe:rows[0].rpe, prescriptionRevision:rows[0].prescription_revision ?? null, exercisePrescriptions, ...(workingSetPrescriptions.length > 0 && {workingSetPrescriptions}), sourceResult: await readSourceResult(tx,athlete,session), notesRevision:note?.revision??0, sessionId:session, sessionRevision: rows[0].revision, status:rows[0].status, notes:rows[0].notes,
     entries:entries.slice(0,limit),nextOffset:entries.length>limit && offset+limit<=10000?offset+limit:null }
 }
 

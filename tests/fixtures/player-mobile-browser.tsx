@@ -228,9 +228,9 @@ function weeklyFixture(published:boolean): TrainingContext {
   const date='2026-11-10'
   const title='B7W2'
   const cards=[
+    ['mobility','Hip mobility','Move through a comfortable range.','Prepare for the next lower-body session.','Gentle',15],
     ['strength','Upper A','Build pressing strength.','Progress the main lifts without rushing.','RPE 7–8',45],
     ['run','Easy intervals','Keep each repeat relaxed.','Accumulate aerobic work between harder days.','Easy',30],
-    ['mobility','Hip mobility','Move through a comfortable range.','Prepare for the next lower-body session.','Gentle',15],
   ] as const
   const purpose='B7W2 — Easy intervals — Keep each repeat relaxed. RPE 3–4. Detailed prescription pending.'
   const legacy=legacyOverview(purpose,title)
@@ -254,6 +254,24 @@ function weeklyFixture(published:boolean): TrainingContext {
   }
 }
 if(query.has('calendar'))globalThis.fetch=async()=>Response.json({workout:null})
+if(query.has('recovery')){
+  let pending:string|undefined
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).includes('/recovery?')) return Response.json({date:'2026-11-10',plans:[
+      {id:'first',revision:1,title:'Synthetic morning flow'},
+      {id:'second',revision:0,title:'Synthetic second session with a long activity description on a small screen'},
+    ]})
+    if(init?.method==='POST'){
+      const body=String(init.body), command=JSON.parse(body)
+      if(command.plan?.id!=='second' || command.minutes!==20 || command.sessionRpe!==1.5 ||
+        command.activity!=='Yoga' || !command.idempotencyKey || pending && body!==pending) return new Response('',{status:400})
+      if(!pending){pending=body;throw Error('Synthetic lost response')}
+      return Response.json({plannedSessionId:'second',actualSessionId:'saved',completedAt:'2026-11-10T08:20:00Z',recovery:{minutes:20}})
+    }
+    return Response.json({workout:pending && String(url).endsWith('workout=second') ?
+      {id:'saved',status:'completed',completedAt:'2026-11-10T08:20:00Z'}:null})
+  }
+}
 if(query.has('effort'))globalThis.fetch=async(url)=>Response.json(String(url).includes('/sources')?
   {sessionRevision:1,evidenceRevision:0,status:'needs_confirmation',candidates:[{activityId:910,name:'Morning run',modality:'run',
     origin:'garmin_device',startUtc:'2026-11-10T12:00:00Z',durationSeconds:1800,distanceMeters:null,compatible:true,linked:false}]}:

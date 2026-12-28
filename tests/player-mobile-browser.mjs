@@ -453,6 +453,32 @@ try {
     if(published) assert.match(cards[1].body,/Bench press.*Adjustments & alternatives.*Prescription details/s)
     await captureOverview(published?'published':'weekly')
   }
+  for (const width of [375,390,402,430]) {
+    await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId)
+    await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?calendar=1&recovery=1"},sessionId)
+    await click('+ Log recovery')
+    await until("!!document.querySelector('select[name=plan]')")
+    await click('Cancel')
+    await until("!document.querySelector('form')")
+    await click('+ Log recovery')
+    await until("!!document.querySelector('select[name=plan]')")
+    const check=await evaluate(`(()=>{
+      const form=document.querySelector('form')
+      for(const [key,value] of Object.entries({activity:'Yoga',minutes:'20',effort:'1.5',start:'08:00',title:'Synthetic class'}))
+        form.elements.namedItem(key).value=value
+      const pending=!form.checkValidity()
+      form.elements.namedItem('plan').value='second'
+      return [pending,form.checkValidity(),document.documentElement.scrollWidth<=innerWidth,
+        Array.from(form.querySelectorAll('input,select,button')).every(x=>x.offsetHeight>=44 && x.getBoundingClientRect().right<=innerWidth)]
+    })()`)
+    assert.deepEqual(check,[true,true,true,true])
+    await click('Save recovery')
+    await click('Retry save')
+    await until("document.body.textContent.includes('Recovery saved')")
+    assert.equal(await evaluate("document.querySelector('div[role=status] a').getAttribute('href')"),'/app?date=2026-11-10')
+    console.log(JSON.stringify({width,recovery:true,replayed:true}))
+  }
+  await send("Emulation.setDeviceMetricsOverride",{width:402,height:1200,deviceScaleFactor:1,mobile:true},sessionId)
   await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?phase=run&effort=1"},sessionId)
   await until("document.querySelector('select[required]') && !!document.querySelector('.device-row input')")
   await evaluate("document.querySelector('.device-row input').click()")
@@ -638,7 +664,7 @@ try {
     }
     throw Error("Timed out waiting for "+expression);
   }
-  const click=async(label)=>{const expression="Array.from(document.querySelectorAll('button')).find(b=>b.checkVisibility() && !b.disabled && b.textContent.trim()==="+JSON.stringify(label)+")";await until("!!("+expression+")");await evaluate("("+expression+").click()")};
+  async function click(label){const expression="Array.from(document.querySelectorAll('button')).find(b=>b.checkVisibility() && !b.disabled && b.textContent.trim()==="+JSON.stringify(label)+")";await until("!!("+expression+")");await evaluate("("+expression+").click()")}
   async function edit(selector,value) {
     await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}));})()");
   }

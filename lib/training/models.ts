@@ -84,6 +84,14 @@ export const commandSchema = z.discriminatedUnion('operation', [
   approvedWorkoutFields.safeExtend({ operation: z.literal('publish_approved_workout') }),
   z.strictObject({ ...envelope, operation: z.literal('log_workout'), ...logFields }),
   z.strictObject({ ...envelope, operation: z.literal('start_workout'), ...startWorkoutFields }),
+  z.strictObject({ ...envelope, operation:z.literal('log_recovery'),
+    date:contextDate, timeZone:zone, startedAt:instant,
+    activity:z.enum(['Yoga','Mobility','Stretching','Other recovery']),
+    minutes:z.number().int().min(1).max(1440), sessionRpe:completeWorkoutFields.sessionRpe,
+    classTitle:z.string().trim().max(120).regex(/^[^\r\n]*$/).default(''),
+    notes:z.string().trim().max(3600).default(''),
+    plan:z.strictObject({id,revision:z.number().int().nonnegative()}).nullable(),
+  }),
   completion,
   z.strictObject({ ...envelope, operation: z.literal('create_block'), block: z.strictObject({
     title: z.string().trim().min(1).max(200), goal: z.string().trim().min(1).max(2000),
@@ -105,5 +113,5 @@ export type PlannedSession = { id: string; athlete_id: string; block_id: string;
 export type ActualSession = { historical_status?: string; id: string; athlete_id: string; planned_session_id: string; started_at: Date; completed_at: Date | null; status: 'in_progress' | 'completed'; notes: string; rpe: number | null; revision: number; source: 'manual' | 'api' }
 export type BodyMeasurement = { review?:{anchor:string;source:string}; id: string; athlete_id: string; kind: 'weight' | 'waist'; value: number; unit: 'kg' | 'lb' | 'cm' | 'in'; measured_at: Date; time_zone: string; source: 'manual' | 'api'; revision: number }
 export type AuditEvent = { id: string; athlete_id: string; actor_sub: string; operation: string; entity_type: string; entity_id: string; before_revision: number | null; after_revision: number; reason: string; source: 'browser' | 'api'; occurred_at: Date }
-export type WriteResult = { strategyRevision?:number; prescriptionRevision?: number; approvedAt?: string; plannedSessionIds?: string[]; entryId?: string; itemRevision?: number; blockId?: string; plannedSessionId?: string; actualSessionId?: string; sessionRevision?: number; completedAt?: string; measurementId?: string; workout?: WorkoutSession }
+export type WriteResult = { recovery?:import('./effective-history').RecoveryReceipt; strategyRevision?:number; prescriptionRevision?: number; approvedAt?: string; plannedSessionIds?: string[]; entryId?: string; itemRevision?: number; blockId?: string; plannedSessionId?: string; actualSessionId?: string; sessionRevision?: number; completedAt?: string; measurementId?: string; workout?: WorkoutSession }
 export type TrainingHistory = { blocks: TrainingBlock[]; plans: PlannedSession[]; sessions: ActualSession[]; measurements: BodyMeasurement[] }

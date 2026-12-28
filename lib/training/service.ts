@@ -1,3 +1,4 @@
+import { logRecovery } from './recovery'
 import { publishingProblem } from './executable'
 import {currentMeasurement,historicalStatus} from './effective-history'
 import 'server-only'
@@ -117,6 +118,10 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
 async function execute(tx: Queryable, athleteId: string, command: TrainingCommand, principal: TrainingPrincipal,
   audit: (entity: string, id: string, before: number | null, after?: number) => Promise<void>, now: () => Date): Promise<WriteResult> {
   const id = randomUUID()
+  if (command.operation === 'log_recovery') {
+    if (principal.source !== 'browser') throw new ApiError(403,'Browser access required')
+    return logRecovery(tx,athleteId,command,audit,now())
+  }
   if (command.operation === 'log_workout') {
     const result = await logResult(tx,athleteId,command,principal.subject,principal.source,command.reason)
     await audit('session_entry',result.entryId,command.expectedSessionRevision,result.sessionRevision)
@@ -281,6 +286,8 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     const { rows: actuals } = await tx.query<ActualSession & { prescription_snapshot?: unknown }>('SELECT * FROM stunna.actual_sessions WHERE planned_session_id=$1 AND athlete_id=$2', [s.plannedSessionId, athleteId])
     const previous = actuals[0]
     // Legacy observations must not rewrite the pinned player session or its completion.
+    if (previous && (await tx.query("SELECT 1 FROM stunna.audit_events WHERE athlete_id=$1 AND entity_id=$2 AND operation='log_recovery' AND entity_type='actual_session' LIMIT 1",[athleteId,previous.id])).rows.length)
+      throw new ApiError(409,'Manual recovery already finalized')
     if (previous?.prescription_snapshot) throw new ApiError(409, 'Pinned session requires dedicated workout commands')
     if (s.expectedRevision !== (previous?.revision ?? 0)) throw new ApiError(409, 'Session revision conflict; reload before retrying')
     if (previous?.status === 'completed' && (s.status !== 'completed' || Date.parse(s.completedAt!) !== new Date(previous.completed_at!).getTime() || Date.parse(s.startedAt) !== new Date(previous.started_at).getTime())) {
