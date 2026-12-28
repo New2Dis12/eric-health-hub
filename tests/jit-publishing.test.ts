@@ -782,3 +782,81 @@ test('dedicated mobility publishes and completes independently of same-day main 
   assert.equal((await svc.workout(owner,ids[1]))?.status,'completed')
   assert.equal((await read(owner,{date})).dateOnlyWorkouts.length,3)
 })
+
+test('confirmed recovery FIT uses the actual identity, deduplicates and leaves the session unchanged',async()=>{
+  const {Encoder,Profile}=await import('@garmin/fitsdk')
+  const {recoveryFit}=await import('../lib/training/recovery-fit')
+  const {decodeGarminFitArchive}=await import('../lib/fit-activity')
+  const date='2024-03-06', startedAt=date+'T12:00:00Z'
+  const browser:TrainingPrincipal={...owner,source:'browser'}
+  const receipt=await service.write(browser,request({operation:'log_recovery',plan:null,date,timeZone:'UTC',
+    startedAt,minutes:20,activity:'Yoga',sessionRpe:2}))
+  function recording(manufacturer='garmin',sport='training',offset=0){
+    const encoder=new Encoder()
+    encoder.onMesg(Profile.MesgNum.FILE_ID,{type:'activity',manufacturer} as never)
+    encoder.onMesg(Profile.MesgNum.SESSION,{sport,subSport:'yoga',startTime:new Date(Date.parse(startedAt)+offset),
+      timestamp:new Date(Date.parse(startedAt)+1200000+offset),totalElapsedTime:1200,totalTimerTime:1200} as never)
+    return Buffer.from(encoder.close())
+  }
+  const call=(cmd:unknown,p=browser)=>recoveryFit(p,cmd,()=>database,async()=>({activities:[
+    {activityId:11,activityType:{typeKey:'yoga'},startTimeGMT:startedAt,duration:1200,manufacturer:'garmin'},
+    {activityId:12,activityType:{typeKey:'yoga'},startTimeGMT:startedAt,duration:1200,manufacturer:'peloton'}
+  ]}),async id=>({activityId:id,...decodeGarminFitArchive(recording(id===12?'peloton':'garmin'),30,120,0,0,20,true)}))
+  const preview={action:'preview',source:{file:recording().toString('base64')}}
+  await assert.rejects(call(preview,owner),status(403))
+  await assert.rejects(call(preview,{...browser,subject:other.subject}),status(403))
+  await assert.rejects(call({...preview,source:{file:'invalid'}}),status(400))
+  for(const bytes of [Buffer.alloc(50),recording('garmin','running'),recording().subarray(0,40)])
+    await assert.rejects(call({...preview,source:{file:bytes.toString('base64')}}),status(422))
+  const {hash}=await call(preview)
+  const attach={...preview,action:'attach',confirmedHash:hash,session:receipt.actualSessionId,revision:receipt.sessionRevision,idempotencyKey:randomUUID()}
+  await assert.rejects(call({...attach,session:randomUUID()}),status(404))
+  await assert.rejects(call({...attach,revision:9}),status(409))
+  const far={file:recording('garmin','training',3600000).toString('base64')}
+  await assert.rejects(call({...attach,source:far,confirmedHash:(await call({...preview,source:far})).hash}),status(409))
+  const [a,b]=await Promise.all([call(attach),call(attach)])
+  assert.deepEqual(a,b)
+  await assert.rejects(call({...attach,idempotencyKey:randomUUID()}),status(409))
+  const previous=process.env.GARMIN_MCP_ENABLED
+  try{
+    process.env.GARMIN_MCP_ENABLED='true'
+    const choices=await call({action:'list',date})
+    assert.equal(choices.choices[1].id,12)
+    await assert.rejects(call({...attach,source:{activityId:11,date},idempotencyKey:randomUUID()}),status(409))
+    const source={activityId:12,date}
+    const peloton=await call({...preview,source})
+    await call({...attach,source,confirmedHash:peloton.hash,idempotencyKey:randomUUID()})
+    const next='2024-03-07'
+    const dated=createTrainingService(database,()=>new Date(next+'T18:00:00Z'))
+    const week=await dated.write(browser,request({operation:'save_weekly_intent',weekStartsOn:'2024-03-03',
+      timeZone:'UTC',title:'Synthetic FIT',focus:'Independent sessions',days:[{date:next,kind:'mobility',purpose:'Yoga'}]}))
+    const id=week.plannedSessionIds![0]
+    await dated.write(browser,request({operation:'publish_approved_workout',plannedSessionId:id,
+      expectedPrescriptionRevision:0,title:'Flow',overview:null,approvalNote:'Approved synthetic recovery',
+      exercises:[{key:'yoga',name:'Yoga',sets:null,reps:null,durationSeconds:1200,target:null,restSeconds:null,notes:null}]}))
+    const linked=await dated.write(browser,request({operation:'log_recovery',plan:{id,revision:1},date:next,timeZone:'UTC',
+      startedAt:next+'T12:00:00Z',minutes:20,activity:'Yoga',sessionRpe:2}))
+    const synced={activityId:12,date:next}
+    const attachLinked=(action:string,confirmedHash?:string)=>recoveryFit(browser,{action,source:synced,
+      ...(confirmedHash && {confirmedHash,idempotencyKey:randomUUID(),session:linked.actualSessionId,revision:linked.sessionRevision})},
+      ()=>database,async()=>({activities:[{activityId:12,activityType:{typeKey:'yoga'},startTimeGMT:next+'T12:00:00Z',duration:1200}]}),
+      async activityId=>({activityId,...decodeGarminFitArchive(recording('peloton','training',86400000),30,120,0,0,20,true)}))
+    await assert.rejects(attachLinked('attach',(await attachLinked('preview')).hash),status(409))
+    const local={file:recording('peloton','training',86400000).toString('base64')}
+    await call({...attach,source:local,session:linked.actualSessionId,revision:linked.sessionRevision,
+      confirmedHash:(await call({...preview,source:local})).hash,idempotencyKey:randomUUID()})
+    const after=await service.results(browser,linked.actualSessionId!)
+    assert.equal(after.recovery?.linked,true)
+    assert.equal(after.sourceResult?.evidence[0].evidence.provider,'fit_upload_peloton')
+    await assert.rejects(service.sources.candidates(browser,linked.actualSessionId!),status(409))
+    process.env.GARMIN_MCP_ENABLED='false'
+    await assert.rejects(call({action:'list',date}),status(404))
+    assert.equal((await call(preview)).hash,hash)
+  }finally{if(previous===undefined)delete process.env.GARMIN_MCP_ENABLED;else process.env.GARMIN_MCP_ENABLED=previous}
+  const results=await service.results(owner,receipt.actualSessionId!)
+  assert.equal(results.sessionRpe,2)
+  assert.equal(results.sessionRevision,receipt.sessionRevision)
+  assert.equal(results.sourceResult?.evidence.length,2)
+  assert.equal(results.recovery?.minutes,20)
+  assert.equal((await read(owner,{date})).dateOnlyWorkouts.length,1)
+})

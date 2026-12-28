@@ -1,4 +1,5 @@
 'use client'
+import { RecoveryFit } from './recovery-fit'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { localTrainingDate } from '@/lib/training/context-models'
 import styles from './stunna.module.css'
@@ -19,7 +20,8 @@ function Entry({date,close}:{date:string;close:()=>void}) {
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [retry,setRetry]=useState(false)
-  const [saved,setSaved]=useState(false)
+  const [saved,setSaved]=useState<{session:string;revision:number}>()
+  const [fitBusy,setFitBusy]=useState(false)
   const [reload,setReload]=useState(0)
   const pending=useRef<string|null>(null)
   const sending=useRef(false)
@@ -39,7 +41,7 @@ function Entry({date,close}:{date:string;close:()=>void}) {
   },[day,reload,today])
   async function submit(event:FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (sending.current || saved || !choices) return
+    if (sending.current || fitBusy || saved || !choices) return
     if (!pending.current) {
       const form=new FormData(event.currentTarget)
       const clock=String(form.get('start'))
@@ -79,7 +81,8 @@ function Entry({date,close}:{date:string;close:()=>void}) {
       const current=(await read.json()).workout
       if (current?.id!==receipt.actualSessionId || current.status!=='completed' ||
           current.completedAt!==receipt.completedAt) throw Error()
-      setSaved(true)
+      setRetry(false)
+      setSaved({session:current.id,revision:current.revision})
     } catch {
       setRetry(true)
       setError('Save unconfirmed. Retry this same entry safely or check the calendar.')
@@ -88,11 +91,8 @@ function Entry({date,close}:{date:string;close:()=>void}) {
       setBusy(false)
     }
   }
-  if (saved) return <div role="status" className={styles.recovery}>
-    Recovery saved · {day} <a href={'/app?date='+day}>View updated calendar</a>
-  </div>
   return <form onSubmit={submit} className={styles.recovery} aria-label="Log recovery">
-    <fieldset disabled={busy || retry}>
+    {!saved && <fieldset disabled={busy || retry || fitBusy}>
       <legend>Log recovery</legend>
       <label>Date<input type="date" required min="1901-01-01" max={today} value={day} onChange={e=>{setChoices(null);setDay(e.target.value)}} /></label>
       {day>today ? <p>Choose today or an earlier date.</p> : choices===null && !error && day ? <p>Checking plans…</p> : null}
@@ -115,10 +115,14 @@ function Entry({date,close}:{date:string;close:()=>void}) {
       </select></label>
       <label>Source / class title (optional)<input name="title" maxLength={120} /></label>
       <label>Notes (optional)<textarea name="notes" maxLength={3600} /></label>
-    </fieldset>
+    </fieldset>}
+    {saved && <div role="status">Recovery saved · {day} <a href={'/app?date='+day}>View updated calendar</a></div>}
+    <RecoveryFit key={day} day={day} session={saved} locked={busy||retry} onBusy={setFitBusy}/>
+    {!saved && <>
     {error && <p role="alert">{error}</p>}
     {error && !retry && <button type="button" onClick={()=>setReload(i=>i+1)}>Refresh plans</button>}
-    <button type="submit" disabled={!choices || busy} className={styles.startWorkout}>{busy?'Saving…':retry?'Retry save':'Save recovery'}</button>
+    <button type="submit" disabled={!choices || busy || fitBusy} className={styles.startWorkout}>{busy?'Saving…':retry?'Retry save':'Save recovery'}</button>
     {retry ? <a href={'/app?date='+day}>Check calendar</a> : <button type="button" disabled={busy} onClick={close}>Cancel</button>}
+    </>}
   </form>
 }

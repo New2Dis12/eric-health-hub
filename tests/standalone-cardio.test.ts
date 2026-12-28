@@ -44,3 +44,32 @@ test('only the selected day’s standalone cardio and strength card slots are re
   assert.deepEqual(dailyCardOrder([strength]),[strength])
   assert.deepEqual(dailyCardOrder([strength,{kind:'run',prescription:null}]).map(c=>c.kind),['run','strength'])
 })
+
+import { daySections, splitExercises } from '../lib/training/day-overview'
+import type { Workout } from '../lib/training/workout-summary'
+test('mobility groups are stable across empty, rest, mobility only and completed days',()=>{
+  const card=(kind:string,id:string)=>({kind,id,prescription:null} as Workout)
+  const flow=card('mobility','plan')
+  assert.deepEqual(daySections([]),{Cardio:[],Strength:[],Other:[],Mobility:[]})
+  assert.equal(daySections([card('other','rest')]).Mobility.length,0)
+  assert.equal(daySections([flow]).Mobility[0].workout,flow)
+  const saved={...flow,id:'saved',recovery:{linked:false,title:'Yoga',minutes:20}}
+  const sections=daySections([flow,card('strength','a'),saved,card('bike','b')])
+  assert.deepEqual(sections.Mobility.map(c=>c.workout.id),['plan','saved'])
+  assert.equal(sections.Cardio[0].workout.id,'b')
+})
+test('split only dedicated work, never infer by display name or overwrite repeated blocks',()=>{
+  const move={phase:'work' as const,modality:'mobility' as const,label:'Flow',targets:[],durationSeconds:30,rpe:null}
+  const warm={...move,phase:'warmup' as const}
+  const run={...move,modality:'run' as const}
+  const segments=[run,move,{...move,phase:'recovery' as const},{...move,phase:'cooldown' as const}]
+  const base={position:1,name:'Yoga',sets:null,reps:null,restSeconds:null,target:null,notes:null,previous:null,key:'run',durationSeconds:null}
+  const rows=[{...base,warmups:[warm],intervalBlocks:[{repeat:2,segments}]},{...base,position:2,key:'yoga'},{...base,position:3}]
+  const {main,mobility}=splitExercises(rows)
+  assert.deepEqual(main.map(e=>e.position),[1,3])
+  assert.deepEqual(main[0].warmups,[warm])
+  assert.deepEqual(main[0].intervalBlocks![0].segments,[run,...segments.slice(2)])
+  assert.deepEqual(mobility.map(e=>e.position),[1,2])
+  assert.deepEqual(mobility[0].intervalBlocks,[{repeat:2,segments:[move]}])
+  assert.equal(segments.length,4)
+})

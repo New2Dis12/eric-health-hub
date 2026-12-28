@@ -70,7 +70,7 @@ One persistent, data-driven training operating system supporting **three connect
 
 ## Non-goals for initial release
 
-No second Vercel project, custom native iOS app, new Garmin connection, duplicate coaching chatbot, full offline app, proprietary overall fitness score, manual FIT uploads, ingestion of every historical record before daily use works, or automatic unapproved rewriting of an entire training block.
+No second Vercel project, custom native iOS app, new Garmin connection, duplicate coaching chatbot, full offline app, proprietary overall fitness score, manual FIT uploads outside confirmed recovery evidence (#159), ingestion of every historical record before daily use works, or automatic unapproved rewriting of an entire training block.
 
 ## MVP gate
 
@@ -108,3 +108,6 @@ Cardio prescription tables always show Time and Segment. Show a metric column on
 ### Executable work and coaching notes
 
 Publish only owner-approved executable work. Put location changes, device setup, signal acquisition and technique guidance in exercise notes. Preserve physical transitions, timed recovery and structured warmups/cooldowns with their doses. The shared writer rejects instruction-only rows for correction before publication. Older pinned instructions remain intact. Planned effort, session RPE and actual set RPE are distinct. Only confirmed test effort can qualify a prediction.
+
+### Daily overview (#158)
+Order visible groups as Cardio, Strength, any other day items, then Mobility. Keep Log recovery below the last item. Publish dedicated work as a mobility session with its own approved ID. For existing mixed plans, move work-phase mobility segments and dedicated exercise keys (mobility, yoga, stretching, hip-mobility, lower-body-mobility, upper-body-mobility, full-body-mobility) into Mobility on read. Keep the original workout as the logging destination with a single inclusive estimate. Unclassified free text stays in its original context pending explicit classification.

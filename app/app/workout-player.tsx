@@ -4,6 +4,8 @@ import { withoutRpe, hasNumericTarget, enablesColumn, steadyMetrics, formattedTa
 import { CardioPhaseTable } from "./cardio-phase-table";
 import { intent } from "@/lib/training/cardio/context";
 import { standaloneCardio } from "@/lib/training/standalone-cardio";
+import { RecoveryFit } from "./recovery-fit";
+import { localTrainingDate } from "@/lib/training/context-models";
 import { WorkoutSourceResults } from "./workout-source-results";
 import { type CSSProperties, createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import type { WorkoutSession } from "@/lib/training/session";
@@ -1154,6 +1156,8 @@ export function WorkoutPlayer({
           <h3>{currentData.recovery.title}</h3>
           <p>Manual recovery · {currentData.recovery.minutes} min · Session RPE {currentData.sessionRpe}</p>
           <p>{new Date(workout.startedAt).toLocaleString()}</p>
+          <RecoveryFit key={workout.id} day={localTrainingDate(new Date(workout.startedAt),Intl.DateTimeFormat().resolvedOptions().timeZone)}
+            session={{session:workout.id,revision:currentData.sessionRevision}} result={currentData.sourceResult}/>
           {currentData.notes && <p style={{whiteSpace:"pre-wrap"}}>{currentData.notes}</p>}
         </article>
       ) : !workout.snapshot ? (

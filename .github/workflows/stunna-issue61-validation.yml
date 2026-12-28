@@ -39,7 +39,9 @@ on:
       - work/issue-154
       - work/issue-147
       - work/issue-150
+      - work/issue-159
       - work/issue-152
+      - work/issue-158
       - work/issue-155
 
 permissions:
