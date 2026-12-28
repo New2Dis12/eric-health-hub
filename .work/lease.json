@@ -4,10 +4,10 @@
   "spec": "5aff33e12701aeac4d5b380d05c94376b53d6ae79bde663af8e26557a6f01c89",
   "epoch": 2,
   "attempts": 1,
-  "state": "in-progress",
-  "heartbeat": "2026-12-28T05:28:59.000Z",
-  "expires": "2026-12-28T06:23:59.000Z",
-  "checkpoint": "Reserve correction 1 for recovery reporting and mobile validation (#154)",
+  "state": "review",
+  "heartbeat": "2026-12-28T05:30:18.000Z",
+  "expires": "2026-12-28T06:25:18.000Z",
+  "checkpoint": "Keep separate recovery out of prescribed counts and fix mobile test initialization (#154)",
   "corrections": [
     {
       "attempt": 1,

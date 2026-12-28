@@ -591,6 +591,26 @@ test('weekly titles and scheduling estimates require a comparable workout identi
     assert.equal(estimateDuration(target,[{...rows[0],seconds}]),undefined)
 })
 
+test('block review preserves rest days and distinguishes extra recovery from a completed plan',async()=>{
+  const {readBlockReview}=await import('../lib/training/block-review')
+  const browser:TrainingPrincipal={...owner,source:'browser'}
+  const {rows:[a]}=await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[subject])
+  const block=randomUUID(), planned=randomUUID()
+  const strategy={startsOn:'2025-05-04',endsOn:'2025-05-10',status:'active',plan:{title:'Test'}}
+  await db.query("INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES($1,$2,'Test','Dates',$3,$4,'manual')",[block,a.id,strategy.startsOn,strategy.endsOn])
+  await db.query("INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason) VALUES($1,$2,1,$3,'Test')",[a.id,block,JSON.stringify({strategy,action:'open'})])
+  await db.query(`INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,planned_on,time_zone,kind,purpose,source) VALUES
+    ($1,$2,$3,'2025-05-05','UTC','other','Rest day','manual'),
+    ($4,$2,$3,'2025-05-06','UTC','mobility','Stretch','manual')`,[randomUUID(),a.id,block,planned])
+  for(const date of ['2025-05-05','2025-05-06']){
+    await service.write(browser,request({operation:'log_recovery',date,timeZone:'UTC',startedAt:date+'T16:00:00Z',
+      minutes:15,activity:'Stretching',sessionRpe:2,plan:date==='2025-05-05'?null:{id:planned,revision:0}}))
+    const week=(await readBlockReview(owner,block,()=>database,()=>new Date('2025-05-08T14:00Z')))!.detail!.weeks[0]
+    assert.deepEqual(week.rest,['2025-05-05'])
+    assert.deepEqual(week.counts.get('mobility'),{planned:1,completed:date==='2025-05-05'?0:1,future:0,extra:1})
+  }
+})
+
 test('owner manual recovery is atomic, local-date based and independently readable',async()=>{
   const date='2025-07-05'
   const browser:TrainingPrincipal={...owner,source:'browser'}

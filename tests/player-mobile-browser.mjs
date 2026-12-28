@@ -664,7 +664,7 @@ try {
     }
     throw Error("Timed out waiting for "+expression);
   }
-  const click=async(label)=>{const expression="Array.from(document.querySelectorAll('button')).find(b=>b.checkVisibility() && !b.disabled && b.textContent.trim()==="+JSON.stringify(label)+")";await until("!!("+expression+")");await evaluate("("+expression+").click()")};
+  async function click(label){const expression="Array.from(document.querySelectorAll('button')).find(b=>b.checkVisibility() && !b.disabled && b.textContent.trim()==="+JSON.stringify(label)+")";await until("!!("+expression+")");await evaluate("("+expression+").click()")}
   async function edit(selector,value) {
     await evaluate("(()=>{const el=document.querySelector("+JSON.stringify(selector)+");Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el),'value').set.call(el,"+JSON.stringify(value)+");el.dispatchEvent(new Event('input',{bubbles:true}));})()");
   }
