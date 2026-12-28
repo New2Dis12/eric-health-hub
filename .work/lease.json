@@ -1,12 +1,12 @@
 {
-  "issue": 150,
-  "owner": "codex-14572946-2d5d-4b54-b514-7a0284caefe1",
-  "spec": "7deeeed4e14ad26f1d7325cbf6ba2e0d639923280fe541eea36c8b9ccd0471fb",
+  "issue": 152,
+  "owner": "codex-f2481710-a6bd-4368-bc70-ac428d9e0c12",
   "epoch": 1,
   "attempts": 0,
-  "state": "review",
-  "heartbeat": "2026-12-27T19:02:45.239Z",
-  "expires": "2026-12-27T19:57:45.239Z",
-  "checkpoint": "Add current and previous training block reviews to Performance (#150)",
-  "corrections": []
+  "spec": "01f83efb61e7c02ef34133d413126bf3a376c67dcd46f37dbf4c30a31bbae776",
+  "corrections": [],
+  "state": "in-progress",
+  "heartbeat": "2026-12-28T00:20:05.807Z",
+  "expires": "2026-12-28T01:15:05.807Z",
+  "checkpoint": "Reserve #152 and disable branch deployments"
 }
