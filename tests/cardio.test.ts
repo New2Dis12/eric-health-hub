@@ -463,6 +463,7 @@ test('completed manual actuals retain numeric occurrence identity and precedence
   const session = {
     id: 'run',
     at: new Date(start),
+    report_day: new Date(start + 86400000).toISOString().slice(0, 10),
     kind: 'run',
     status: 'completed',
     entries: [actual] as unknown[],
@@ -491,6 +492,7 @@ test('completed manual actuals retain numeric occurrence identity and precedence
       () => new Date(start + 86400000),
     )
   const manual = await read()
+  assert.equal(manual.trends[0].points[0].date, session.report_day)
   assert.deepEqual(
     manual.trends.map((t) => t.points[0].value),
     [5000, 1200, 5000 / 1200],

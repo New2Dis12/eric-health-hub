@@ -5,8 +5,8 @@
   "attempts": 0,
   "spec": "01f83efb61e7c02ef34133d413126bf3a376c67dcd46f37dbf4c30a31bbae776",
   "corrections": [],
-  "state": "in-progress",
-  "heartbeat": "2026-12-28T00:20:05.807Z",
-  "expires": "2026-12-28T01:15:05.807Z",
-  "checkpoint": "Reserve #152 and disable branch deployments"
+  "state": "review",
+  "heartbeat": "2026-12-28T00:23:29.549Z",
+  "expires": "2026-12-28T01:18:29.549Z",
+  "checkpoint": "Report prescribed workouts on their scheduled day and preserve reviewed overrides (#152)"
 }
