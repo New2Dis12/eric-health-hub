@@ -1,12 +1,12 @@
 {
-  "issue": 159,
-  "owner": "codex-bcc6649f-4f01-49b7-971e-b6bfbc6c82ce",
-  "spec": "d401d6d297c2fb87a594d3337728852d9897b309f73731bc8694041a282bd1b2",
+  "issue": 162,
+  "owner": "codex-280fb6ef-9086-4f4e-870d-cbba6e9eed18",
+  "spec": "10c5a8055f902b9eadc0b9a782b5e68b4759ee0e655752139cb594c916af7019",
   "epoch": 1,
   "attempts": 0,
   "corrections": [],
-  "state": "review",
-  "heartbeat": "2026-12-28T13:45:29.000Z",
-  "expires": "2026-12-28T14:40:29.000Z",
-  "checkpoint": "Confirm synced or local FIT evidence against completed recovery sessions (#159)"
+  "state": "in-progress",
+  "heartbeat": "2026-12-28T14:19:16.000Z",
+  "expires": "2026-12-28T15:14:16.000Z",
+  "checkpoint": "Claim #162 for recovery paired selection and timing"
 }
