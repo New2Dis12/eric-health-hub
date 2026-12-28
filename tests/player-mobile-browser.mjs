@@ -467,6 +467,15 @@ try {
     assert.ok(await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent==='+ Log recovery').getBoundingClientRect().top>=document.querySelector('section[aria-label=Mobility]').getBoundingClientRect().bottom"))
     await click('+ Log recovery')
     await until("!!document.querySelector('select[name=plan]')")
+    if(width===390){
+      await click('Add FIT recording (optional)')
+      await click('Find synced recordings')
+      await click('Garmin · Previous day ·')
+      await until("document.body.innerText.includes('Use recording date and time')")
+      assert.equal(await evaluate("document.querySelector('input[type=date]').value"),'2026-11-10')
+      await evaluate("Array.from(document.querySelectorAll('button')).find(b=>b.textContent.startsWith('Use recording date')).click()")
+      await until("document.querySelector('input[type=date]').value==='2026-11-09' && document.querySelector('input[name=start]').value==='23:55'")
+    }
     await click('Cancel')
     await until("!document.querySelector('form')")
     await click('+ Log recovery')
@@ -487,12 +496,26 @@ try {
       await click('Add FIT recording (optional)')
       if(width===390){
         await click('Find synced recordings')
+        await click('Garmin · Synthetic watch ·')
+        await until("document.body.innerText.includes('100 bpm')")
+        await edit('input[name=start]','08:02')
         await click('Peloton · Synthetic flow ·')
       }else{
         await evaluate(`(()=>{const el=document.querySelector('input[type=file]'), d=new DataTransfer()
           d.items.add(new File(['synthetic'],'synthetic.fit'));el.files=d.files;el.dispatchEvent(new Event('change',{bubbles:true}))})()`)
       }
       await until("document.body.innerText.includes('Save recovery first')")
+      if(width===402){
+        await click('Find synced recordings')
+        await click('Garmin · Synthetic watch ·')
+        await until("document.body.innerText.includes('100 bpm')")
+        await click('Remove Garmin')
+        await until("!document.body.innerText.includes('100 bpm')")
+        await click('Garmin · Synthetic watch ·')
+      }
+      if(width!==375)await until("document.body.innerText.includes('both recordings')")
+      assert.deepEqual(await evaluate("[document.querySelector('input[name=start]').value,document.querySelector('input[name=minutes]').value]"),
+        [width===390?'08:02':width===402?'08:01':'08:00','20'])
       assert.ok(await evaluate('document.documentElement.scrollWidth<=innerWidth'))
       if(width===402)await captureOverview('fit-confirmation')
     }
@@ -501,10 +524,10 @@ try {
     await until("document.body.textContent.includes('Recovery saved')")
     assert.equal(await evaluate("document.querySelector('div[role=status] a').getAttribute('href')"),'/app?date=2026-11-10')
     if(width!==430){
-      await click('Confirm attachment')
+      await click(width===375?'Confirm attachment':'Confirm both recordings')
       await until("document.body.innerText.includes('Recovery saved.')")
       await click('Confirm attachment')
-      await until("document.body.innerText.includes('Attached')")
+      await until("document.body.innerText.split('Attached').length==="+(width===375?2:3))
     }
     console.log(JSON.stringify({width,recovery:true,replayed:true}))
   }

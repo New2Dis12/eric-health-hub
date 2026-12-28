@@ -257,20 +257,28 @@ function weeklyFixture(published:boolean): TrainingContext {
 if(query.has('calendar'))globalThis.fetch=async()=>Response.json({workout:null})
 if(query.has('recovery')){
   let pending:string|undefined,attachment:string|undefined
+  const linked=new Set<string>()
   globalThis.fetch=async(url,init)=>{
     if(String(url).includes('/recovery/fit')){
       const command=JSON.parse(String(init?.body))
-      if(command.action==='list')return Response.json({choices:[{id:47,name:'Synthetic flow',origin:'peloton_import'}]})
-      if(command.action==='preview')return Response.json({provider:command.source.file?'fit_upload':'garmin',id:'47',sport:'yoga',
-        origin:'peloton_import',hash:'test',start:'2026-11-10T08:00:00Z',seconds:1200})
-      if(command.session!=='saved'||command.revision!==1||command.confirmedHash!=='test'||!command.idempotencyKey||
-        (attachment&&attachment!==init?.body))return new Response('',{status:400})
-      if(!attachment){attachment=String(init?.body);throw Error('Synthetic lost recording response')}
-      return Response.json({evidenceId:'file'})
+      if(command.action==='list')return Response.json({choices:[{id:47,name:'Synthetic flow',origin:'peloton_import'},{id:48,name:'Synthetic watch',origin:'garmin_device'},{id:49,name:'Previous day',origin:'garmin_device'}]})
+      const watch=command.source.activityId===48
+      const hash=watch?'watch':'class'
+      if(command.action==='preview')return Response.json({provider:command.source.file?'fit_upload':'garmin',id:watch?'48':'47',sport:'yoga',
+        origin:watch?'garmin_device':'peloton_import',hash,start:command.source.activityId===49?new Date('2026-11-09T23:55').toISOString():new Date('2026-11-10T'+(watch?'08:01':'08:00')).toISOString(),
+        seconds:1200,avgHeartRate:watch?100:null})
+      if(command.session!=='saved'||command.revision!==1||command.confirmedHash!==hash||!command.idempotencyKey)
+        return new Response('',{status:400})
+      if(linked.has(hash)&&attachment!==init?.body)throw Error('Changed retry key')
+      linked.add(hash)
+      if(!attachment && (innerWidth===375||linked.size===2)){
+        attachment=String(init?.body);throw Error('Synthetic lost recording response')
+      }
+      return Response.json({evidenceId:hash})
     }
-    if(String(url).includes('/results?session=saved'))return Response.json({sessionId:'saved',sourceResult:{evidence:[{
-      id:'file',evidence:{summary:[],contentSha256:'test',provider:'garmin',startUtc:'2026-11-10T08:00:00Z'}
-    }]}})
+    if(String(url).includes('/results?session=saved'))return Response.json({sessionId:'saved',sourceResult:{evidence:[...linked].map(hash=>({
+      id:hash,evidence:{summary:[],contentSha256:hash,provider:'garmin',startUtc:'2026-11-10T08:00:00Z'}
+    }))}})
     if(String(url).includes('/recovery?')) return Response.json({date:'2026-11-10',plans:[
       {id:'first',revision:1,title:'Synthetic morning flow'},
       {id:'second',revision:0,title:'Synthetic second session with a long activity description on a small screen'},

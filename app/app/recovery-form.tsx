@@ -16,11 +16,27 @@ function Entry({date,close}:{date:string;close:()=>void}) {
   const timeZone=Intl.DateTimeFormat().resolvedOptions().timeZone
   const today=localTrainingDate(new Date(),timeZone)
   const [day,setDay]=useState(date)
+  const [picker,setPicker]=useState(0)
   const [choices,setChoices]=useState<Option[]|null>(null)
   const [error,setError]=useState('')
   const [busy,setBusy]=useState(false)
   const [retry,setRetry]=useState(false)
   const [saved,setSaved]=useState<{session:string;revision:number}>()
+  const startRef=useRef<HTMLInputElement>(null)
+  const minutesRef=useRef<HTMLInputElement>(null)
+  const edited=useRef({start:false,minutes:false})
+  function fill(instant?:string,seconds?:number,explicit=false) {
+    if(saved || !startRef.current || !minutesRef.current)return
+    const when=instant?new Date(instant):null
+    const target=when?localTrainingDate(when,timeZone):day
+    if(target!==day){
+      if(!explicit)return
+      setChoices(null)
+      setDay(target)
+    }
+    if(explicit || !edited.current.start)startRef.current.value=when?when.toTimeString().slice(0,5):''
+    if(explicit || !edited.current.minutes)minutesRef.current.value=seconds?String(Math.max(1,Math.round(seconds/60))):''
+  }
   const [fitBusy,setFitBusy]=useState(false)
   const [reload,setReload]=useState(0)
   const pending=useRef<string|null>(null)
@@ -94,7 +110,7 @@ function Entry({date,close}:{date:string;close:()=>void}) {
   return <form onSubmit={submit} className={styles.recovery} aria-label="Log recovery">
     {!saved && <fieldset disabled={busy || retry || fitBusy}>
       <legend>Log recovery</legend>
-      <label>Date<input type="date" required min="1901-01-01" max={today} value={day} onChange={e=>{setChoices(null);setDay(e.target.value)}} /></label>
+      <label>Date<input type="date" required min="1901-01-01" max={today} value={day} onChange={e=>{setChoices(null);setPicker(n=>n+1);fill();setDay(e.target.value)}} /></label>
       {day>today ? <p>Choose today or an earlier date.</p> : choices===null && !error && day ? <p>Checking plans…</p> : null}
       {!!choices?.length && <label>Link to a mobility workout?
         <select key={day} name="plan" required defaultValue="">
@@ -107,8 +123,8 @@ function Entry({date,close}:{date:string;close:()=>void}) {
         <option value="" disabled>Select activity</option>
         {['Yoga','Mobility','Stretching','Other recovery'].map(a=><option key={a}>{a}</option>)}
       </select></label>
-      <label>Start time · {timeZone}<input type="time" name="start" required /></label>
-      <label>Minutes<input type="number" inputMode="numeric" required name="minutes" min="1" max="1440" /></label>
+      <label>Start time · {timeZone}<input type="time" name="start" ref={startRef} onInput={()=>{edited.current.start=true}} required /></label>
+      <label>Minutes<input type="number" inputMode="numeric" required name="minutes" ref={minutesRef} onInput={()=>{edited.current.minutes=true}} min="1" max="1440" /></label>
       <label>Session RPE<select required name="effort" defaultValue="">
         <option value="" disabled>Select effort</option>
         {Array.from({length:21},(_,i)=><option key={i}>{i/2}</option>)}
@@ -117,7 +133,7 @@ function Entry({date,close}:{date:string;close:()=>void}) {
       <label>Notes (optional)<textarea name="notes" maxLength={3600} /></label>
     </fieldset>}
     {saved && <div role="status">Recovery saved · {day} <a href={'/app?date='+day}>View updated calendar</a></div>}
-    <RecoveryFit key={day} day={day} session={saved} locked={busy||retry} onBusy={setFitBusy}/>
+    <RecoveryFit key={picker} onTiming={fill} day={day} session={saved} locked={busy||retry} onBusy={setFitBusy}/>
     {!saved && <>
     {error && <p role="alert">{error}</p>}
     {error && !retry && <button type="button" onClick={()=>setReload(i=>i+1)}>Refresh plans</button>}

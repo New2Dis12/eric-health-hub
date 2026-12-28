@@ -7,6 +7,7 @@ import { ApiError } from '../private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { getTrainingDatabase } from './database'
 import { historicalStatus, recoveryReceipt } from './effective-history'
+import { comparisonWindow } from './paired-evidence'
 import { candidatesFrom, normalizeGarminFit, origin } from './garmin-evidence'
 import { assertSourceAccess, readSourceResult } from './source-evidence'
 import { moveTrainingDate } from './context-models'
@@ -51,20 +52,32 @@ export async function recoveryFit(principal:TrainingPrincipal,raw:unknown,databa
   const cmd=parsed.data
   async function nearby(date:string){
     assertSourceAccess(principal,'training.read')
-    const page=await list(20,{startDate:moveTrainingDate(date,-1),endDate:moveTrainingDate(date,1)})
-    if(!page || typeof page!=='object'||!('activities' in page)||!Array.isArray(page.activities))throw new ApiError(503,'Synced recordings unavailable')
-    const rows=page.activities.filter((row:{activityType?:{typeKey?:string}})=>
-      ['yoga','mobility','stretching','flexibility_training','pilates','breathwork','meditation','other','fitness_equipment','training','mind_and_body'].includes(row?.activityType?.typeKey??''))
-    const day=new Date(date+'T12:00Z')
-    return candidatesFrom(rows,[],new Date(+day-43200000),new Date(+day+43200000),new Set())
+    const day=Date.parse(date+'T00:00Z')
+    const rows=new Map<number,ReturnType<typeof candidatesFrom>[number]>()
+    let offset=0
+    for(let pageIndex=0;pageIndex<3;pageIndex++){
+      const page=await list(20,{startDate:moveTrainingDate(date,-1),endDate:moveTrainingDate(date,1),offset})
+      if(!page || typeof page!=='object'||!('activities' in page)||!Array.isArray(page.activities)||page.activities.length>20)
+        throw new ApiError(503,'Synced recordings unavailable')
+      // List sport hints vary by device. Validate the actual FIT sport at preview and again at confirmation.
+      for(const row of page.activities){
+        const c=candidatesFrom([row],[],new Date(day),new Date(day+86400000),new Set())[0]
+        if(c && !c.modality && !rows.has(c.activityId))rows.set(c.activityId,c)
+      }
+      if(!('nextOffset' in page)||page.nextOffset==null)return {rows,truncated:false}
+      if(page.nextOffset!==offset+20)throw new ApiError(503,'Invalid recording page')
+      offset+=20
+    }
+    return {rows,truncated:true}
   }
   if(cmd.action==='list'){
-    return {choices:(await nearby(cmd.date)).map(c=>({
+    const {rows,truncated}=await nearby(cmd.date)
+    return {truncated,choices:[...rows.values()].map(c=>({
       id:c.activityId,name:c.name,start:c.startUtc,seconds:c.durationSeconds,origin:origin(c.manufacturer??null)
     }))}
   }
   const src=cmd.source
-  const candidate='activityId' in src?(await nearby(src.date)).find(c=>c.activityId===src.activityId):undefined
+  const candidate='activityId' in src?(await nearby(src.date)).rows.get(src.activityId):undefined
   if('activityId' in src && !candidate)throw new ApiError(409,'Choose a recording from the nearby activity list.')
   const fit='file' in src?localFit(src.file):await download(src.activityId,30,120,0,0,20,true)
   if(!fit.available || !fit.activityFile || fit.fitSessionCount!==1 || !fit.nativeSummary?.startTimestampUtc)throw unsupported()
@@ -80,10 +93,18 @@ export async function recoveryFit(principal:TrainingPrincipal,raw:unknown,databa
     e.match.confirmedActivityId=e.sourceId
   }
   const {start,end}=windowFor(e)
-  if(!e.endUtc || !Number.isFinite(Date.parse(e.endUtc)) || Math.abs(Date.parse(e.endUtc)-end)>60000 || end>Date.now()+60000)throw unsupported()
+  const nativeEnd=Date.parse(e.endUtc??'')
+  const window=comparisonWindow(e)
+  if(!window || end>Date.now()+60000 || nativeEnd>Date.now()+60000 ||
+      (Math.abs(nativeEnd-end)>60000 && window.end!==end))
+    throw new ApiError(422,'FIT duration conflicts with the recording timestamps. Check the activity or log manually.')
   if(e.recordBounds && (Date.parse(e.recordBounds.firstUtc)<start-60000 || Date.parse(e.recordBounds.lastUtc)>end+60000))
     throw unsupported()
-  const preview={provider:e.provider,id:e.sourceId,origin:e.recording?.origin,hash:e.contentSha256,
+  const hrIndex=e.sensors.columns.indexOf('heartRateBpm')
+  const avg=e.summary.find(m=>m.field==='avgHeartRateBpm')?.value
+  const measurements=e.summary.filter(m=>m.value!=null && m.value>0 && !['timerSeconds','elapsedSeconds'].includes(m.field)).map(m=>m.field)
+  const hasHeartRate=!!avg||e.sensors.samples.some(row=>Number(row[hrIndex])>0)
+  const preview={avgHeartRate:avg,hasHeartRate,measurements,provider:e.provider,id:e.sourceId,origin:e.recording?.origin,hash:e.contentSha256,
     start:e.startUtc,seconds:(end-start)/1000,sport:subSport==='generic'?sport:subSport??sport}
   if(cmd.action==='preview')return preview
   if(cmd.confirmedHash!==e.contentSha256)throw new ApiError(409,'The FIT recording changed. Review it again.')
