@@ -1,21 +1,12 @@
 {
-  "issue": 154,
-  "owner": "codex-3293aab5-9d64-4b66-812e-c96891f4a85f",
-  "spec": "5aff33e12701aeac4d5b380d05c94376b53d6ae79bde663af8e26557a6f01c89",
-  "epoch": 2,
-  "attempts": 1,
-  "state": "review",
-  "heartbeat": "2026-12-28T05:30:18.000Z",
-  "expires": "2026-12-28T06:25:18.000Z",
-  "checkpoint": "Keep separate recovery out of prescribed counts and fix mobile test initialization (#154)",
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "fca41a3285139a1b20b689fe4f440a02a61765c8",
-      "findings": [
-        "unplanned-recovery-counted-as-prescribed",
-        "mobile-click-before-initialization"
-      ]
-    }
-  ]
+  "issue": 158,
+  "owner": "codex-bcc6649f-4f01-49b7-971e-b6bfbc6c82ce",
+  "spec": "d7d8a7249eff3e007ccd754ec25e18cf15bda19c41a3d2d62ef6001ab1a3528e",
+  "epoch": 1,
+  "attempts": 0,
+  "corrections": [],
+  "state": "in-progress",
+  "heartbeat": "2026-12-28T13:36:19.000Z",
+  "expires": "2026-12-28T14:31:19.000Z",
+  "checkpoint": "Claim #158 for grouped daily overview and recovery placement"
 }
