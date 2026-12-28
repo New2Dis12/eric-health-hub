@@ -1,3 +1,4 @@
+import { recoveryReceipt, type RecoveryReceipt } from './effective-history'
 import { legacyOverview } from './legacy-overview'
 import { estimateDuration, weekLabel } from './planning'
 import { planningHistory } from './planning-history'
@@ -13,6 +14,9 @@ import {
 } from './context-models'
 
 type ScheduleRow = {
+  recovery: RecoveryReceipt|null
+  actual_id: string|null
+  plan_source: string
   id: string
   kind: string
   purpose: string
@@ -66,9 +70,11 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
         GROUP BY 1`, weekParams) : { rows: [] }
       const calendar = dates.map(day => ({ date: day, workoutCount: days.find(row => row.day === day)?.count ?? 0 }))
       const { rows } = athlete ? await tx.query<ScheduleRow>(`
-        SELECT p.id, p.kind, p.purpose, p.scheduled_at, p.planned_on::text AS planned_on, b.title AS block_title, b.goal AS block_goal,
+        SELECT p.id, p.kind, p.purpose, p.source AS plan_source,a.id AS actual_id,
+          CASE WHEN a.id IS NOT NULL THEN ${recoveryReceipt} END AS recovery, p.scheduled_at, p.planned_on::text AS planned_on, b.title AS block_title, b.goal AS block_goal,
           r.revision, r.title, r.overview, r.exercises, r.change_reason, r.approved_at, r.source, r.approval_note, m.context AS methodology, m.revision AS methodology_revision
         FROM stunna.planned_sessions p
+        LEFT JOIN stunna.actual_sessions a ON a.athlete_id=p.athlete_id AND a.planned_session_id=p.id AND p.kind='mobility'
         JOIN stunna.training_blocks b ON b.athlete_id=p.athlete_id AND b.id=p.block_id
         LEFT JOIN LATERAL (
           SELECT revision, title, overview, exercises, change_reason, approved_at, source, approval_note
@@ -181,6 +187,8 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
         const estimate = title && !summaries[index]?.expectedDurationMinutes
           ? estimateDuration({kind:row.kind,title,block:row.block_title},history) : undefined
         return {
+          ...(row.recovery && {recovery:row.recovery}),
+          ...(row.kind==='mobility' && row.plan_source==='manual' && !row.actual_id && {canLogRecovery:true}),
           ...(intent && {intent}),
           ...(estimate && {estimate}),
           id: row.id,

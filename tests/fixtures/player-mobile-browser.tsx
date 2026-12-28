@@ -254,6 +254,24 @@ function weeklyFixture(published:boolean): TrainingContext {
   }
 }
 if(query.has('calendar'))globalThis.fetch=async()=>Response.json({workout:null})
+if(query.has('recovery')){
+  let pending:string|undefined
+  globalThis.fetch=async(url,init)=>{
+    if(String(url).includes('/recovery?')) return Response.json({date:'2026-11-10',plans:[
+      {id:'first',revision:1,title:'Synthetic morning flow'},
+      {id:'second',revision:0,title:'Synthetic second session with a long activity description on a small screen'},
+    ]})
+    if(init?.method==='POST'){
+      const body=String(init.body), command=JSON.parse(body)
+      if(command.plan?.id!=='second' || command.minutes!==20 || command.sessionRpe!==1.5 ||
+        command.activity!=='Yoga' || !command.idempotencyKey || pending && body!==pending) return new Response('',{status:400})
+      if(!pending){pending=body;throw Error('Synthetic lost response')}
+      return Response.json({plannedSessionId:'second',actualSessionId:'saved',completedAt:'2026-11-10T08:20:00Z',recovery:{minutes:20}})
+    }
+    return Response.json({workout:pending && String(url).endsWith('workout=second') ?
+      {id:'saved',status:'completed',completedAt:'2026-11-10T08:20:00Z'}:null})
+  }
+}
 if(query.has('effort'))globalThis.fetch=async(url)=>Response.json(String(url).includes('/sources')?
   {sessionRevision:1,evidenceRevision:0,status:'needs_confirmation',candidates:[{activityId:910,name:'Morning run',modality:'run',
     origin:'garmin_device',startUtc:'2026-11-10T12:00:00Z',durationSeconds:1800,distanceMeters:null,compatible:true,linked:false}]}:

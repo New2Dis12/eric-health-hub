@@ -1,3 +1,4 @@
+import { recoveryReceipt, type RecoveryReceipt } from './effective-history'
 import {measurementPoint} from './canonical'
 import {eventJoin,reportingDay,performed,modality,measurementReview,normalizedMeasurement,reviewedSets} from './effective-history'
 import 'server-only'
@@ -45,6 +46,7 @@ type BenchmarkRow = {
   comparison_context: string; source_reference: string | null
 }
 type WorkoutRow = {
+  recovery?:RecoveryReceipt
   report_day:string; original_at:Date; original_kind:string; event?:Record<string,unknown>
   id: string; started_at: Date | string; completed_at: Date | string | null
   status: string; notes: string | null; rpe: number | null; source: string
@@ -250,7 +252,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
       }
       if (filters.category === 'all' || filters.category === 'workouts') {
         const { rows } = await tx.query<WorkoutRow>([
-          `SELECT a.id,${reportingDay('$4')}::text AS report_day,${performed} AS started_at,a.started_at AS original_at,p.kind AS original_kind,correction.event,a.completed_at,${historicalStatus} AS status,a.notes,a.rpe,a.source,${modality} AS kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned`,
+          `SELECT a.id, ${recoveryReceipt} AS recovery,${reportingDay('$4')}::text AS report_day,${performed} AS started_at,a.started_at AS original_at,p.kind AS original_kind,correction.event,a.completed_at,${historicalStatus} AS status,a.notes,a.rpe,a.source,${modality} AS kind,p.purpose,p.source AS plan_source,p.id AS plan_id,a.prescription_revision IS NOT NULL AS pinned`,
           'FROM stunna.actual_sessions a JOIN stunna.planned_sessions p',
           `ON p.id=a.planned_session_id AND p.athlete_id=a.athlete_id ${eventJoin}`,
           'WHERE a.athlete_id=$1',
@@ -263,7 +265,7 @@ export function createTrainingHistoryReader(database: () => TrainingDatabase = g
           id: r.id, category: 'workout', date: r.report_day,
           timestamp: instant(r.started_at), label: r.kind, ...workoutProvenance({...r,started_at:r.original_at??r.started_at}),
           ...(r.event?.anchor==='chicago-noon'?{timePrecision:'standardized_noon' as const}:r.event?.anchor==='recorded'?{timePrecision:'recorded' as const}:{}),
-          details: { originalStartedAt:instant(r.original_at??r.started_at),originalKind:r.original_kind,eventCorrection:r.event,actualSource:r.source, planSource:r.plan_source, plannedSessionId:r.plan_id, status: r.status, purpose: r.purpose, notes: r.notes, rpe: r.rpe,
+          details: { ...(r.recovery && {recovery:r.recovery}),originalStartedAt:instant(r.original_at??r.started_at),originalKind:r.original_kind,eventCorrection:r.event,actualSource:r.source, planSource:r.plan_source, plannedSessionId:r.plan_id, status: r.status, purpose: r.purpose, notes: r.notes, rpe: r.rpe,
             completedAt: r.completed_at ? instant(r.completed_at) : null,
             resultsTool: 'get_saved_workout_results', sessionId: r.id },
         })

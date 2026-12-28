@@ -1149,7 +1149,14 @@ export function WorkoutPlayer({
           <button type="button" disabled={busy || batchBusy} onClick={retryRead}>Retry read</button>
         </div>
       )}
-      {!workout.snapshot ? (
+      {currentData?.recovery ? (
+        <article className={styles.player}>
+          <h3>{currentData.recovery.title}</h3>
+          <p>Manual recovery · {currentData.recovery.minutes} min · Session RPE {currentData.sessionRpe}</p>
+          <p>{new Date(workout.startedAt).toLocaleString()}</p>
+          {currentData.notes && <p style={{whiteSpace:"pre-wrap"}}>{currentData.notes}</p>}
+        </article>
+      ) : !workout.snapshot ? (
         <p>Legacy session — read only. No prescription available.</p>
       ) : currentData ? (
         <Drafts.Provider value={drafts.current}><PlayerView

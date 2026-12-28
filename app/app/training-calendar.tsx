@@ -1,3 +1,4 @@
+import { RecoveryForm } from './recovery-form'
 import type { TrainingContext } from '@/lib/training/context'
 import { cardTitle } from '@/lib/training/planning'
 import { standaloneCardio, dailyCardOrder } from '@/lib/training/standalone-cardio'
@@ -89,6 +90,16 @@ function PrescriptionDetails({ workout, showPrevious }: { workout: Workout; show
 }
 
 function WorkoutOverview({ workout, showPrevious, week }: { week?:string|null; workout: Workout; showPrevious: boolean }) {
+  if (workout.recovery) return <section data-workout-overview>
+    <article className={styles.workout}>
+      <div className={styles.workoutHeader}>
+        <p className={styles.eyebrow}>Manual recovery · Completed</p>
+        <h2>{workout.recovery.title}</h2>
+        <p>{workout.recovery.minutes} min{workout.recovery.linked && ' · Linked to '+(workout.prescription?.title ?? workout.purpose)}</p>
+        <a className={styles.button} href={dateLink(workout.trainingDate)+'&player='+workout.id}>View recovery</a>
+      </div>
+    </article>
+  </section>
   const prescription = workout.prescription
   const intent = overviewFields(workout)
   const samples = prescription?.overview?.expectedDurationMinutes ? undefined : workout.estimate?.samples
@@ -192,7 +203,10 @@ export function TrainingCalendar({context}:{context:TrainingContext}) {
           <ul>{methodology.progressionRules.map((rule, i) => <li key={i}>{rule}</li>)}</ul>
           <ol>{methodology.weeklyStructure.map((day, i) => <li key={i}>Day {day.weekday} · {day.slots.join(' → ')}</li>)}</ol>
         </details>}
+        <RecoveryForm key={context.date} date={context.date} />
         <div className={styles.schedule}>
+          {slots?.length && workouts.length>0 && workouts.every(w=>w.recovery && !w.recovery.linked)
+            ? <section className={styles.empty}><h2>Weekly intent</h2><p>{slots.join(' · ')}</p></section> : null}
           {workouts.length
             ? dailyCardOrder(workouts).map(workout => <WorkoutOverview key={workout.id} week={week?.label} workout={workout} showPrevious={context.preferences.showPrevious} />)
             : slots?.length ? <section className={styles.empty}><h2>Weekly intent</h2><p>{slots.join(' · ')}</p></section>
