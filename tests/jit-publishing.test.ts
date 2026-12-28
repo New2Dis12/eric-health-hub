@@ -664,3 +664,30 @@ test('MCP superset positions are explicit, disjoint and scoped to the pinned wor
     [[ids[0],1,4],[ids[1],1,8],[ids[2],1,6]])
   assert.deepEqual((await service.workout(owner,id))?.snapshot,pinned)
 })
+
+test('dedicated mobility publishes and completes independently of same-day main sessions',async()=>{
+  const date='2027-08-02'
+  const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
+  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-08-01',
+    timeZone:'UTC',title:'Synthetic recovery week',focus:'Independent sessions',
+    days:['strength','mobility','run'].map(kind=>({date,kind,purpose:'Synthetic '+kind}))}))
+  const ids=week.plannedSessionIds!
+  assert.equal(new Set(ids).size,3)
+  const recovery=[{key:'floor-flow',name:'Floor flow',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}]
+  const sessions=[]
+  for(const [i,exercises] of [strength,recovery,run].entries()){
+    const plannedSessionId=ids[i]
+    assert.equal(await svc.workout(owner,plannedSessionId),null)
+    await svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,expectedPrescriptionRevision:0,
+      title:'Synthetic workout '+i,overview:null,exercises,approvalNote:'Synthetic approved independent session'}))
+    sessions.push((await svc.write(owner,request({operation:'start_workout',plannedSessionId,
+      expectedPrescriptionRevision:1,expectedSessionRevision:0}))).workout!)
+  }
+  const entry=await svc.write(owner,request({operation:'log_workout',sessionId:sessions[1].id,
+    expectedSessionRevision:1,expectedItemRevision:0,item:{kind:'workout_note',notes:'Synthetic recovery'}}))
+  await svc.write(owner,request({operation:'complete_workout',sessionId:sessions[1].id,sessionRpe:2,expectedSessionRevision:entry.sessionRevision}))
+  for(const i of [0,2]) assert.deepEqual(await svc.workout(owner,ids[i]),sessions[i])
+  assert.equal((await svc.results(owner,sessions[1].id)).notes,'Synthetic recovery')
+  assert.equal((await svc.workout(owner,ids[1]))?.status,'completed')
+  assert.equal((await read(owner,{date})).dateOnlyWorkouts.length,3)
+})

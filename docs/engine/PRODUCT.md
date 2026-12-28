@@ -93,7 +93,9 @@ A successful minimal end-to-end demo:
 
 ## Workouts on the same training day
 
-Each independent training event has its own prescription, start, elapsed time, notes, results, recordings and completion. The daily overview lists standalone cardio before strength and preserves the order within each group. Athletes can start or finish either workout first.
+Each independent training event has its own prescription, start, elapsed time, notes, results, recordings and completion. The daily overview lists standalone cardio before strength and preserves the order within each group. Athletes can start or finish either workout first. Dedicated recovery cards follow the main workouts. Completing one never requires completing another.
+
+For new weeks, plan dedicated mobility, yoga and stretching as separate mobility sessions, including on strength or cardio days. Reuse each approved plan ID for detailed publication. Exclude those exercises and minutes from the main workout. Keep integral warm-ups, cooldowns, interval recoveries and accessories with their workout. Preserve legacy sessions and clarify ambiguous intent before publication.
 
 Standalone running, cycling and rowing share a direct prescription view, one editable Workout Notes field and optional recording selection before completion. Saved exercise notes remain available as historical notes. Each sport retains its own target table. Athletes can finish before device synchronization and attach recordings later. Strength retains exercise disclosures, set logging and exercise notes.
 

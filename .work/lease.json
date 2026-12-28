@@ -1,12 +1,12 @@
 {
-  "issue": 152,
-  "owner": "codex-f2481710-a6bd-4368-bc70-ac428d9e0c12",
+  "issue": 155,
+  "owner": "codex-8232aef3-5916-4cb5-99bc-2b36acb9b00e",
+  "spec": "1697834d9a7b98a3e50bc641434e381b500cce2d3daea0a32fb3097b7ce46735",
   "epoch": 1,
   "attempts": 0,
-  "spec": "01f83efb61e7c02ef34133d413126bf3a376c67dcd46f37dbf4c30a31bbae776",
-  "corrections": [],
   "state": "review",
-  "heartbeat": "2026-12-28T00:23:29.549Z",
-  "expires": "2026-12-28T01:18:29.549Z",
-  "checkpoint": "Report prescribed workouts on their scheduled day and preserve reviewed overrides (#152)"
+  "heartbeat": "2026-12-28T04:17:12.783282+00:00",
+  "expires": "2026-12-28T05:12:12.783282+00:00",
+  "checkpoint": "Synthetic checks and independent review on PR for #155",
+  "corrections": []
 }

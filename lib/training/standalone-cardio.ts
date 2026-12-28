@@ -28,7 +28,7 @@ export function standaloneCardio(prescription:Prescription|null): Sport|null {
   return sport
 }
 
-/** Input is the selected day's cards. Unclassified cards keep their slots. */
+/** Input is the selected day's cards. Order main workouts before the stable mobility group. */
 export function dailyCardOrder<T extends {kind:string; prescription:{exercises:Prescription['exercises']}|null}>(cards:T[]):T[] {
   const cardio:T[] = [], strength:T[] = []
   const eligible = cards.map(card=>{
@@ -39,5 +39,7 @@ export function dailyCardOrder<T extends {kind:string; prescription:{exercises:P
   })
   const ordered = [...cardio,...strength]
   let index = 0
-  return cards.map((card,i)=>eligible[i] ? ordered[index++] : card)
+  const main = cards.map((card,i)=>eligible[i] ? ordered[index++] : card)
+  // Only an explicitly separate mobility session moves. Never inspect exercise text.
+  return [...main.filter(c=>c.kind!=='mobility'), ...main.filter(c=>c.kind==='mobility')]
 }
