@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { TrainingPrincipal } from '../auth'
 import { assertSourceAccess, readSourceResult } from '../source-evidence'
 import { getTrainingDatabase } from '../database'
-import { currentBenchmark, eventJoin, historicalStatus, modality, performed } from '../effective-history'
+import { currentBenchmark, eventJoin, historicalStatus, modality, performed, reportingDay } from '../effective-history'
 import { observation } from '../observation'
 import { intervalActual } from '../logging-models'
 import { localTrainingDate } from '../context-models'
@@ -18,7 +18,7 @@ import type { SourceEvidence } from '../source-evidence-models'
 type Session = {
   device?: DeviceReview
   id: string
-  at: Date
+  report_day: string
   kind: string
   status: string
   snapshot: SessionSnapshot | null
@@ -78,11 +78,11 @@ export async function inventory(
     const args = [owner.id, startDate, endDate, owner.time_zone]
     const sessions = (
       await tx.query<Session>(
-        `SELECT a.id,correction.event->'device' AS device,${performed} AS at,${modality} AS kind,${historicalStatus} AS status,
+        `SELECT a.id,correction.event->'device' AS device,${reportingDay('$4')}::text AS report_day,${modality} AS kind,${historicalStatus} AS status,
  a.prescription_snapshot AS snapshot,correction.event IS NOT NULL AS corrected
  FROM stunna.actual_sessions a JOIN stunna.planned_sessions p ON p.athlete_id=a.athlete_id AND p.id=a.planned_session_id ${eventJoin}
- WHERE a.athlete_id=$1 AND (${performed} AT TIME ZONE $4)::date BETWEEN $2::date AND $3::date
- ORDER BY ${performed},a.id LIMIT 65`,
+ WHERE a.athlete_id=$1 AND ${reportingDay('$4')} BETWEEN $2::date AND $3::date
+ ORDER BY report_day,${performed},a.id LIMIT 65`,
         args,
       )
     ).rows
@@ -125,7 +125,7 @@ export async function inventory(
       if (evidence.length || intervals.length || ['run', 'bike', 'row'].includes(sport))
         workouts.push({
           id: s.id,
-          date: localTrainingDate(new Date(s.at), owner.time_zone),
+          date: s.report_day,
           sport,
           status: s.status,
           evidence,

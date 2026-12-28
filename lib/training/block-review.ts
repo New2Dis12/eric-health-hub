@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
 import { getTrainingDatabase } from './database'
 import { localTrainingDate, moveTrainingDate, type CoachingHandoff } from './context-models'
-import { eventJoin, historicalStatus, modality, performed } from './effective-history'
+import { eventJoin, historicalStatus, modality, reportingDay } from './effective-history'
 import { latestStrategies, type StrategyRow } from './strategy'
 import { standaloneCardio } from './standalone-cardio'
 import type { SessionSnapshot } from './session'
@@ -100,10 +100,10 @@ export async function readBlockReview(
     const { rows: slots } = await tx.query<Slot>(
       `
       WITH slots AS (
-        SELECT COALESCE(p.planned_on,(p.scheduled_at AT TIME ZONE $4)::date)::text AS planned,
+        SELECT COALESCE(p.planned_on,(p.scheduled_at AT TIME ZONE p.time_zone)::date)::text AS planned,
           p.kind,p.purpose,p.source='reviewed_import' AS imported,
           COALESCE(a.prescription_snapshot->'exercises',rx.exercises) AS exercises,
-          CASE WHEN ${historicalStatus}='completed' THEN (${performed} AT TIME ZONE $4)::date::text END AS done,
+          CASE WHEN ${historicalStatus}='completed' THEN ${reportingDay('$4')}::text END AS done,
           ${modality} AS "actualKind"
         FROM stunna.planned_sessions p
         LEFT JOIN stunna.actual_sessions a ON a.athlete_id=p.athlete_id AND a.planned_session_id=p.id

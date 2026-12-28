@@ -205,7 +205,7 @@ export async function BlockReview({
             </Panel>
             <Panel title="Training Execution">
               <p>
-                Saved sessions by planned date and actual training date. Future sessions and extra completions
+                Workouts count on the prescribed date unless a reviewed date overrides it. Future sessions and extra completions
                 are separate.
               </p>
               {!detail.weeks.length && <p>No sessions recorded for this block.</p>}

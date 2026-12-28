@@ -278,7 +278,7 @@ test('exact keys page latest logged sets and separate keyed benchmarks across da
     await db.query("INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source) VALUES($1,$2,1,'Fixture',$3,'Fixture','manual')",
       [block.athlete_id,plan,JSON.stringify([exercise,{...exercise,key:'paused-goblet-squat'}])])
     const {workout}=await service.write(writer,command({operation:'start_workout',plannedSessionId:plan,expectedSessionRevision:0,expectedPrescriptionRevision:1}))
-    await db.query('UPDATE stunna.actual_sessions SET started_at=$2 WHERE id=$1',[workout!.id,day+'T18:00:00Z'])
+    await db.query('UPDATE stunna.actual_sessions SET started_at=$2 WHERE id=$1',[workout!.id,day==='2026-10-09'?'2026-10-10T18:00:00Z':'2026-10-09T18:00:00Z'])
     let sessionRevision=1
     for(const [index,rev] of [[0,0],[0,1],[1,0]]){
       const saved=await service.write(writer,command({operation:'log_workout',sessionId:workout!.id,
@@ -774,7 +774,14 @@ test('a completed incline press appears once after a log retry and remains disti
   await write({ operation: 'complete_workout',sessionRpe:5, sessionId, expectedSessionRevision: 2 })
   const { records } = await read(principal, { exerciseKey: key })
   assert.equal(records.length, 1)
-  const [series] = strengthTrends(key, records)
+  await db.query("UPDATE stunna.actual_sessions SET started_at='2026-04-03T03:00Z',completed_at='2026-04-04T05:15Z' WHERE id=$1",[sessionId])
+  const day = {fromDate:'2026-04-03',toDate:'2026-04-03'}
+  const fresh = await read(principal, {...day,exerciseKey:key})
+  assert.equal(fresh.records.length,1)
+  assert.equal(fresh.records[0].timestamp,'2026-04-03T03:00:00.000Z')
+  assert.equal(fresh.records[0].date,'2026-04-03')
+  assert.equal((await read(principal,{exerciseKey:key,toDate:'2026-04-02'})).records.length,0)
+  const [series] = strengthTrends(key, fresh.records)
   assert.equal(series.metric, 'estimate')
   assert.equal(series.points.length, 1)
   assert.ok(series.points[0].value > 117 && series.points[0].value < 118)
@@ -846,4 +853,34 @@ test('execution separates moved completions, rest, future work and extra actuals
   assert.equal(weeks[0].counts.get('bike')?.extra,1)
   assert.equal(weeks[1].counts.get('run')?.planned,1)
   assert.deepEqual(weeks[1].rest,[planned])
+})
+
+test('midnight finish and late start stay in the prescribed week across history, block and cardio',async()=>{
+  const {readCardio}=await import('../lib/training/cardio/read')
+  const {readBlockReview}=await import('../lib/training/block-review')
+  const {rows:[a]}=await db.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[owner])
+  const block=randomUUID(), day='2026-08-01'
+  const strategy={startsOn:'2026-07-26',endsOn:'2026-08-08',status:'active',plan:{title:'Test'}}
+  await db.query("INSERT INTO stunna.training_blocks(id,athlete_id,title,goal,starts_on,ends_on,source) VALUES($1,$2,'Test','Dates',$3,$4,'manual')",[block,a.id,strategy.startsOn,strategy.endsOn])
+  await db.query("INSERT INTO stunna.block_context_revisions(athlete_id,block_id,revision,context,change_reason) VALUES($1,$2,1,$3,'Test')",[a.id,block,JSON.stringify({strategy,action:'open'})])
+  for(const [kind,start,end] of [['run','04:30','05:15'],['strength','12:00','13:00']]){
+    const id=randomUUID(),plan=randomUUID()
+    const at=(time:string)=>'2026-08-02T'+time+':00.000Z'
+    await db.query("INSERT INTO stunna.planned_sessions(id,athlete_id,block_id,scheduled_at,time_zone,kind,purpose,source) VALUES($1,$2,$3,'2026-08-02T06:00Z','America/Los_Angeles',$4,'Test','manual')",[plan,a.id,block,kind])
+    await db.query("INSERT INTO stunna.actual_sessions(id,athlete_id,planned_session_id,started_at,completed_at,status,notes,rpe,source) VALUES($1,$2,$3,$4,$5,'completed','Test',7,'manual')",[id,a.id,plan,at(start),at(end)])
+    const history=await read(principal,{category:'workouts',fromDate:day,toDate:day})
+    const row=history.records.find(r=>r.id===id)!
+    assert.equal(row.date,day)
+    assert.equal(row.timestamp,at(start))
+    assert.equal(row.details.completedAt,at(end))
+  }
+  const clock=()=>new Date('2026-08-03T12:00Z')
+  const detail=(await readBlockReview(principal,block,()=>database,clock))!.detail!
+  assert.deepEqual(detail.weeks.map(w=>w.number),[1])
+  for(const kind of ['run','strength']) assert.equal(detail.weeks[0].counts.get(kind)?.completed,1)
+  process.env.GARMIN_MCP_ENABLED='true'
+  try {
+    const result=await readCardio({...principal,healthScopes:['garmin.read']},{sport:'run',range:'four'},()=>database,clock,undefined,day)
+    assert.equal(result.rows.filter(r=>r.date===day).length,1)
+  } finally {delete process.env.GARMIN_MCP_ENABLED}
 })

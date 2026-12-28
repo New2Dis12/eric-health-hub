@@ -43,3 +43,14 @@ export const reviewedSets = `SELECT DISTINCT ON (h.entity_id,h.entity_type)
 // A measurement correction has a new ID and can never inherit the old point.
 export const normalizedMeasurement = `(SELECT w.result->'normalized' FROM stunna.write_requests w
  WHERE w.athlete_id=m.athlete_id AND w.result->>'measurementId'=m.id::text AND w.result ? 'normalized' LIMIT 1)`
+
+// Only reporting uses the prescription's calendar day. Keep performed for
+// source matching and chronology. Imported plans represent historical evidence.
+export function reportingDay(zone: '$3' | '$4' | '$5', plan: 'p' | 'plan' = 'p') {
+  return `COALESCE(
+    ((correction.event->>'at')::timestamptz AT TIME ZONE ${zone})::date,
+    CASE WHEN ${plan}.source <> 'reviewed_import' THEN
+      COALESCE(${plan}.planned_on,(${plan}.scheduled_at AT TIME ZONE ${plan}.time_zone)::date)
+    END,
+    (a.started_at AT TIME ZONE ${zone})::date)`
+}

@@ -149,7 +149,7 @@ pg.Pool.prototype.connect = async () => ({
       const sport=values[3]
       rows=sport==='run'?[]:[25,18,12,5,1].map((ago,i)=>{
         const at=event(ago),time=s=>new Date(+at+s*1000).toISOString()
-        return {id:'ride'+i,at,kind:sport,status:'completed',entries:[],records:[{
+        return {id:'ride'+i,at,report_day:day(ago),kind:sport,status:'completed',entries:[],records:[{
           sourceId:String(300+i),recording:{origin:'peloton_import'},contentSha256:'hash'+i,modality:sport,
           startField:'session.startTime',startUtc:time(0),endUtc:time(300),
           summary:Object.entries({elapsedSeconds:300,timerSeconds:300,distanceMeters:sport==='bike'?2500:1000+i*50,avgPowerWatts:140+i*6,avgCadenceCyclesPerMinute:sport==='row'?24:80}).map(([field,value])=>({field,value})),
@@ -185,6 +185,7 @@ pg.Pool.prototype.connect = async () => ({
         )
     } else if (sql.includes('WITH current_sets'))
       rows = sets(values[1])
+        .map(r => ({...r, report_day: r.observed.toISOString().slice(0, 10)}))
         .filter((r) => !values[2] || r.observed.toISOString().slice(0, 10) >= values[2])
         .filter((r) => !values[3] || r.observed.toISOString().slice(0, 10) <= values[3])
         .slice(values[6], values[6] + values[5])
