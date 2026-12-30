@@ -1,12 +1,12 @@
 {
-  "issue": 166,
-  "owner": "codex-412ba3a6-a1e8-427d-96c5-4e5926937944",
+  "issue": 170,
+  "owner": "codex-ad3d7800-5eee-4197-85bc-2787e130883b",
   "epoch": 1,
   "attempts": 0,
   "corrections": [],
-  "spec": "6afd534e3f9bbcbeab84f8ebe56090c90097415442f091d70a7815eac96a711f",
-  "state": "review",
-  "heartbeat": "2026-12-30T09:09:42.000Z",
-  "expires": "2026-12-30T10:04:42.000Z",
-  "checkpoint": "Show strength rest once above details and remove redundant set labels (#166)"
+  "spec": "88921495507b17324f6edd4c55baba7df61523102f5df5cb0e6b2ebbd9955779",
+  "state": "in-progress",
+  "heartbeat": "2026-12-30T18:27:43.000Z",
+  "expires": "2026-12-30T19:22:43.000Z",
+  "checkpoint": "Claim #170 for approved publication validation"
 }
