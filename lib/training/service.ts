@@ -1,3 +1,4 @@
+import { hasDedicatedMobility, mobilityGuidance } from './timed-mobility'
 import { logRecovery } from './recovery'
 import { publishingProblem } from './executable'
 import {currentMeasurement,historicalStatus} from './effective-history'
@@ -232,6 +233,8 @@ async function execute(tx: Queryable, athleteId: string, command: TrainingComman
     }
     const exercises = prescriptionExercisesFor(plans[0].kind).safeParse(command.exercises)
     if (!exercises.success) throw new ApiError(400, 'Invalid exercises or incompatible modality targets')
+    if (plans[0].kind === 'strength' && hasDedicatedMobility(command.title, exercises.data))
+      throw new ApiError(400, mobilityGuidance)
     const encoded = JSON.stringify(exercises.data.map(e=>({...e,key:canonicalKey(e.key)})))
     if (Buffer.byteLength(encoded, 'utf8') > 20000) throw new ApiError(400, 'Prescription exceeds storage limit')
     const occurrences = exercises.data.reduce((total, exercise) =>

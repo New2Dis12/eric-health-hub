@@ -5,8 +5,8 @@
   "attempts": 0,
   "corrections": [],
   "spec": "88921495507b17324f6edd4c55baba7df61523102f5df5cb0e6b2ebbd9955779",
-  "state": "in-progress",
-  "heartbeat": "2026-12-30T18:27:43.000Z",
-  "expires": "2026-12-30T19:22:43.000Z",
-  "checkpoint": "Claim #170 for approved publication validation"
+  "state": "review",
+  "heartbeat": "2026-12-30T18:29:45.000Z",
+  "expires": "2026-12-30T19:24:45.000Z",
+  "checkpoint": "Reject dedicated mobility inside strength publication (#170)"
 }

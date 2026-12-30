@@ -1,5 +1,6 @@
 
 import 'server-only'
+import { mobilityGuidance } from './training/timed-mobility'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
 import { ApiError } from '@/lib/private-api'
@@ -316,6 +317,8 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
           const result = await publisher.publish(principal, input)
           return { structuredContent: result, content: [{ type: 'text' as const, text: JSON.stringify(result) }] }
         } catch (error) {
+          if (error instanceof ApiError && error.status === 400 && error.message === mobilityGuidance)
+            return errorResult(mobilityGuidance)
           if (error instanceof ApiError && error.status === 409)
             return { ...errorResult('Prescription revision or idempotency conflict. Re-read before retrying.'), structuredContent: { errorCode: 'REVISION_CONFLICT' } }
           return errorResult('Approved workout publication rejected. Check scope, plan and validated prescription.')
