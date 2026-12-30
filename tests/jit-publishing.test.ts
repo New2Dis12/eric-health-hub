@@ -711,7 +711,17 @@ test('MCP superset positions are explicit, disjoint and scoped to the pinned wor
   for (const exercises of invalid)
     await assert.rejects(adapter.publish(owner,request({...proposal, exercises}) as never),status(400))
 
-  const exercises = [pair, strength[1], {...strength[0],supersetPositions:[3,4]}, third]
+  assert.match(tool.description!, /verify supersetPositions/)
+  const first = {...strength[0],name:'A1. Squat'}
+  const second = {...strength[1],name:'A2. Row'}
+  for (const exercises of [[first,second], [first,{...second,supersetPositions:[2,3]},third],
+    [{...first,name:'B1) Squat'},{...second,name:'b2) Row'}]]) {
+    const rejected = await client.callTool({name:tool.name, arguments:request({...proposal,exercises})})
+    assert.ok(rejected.isError)
+    assert.match(JSON.stringify(rejected.content), /supersetPositions.*first member/)
+  }
+  assert.equal((await read(owner,{date:proposal.newPlan.date})).dateOnlyWorkouts.length,0)
+  const exercises = [{...first,supersetPositions:[1,2]}, second, {...strength[0],supersetPositions:[3,4]}, third]
   const input = request({...proposal, exercises})
   const publish = () => client.callTool({name:tool.name, arguments:input})
   const published = await publish()
@@ -728,7 +738,8 @@ test('MCP superset positions are explicit, disjoint and scoped to the pinned wor
   const ids = pinned.occurrences.map(o=>o.id)
   assert.equal(new Set(ids).size,4)
   await adapter.publish(owner, request({...proposal, plannedSessionId:id, newPlan:undefined,
-    expectedPrescriptionRevision:1, exercises:strength}) as never)
+    expectedPrescriptionRevision:1, exercises:[first,{...second,name:'B2. Row'}]}) as never)
+  assert.deepEqual((await service.workout(owner,id))?.snapshot, pinned)
   let revision = workout!.revision
   for (const [index, reps] of [[0,4],[1,8],[2,6]]) {
     const saved = await service.write(owner, request({operation:'log_workout',sessionId:workout!.id,
@@ -754,6 +765,22 @@ test('MCP superset positions are explicit, disjoint and scoped to the pinned wor
   assert.deepEqual(history.entries.map(e=>[e.occurrence_id,e.set_ordinal,'reps' in e.value && e.value.reps]),
     [[ids[0],1,4],[ids[1],1,8],[ids[2],1,6]])
   assert.deepEqual((await service.workout(owner,id))?.snapshot,pinned)
+})
+
+test('legacy paired names resume without inferring membership',async()=>{
+  const date='2027-05-03'
+  const svc=createTrainingService(database,()=>new Date(date+'T12:00:00Z'))
+  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-05-02',
+    timeZone:'UTC',title:'Synthetic legacy week',focus:'Practice',days:[{date,kind:'strength',purpose:'Legacy'}]}))
+  const plannedSessionId=week.plannedSessionIds![0]
+  const rows=strength.map((e,i)=>({...e,name:'A'+(i+1)+'. '+e.name}))
+  await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source)
+    SELECT athlete_id,id,1,'Legacy',$2,'Fixture','manual' FROM stunna.planned_sessions WHERE id=$1`,
+    [plannedSessionId,JSON.stringify(rows)])
+  const {workout}=await svc.write(owner,request({operation:'start_workout',plannedSessionId,
+    expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  assert.deepEqual(workout!.snapshot!.exercises,rows)
+  assert.deepEqual(await svc.workout(owner,plannedSessionId),workout)
 })
 
 test('dedicated mobility publishes and completes independently of same-day main sessions',async()=>{

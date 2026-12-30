@@ -5,8 +5,8 @@
   "attempts": 0,
   "corrections": [],
   "spec": "40c83d7834302612e6dd3516c62789e54198a9553aeec6cb1447ac10b5d83a27",
-  "state": "in-progress",
-  "heartbeat": "2026-12-30T18:25:59.000Z",
-  "expires": "2026-12-30T19:20:59.000Z",
-  "checkpoint": "Claim #167 for approved publication validation"
+  "state": "review",
+  "heartbeat": "2026-12-30T18:27:32.000Z",
+  "expires": "2026-12-30T19:22:32.000Z",
+  "checkpoint": "Reject ungrouped paired labels before publication (#167)"
 }

@@ -31,7 +31,25 @@ export function instructionOnly(s: Segment) {
   return typeof s.label === 'string' && undosed(s) && !physical(s.label) && logistics(s.label)
 }
 
+export const supersetGuidance = 'Matching numbered exercise labels need confirmed grouping. Supply supersetPositions on the first member with consecutive one-based positions, or clarify independent exercises by removing the pairing labels.'
+
+// This is a publication check only. Never derive or repair membership on read.
+function missingPair(exercises: SessionSnapshot['exercises']) {
+  const members = new Map<number, number>()
+  exercises.forEach((exercise, index) => {
+    exercise.supersetPositions?.forEach(position => members.set(position, index))
+  })
+  const labels = exercises.map(e => /^([a-z])([1-9]\d?)(?:[.):]|\s+-)?(?:\s+|$)/i.exec(e.name.trim()))
+  return labels.some((label, index) => {
+    const next = labels[index + 1]
+    if (!label || !next || label[1].toUpperCase() !== next[1].toUpperCase() ||
+        Number(next[2]) !== Number(label[2]) + 1) return false
+    return !members.has(index + 1) || members.get(index + 1) !== members.get(index + 2)
+  })
+}
+
 export function publishingProblem(exercises: SessionSnapshot['exercises']) {
+  if (missingPair(exercises)) return supersetGuidance
   for (const e of exercises) {
     const steps = [...(e.warmups ?? []), ...(e.intervalBlocks ?? []).flatMap((b) => b.segments)]
     if (
