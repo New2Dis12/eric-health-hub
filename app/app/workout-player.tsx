@@ -728,18 +728,32 @@ export function PlayerView({
           </ol>
         </details>
     );
+    const compact = strength && !sport && snapshot.kind === "strength";
+    const intervals = exercise.workingSets?.map(row => row.restSeconds);
+    const restLine = !compact || !intervals ? rest
+      : intervals.every(seconds => seconds === intervals[0])
+        ? intervals[0] != null && <p>Rest for {durationWords(intervals[0])}</p>
+        : <p>Rest · {exercise.workingSets?.flatMap(row => row.restSeconds == null
+          ? [] : [`Set ${row.ordinal} · ${durationWords(row.restSeconds)}`]).join(" · ")}</p>;
+    // Preserve the original targets after the editable cells show actuals.
+    const timedTarget = compact && reps != null && exercise.durationSeconds != null && <p>Duration · {durationWords(exercise.durationSeconds)}</p>;
+    const targets = compact && (exercise.workingSets?.map(row => (
+      <p key={row.ordinal}>Set {row.ordinal} · {workingSetLabel({
+        ...row, restSeconds: undefined, rpe: rpeLabel === "Varies" || !(row.target || row.repsRange || row.reps != null || row.durationSeconds != null) ? row.rpe : undefined,
+      })}</p>
+    )) ?? (exercise.target && <p>Target load · {exercise.target.value} {exercise.target.unit}</p>));
     const preparation = <>
       <div className={styles.plan}>
-        {strength && !exercise.workingSets && <p>
+        {strength && !compact && !exercise.workingSets && <p>
           {exercise.sets ?? "Unspecified"} sets ·{" "}
           {exercise.repsRange
             ? `${exercise.repsRange.min}–${exercise.repsRange.max}`
             : (exercise.reps ?? "Unspecified")}{" "}
           reps
         </p>}
-        {!sport && rest}
-        {exercise.rpe && <p>Prescribed RPE {exercise.rpe.min}–{exercise.rpe.max}</p>}
-        {(detailName || (sport && rest) || exercise.notes || exercise.equipment || exercise.comparisonContext || !!exercise.adjustments?.length) && <details><summary>Exercise details</summary>
+        {!sport && restLine}
+        {!compact && exercise.rpe && <p>Prescribed RPE {exercise.rpe.min}–{exercise.rpe.max}</p>}
+        {(timedTarget || targets || detailName || (sport && rest) || exercise.notes || exercise.equipment || exercise.comparisonContext || !!exercise.adjustments?.length) && <details><summary>Exercise details</summary>
         {detailName && <p>{detailName}</p>}
         {sport && rest}
         {exercise.notes && <p>{instructionDurations(exercise.notes)}</p>}
@@ -754,6 +768,8 @@ export function PlayerView({
               ` · Alternative ${rule.substitution.name}`}
           </p>
         ))}
+        {timedTarget}
+        {targets}
         </details>}
         {strength && exercise.loadBasis && loadBases.some((basis) => basis !== "total" && basis === exercise.loadBasis) &&
           <p>Load convention: {exercise.loadBasis.replaceAll("_", " ")}</p>}
@@ -771,7 +787,7 @@ export function PlayerView({
         occurrence={occurrence.id}
         exerciseName={exercise.name}
         ordinal={i + 1}
-        prescriptionLabel={extra ? undefined : row ? workingSetLabel(row) : grouped ? workingSetLabel({
+        prescriptionLabel={compact || extra ? undefined : row ? workingSetLabel(row) : grouped ? workingSetLabel({
           ordinal: i + 1, reps: exercise.reps, repsRange: exercise.repsRange,
           durationSeconds: exercise.durationSeconds, rpe: exercise.rpe,
           restSeconds: exercise.restSeconds ?? undefined,

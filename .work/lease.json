@@ -5,8 +5,8 @@
   "attempts": 0,
   "corrections": [],
   "spec": "6afd534e3f9bbcbeab84f8ebe56090c90097415442f091d70a7815eac96a711f",
-  "state": "in-progress",
-  "heartbeat": "2026-12-30T09:05:56.000Z",
-  "expires": "2026-12-30T10:00:56.000Z",
-  "checkpoint": "Claim #166 for strength player display changes"
+  "state": "review",
+  "heartbeat": "2026-12-30T09:09:42.000Z",
+  "expires": "2026-12-30T10:04:42.000Z",
+  "checkpoint": "Show strength rest once above details and remove redundant set labels (#166)"
 }

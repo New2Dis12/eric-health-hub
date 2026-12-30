@@ -908,6 +908,10 @@ try {
     }
     await row(0);await open(0,false);await capture("collapsed");
     await row(0);await row(1);await open(1,true);await capture("expanded");
+    const fixedPlan="document.getElementById('detail-strength-occurrence').firstElementChild";
+    assert.equal(await evaluate(fixedPlan+".firstElementChild.textContent"),"Rest for 2.5 minutes");
+    assert.match(await evaluate(fixedPlan+".querySelector('details').textContent"),/Duration · 1.5 minutes/);
+    assert.doesNotMatch(await evaluate(fixedPlan+".textContent"),/Prescribed RPE|sets ·/);
     await edit("#field-strength-occurrence textarea","Synthetic exercise note");
     await row(0);await open(0,false);
     await send("Page.navigate",{url},sessionId);await click("Resume Workout");
@@ -948,9 +952,16 @@ try {
     const summary=await evaluate("document.querySelector('button[aria-controls]').textContent")
     assert.ok(summary.includes("3 sets") && summary.includes("Varies"))
     const labels=await evaluate("Array.from("+rows+",r=>r.textContent)")
-    assert.match(labels[0],/12 reps · 0 lb · Rest 0 seconds/)
-    assert.match(labels[1],/10 reps · 15 lb · RPE 6–7/)
-    assert.match(labels[2],/7–8 reps · 10 kg · RPE 7–8/)
+    assert.doesNotMatch(labels.join(""),/Prescribed ·|Rest /)
+    const plan="document.getElementById('detail-strength-occurrence').firstElementChild"
+    const details=plan+".querySelector('details')"
+    assert.equal(await evaluate(details+".open"),false)
+    assert.ok(await evaluate(details+".previousElementSibling==="+plan+".firstElementChild"))
+    assert.equal(await evaluate(plan+".firstElementChild.innerText"),"Rest · Set 1 · 0 seconds · Set 3 · 1.5 minutes")
+    const targets=await evaluate(details+".textContent")
+    assert.match(targets,/Set 1 · 12 reps · 0 lb/)
+    assert.match(targets,/Set 2 · 10 reps · 15 lb · RPE 6–7/)
+    assert.match(targets,/Set 3 · 7–8 reps · 10 kg · RPE 7–8/)
     assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth && document.fonts.check('16px Geist')"))
     if(process.env.SCREENSHOT_DIR){
       const shot=await send("Page.captureScreenshot",{format:"png"},sessionId)
@@ -959,11 +970,15 @@ try {
     await evaluate(rows+"[1].querySelector('button[aria-expanded]').click()")
     await until(rows+"[1].querySelector('input')?.value==='10'")
     assert.equal(await evaluate(rows+"[1].querySelectorAll('input')[1].value"),"15")
+    await edit("fieldset[aria-label='Set 2'] input","9")
     await click("Save")
     await until(rows+"[1].textContent.includes('Logged')")
     await evaluate("window.__beforeReload=true");await send("Page.reload",{},sessionId)
     await until("!window.__beforeReload && "+rows+"[1]?.textContent.includes('Logged')")
     assert.ok(!(await evaluate(rows+"[0].textContent.includes('Logged')")))
+    assert.match(await evaluate(rows+"[1].textContent"),/9.*Logged/)
+    assert.doesNotMatch(await evaluate(rows+"[1].textContent"),/Prescribed ·/)
+    assert.equal(await evaluate(details+".textContent"),targets)
     console.log(JSON.stringify({width,variableSetTargets:true,independentSavedOrdinal:2}))
     // A lost POST response cannot cause two changes. Reload the persisted
     // omission, restore the original variable target, then add a blank row.
@@ -976,7 +991,7 @@ try {
     assert.ok(await evaluate("document.querySelector('[aria-label^=\"Remove set\"]').disabled"))
     await checkSetButtons("detail-strength-occurrence",["strength-occurrence"]);
     await click("+ Restore")
-    await until(rows+"[2]?.textContent.includes('7–8 reps · 10 kg')")
+    await until(rows+"[2]?.textContent.includes('8')")
     await click("+ Set")
     await until(rows+"[3]?.textContent.includes('Extra set')")
     await checkSetButtons("detail-strength-occurrence",["strength-occurrence"]);
@@ -989,9 +1004,9 @@ try {
     await click("Save")
     await until(rows+"[3].textContent.includes('Logged')")
     await evaluate(rows+"[3].scrollIntoView({block:'center'})")
-    // Measure the rendered variable target and extra label against their
-    // respective save status. Text presence alone cannot catch run-together lines.
-    for (const index of [1,3]) {
+    // Keep the extra label separate from the save status.
+    {
+      const index=3
       const spacing=await evaluate(`(()=>{
         const row=${rows}[${index}]
         const label=row.querySelector(':scope > small')
@@ -999,7 +1014,7 @@ try {
         return {label:label.textContent,status:status.textContent,
           gap:status.getBoundingClientRect().top-label.getBoundingClientRect().bottom}
       })()`)
-      assert.match(spacing.label,index===1?/Prescribed/:/Extra set/)
+      assert.match(spacing.label,/Extra set/)
       assert.match(spacing.status,/Logged/)
       assert.ok(spacing.gap>=2,JSON.stringify({width,index,spacing}))
     }
@@ -1018,6 +1033,8 @@ try {
     await until("!window.__beforeReload && "+rows+"[3]?.textContent.includes('Extra set')")
     assert.equal(await evaluate("document.querySelectorAll('[aria-label^=\"Remove set\"],[aria-label^=\"Add set\"]').length"),0)
     assert.ok(await evaluate("document.body.textContent.includes('3 prescribed · 2 of 4 logged')"))
+    assert.doesNotMatch(await evaluate("Array.from("+rows+",r=>r.textContent).join('')"),/Prescribed ·|Rest /)
+    assert.equal(await evaluate(details+".textContent"),targets)
   }
   for (const width of [...widths,430]) {
     const url = "http://127.0.0.1:"+server.address().port+"/?flow=sets-pair-"+width;
@@ -1044,8 +1061,9 @@ try {
     await checkSetButtons("detail-strength-occurrence",["strength-occurrence","row"]);
     assert.doesNotMatch(await evaluate(panel+".textContent"),/Warm-up|Practice the movement/);
     assert.match(await evaluate(panel+".textContent"),/Keep wrists stacked.*Pause at the top.*Round 1.*Round 2.*Round 3.*Press.*− Set.*Press · Exercise Notes.*Row.*− Set.*Row · Exercise Notes/);
-    assert.match(await evaluate(sets+"[1].textContent"),/8 reps · 20 lb · Rest/);
-    assert.match(await evaluate(sets+"[2].textContent"),/10 reps · 15 lb · RPE 6–7/);
+    assert.doesNotMatch(await evaluate("Array.from("+sets+",r=>r.textContent).join('')"),/Prescribed ·|Rest /);
+    assert.deepEqual(await evaluate("Array.from("+panel+".querySelectorAll('details'),d=>d.previousElementSibling.textContent)"),["Rest for 2 minutes","Rest for 1.25 minutes"]);
+    assert.match(await evaluate(panel+".textContent"),/Set 2 · 10 reps · 15 lb · RPE 6–7.*Target load · 20 lb/);
     assert.equal(await evaluate(panel+".querySelectorAll('textarea').length"),2);
     assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth"));
     if (process.env.SCREENSHOT_DIR) {
