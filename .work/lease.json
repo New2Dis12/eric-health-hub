@@ -1,12 +1,12 @@
 {
-  "issue": 163,
+  "issue": 166,
+  "owner": "codex-412ba3a6-a1e8-427d-96c5-4e5926937944",
   "epoch": 1,
   "attempts": 0,
   "corrections": [],
-  "spec": "19feca5c393e10c707494d9dddaa74181b227b190cfe4cc2aa751cada4635545",
+  "spec": "6afd534e3f9bbcbeab84f8ebe56090c90097415442f091d70a7815eac96a711f",
   "state": "review",
-  "expires": "2026-12-28T20:26:51.000Z",
-  "owner": "codex-e4d11276-db33-4d04-9dba-1fe175162f8f",
-  "heartbeat": "2026-12-28T19:31:51.000Z",
-  "checkpoint": "Separate explicit timed mobility blocks on the daily overview (#163)"
+  "heartbeat": "2026-12-30T09:09:42.000Z",
+  "expires": "2026-12-30T10:04:42.000Z",
+  "checkpoint": "Show strength rest once above details and remove redundant set labels (#166)"
 }

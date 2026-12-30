@@ -107,11 +107,11 @@ if(query.get("flow")?.startsWith("sets-")){
   snapshot.exercises=[{...snapshot.exercises[0],sets:3,repsRange:undefined,rpe:undefined,restSeconds:null,durationSeconds:null,
     workingSets:[{ordinal:1,reps:12,target:{value:0,unit:"lb"},restSeconds:0},
       {ordinal:2,reps:10,target:{value:15,unit:"lb"},rpe:{min:6,max:7}},
-      {ordinal:3,repsRange:{min:7,max:8},target:{value:10,unit:"kg"},rpe:{min:7,max:8}}]}];
+      {ordinal:3,restSeconds:90,repsRange:{min:7,max:8},target:{value:10,unit:"kg"},rpe:{min:7,max:8}}]}];
   snapshot.occurrences=snapshot.occurrences.filter(o=>o.exercise===0);
 }
 if (query.get("flow")?.startsWith("sets-pair-")) {
-  const press = {...snapshot.exercises[0], name:"Press", notes:"Keep wrists stacked"};
+  const press = {...snapshot.exercises[0], name:"Press", workingSets:snapshot.exercises[0].workingSets?.map(row=>({...row,restSeconds:120})), notes:"Keep wrists stacked"};
   const row = {...press, key:"row", name:"Row", sets:2, reps:8, workingSets:undefined,
     restSeconds:75, target:{value:20, unit:"lb" as const}, notes:"Pause at the top", warmups:[]};
   snapshot.exercises = [{...press, supersetPositions:[1,2]}, row, press, {...row,key:"wide-row",name:"Wide row"}];
