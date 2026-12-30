@@ -1,0 +1,12 @@
+{
+  "issue": 167,
+  "owner": "codex-017b1047-9e8e-4396-9f12-6f333b90fde9",
+  "epoch": 1,
+  "attempts": 0,
+  "corrections": [],
+  "spec": "40c83d7834302612e6dd3516c62789e54198a9553aeec6cb1447ac10b5d83a27",
+  "state": "review",
+  "heartbeat": "2026-12-30T18:27:32.000Z",
+  "expires": "2026-12-30T19:22:32.000Z",
+  "checkpoint": "Reject ungrouped paired labels before publication (#167)"
+}

@@ -1,4 +1,4 @@
-import { timedMobility } from './timed-mobility'
+import { dedicated, timedMobility } from './timed-mobility'
 import { standaloneCardio } from './standalone-cardio'
 import type { Workout } from './workout-summary'
 
@@ -8,7 +8,6 @@ type Card = { workout:Workout; shared?:boolean; parent?:string; timed?:boolean }
 const work = (s:Block['segments'][number]) => s.phase==='work' && s.modality==='mobility'
 
 // Structured keys only. Free text, recovery effort and lift warm-ups are not classifications.
-const dedicated = new Set(['mobility','yoga','stretching','hip-mobility','lower-body-mobility','upper-body-mobility','full-body-mobility'])
 export function splitExercises(exercises:Exercise[]) {
   const main:Exercise[]=[], mobility:Exercise[]=[]
   for(const e of exercises) {

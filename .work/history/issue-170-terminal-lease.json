@@ -1,0 +1,12 @@
+{
+  "issue": 170,
+  "owner": "codex-ad3d7800-5eee-4197-85bc-2787e130883b",
+  "epoch": 1,
+  "attempts": 0,
+  "corrections": [],
+  "spec": "88921495507b17324f6edd4c55baba7df61523102f5df5cb0e6b2ebbd9955779",
+  "state": "review",
+  "heartbeat": "2026-12-30T18:29:45.000Z",
+  "expires": "2026-12-30T19:24:45.000Z",
+  "checkpoint": "Reject dedicated mobility inside strength publication (#170)"
+}
