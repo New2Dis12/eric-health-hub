@@ -793,14 +793,23 @@ test('dedicated mobility publishes and completes independently of same-day main 
   assert.equal(new Set(ids).size,3)
   const recovery=[{key:'floor-flow',name:'Floor flow',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}]
   const sessions=[]
-  for(const [i,exercises] of [strength,recovery,run].entries()){
+  const paired=[{...strength[0],supersetPositions:[1,2]},strength[1]]
+  for(const [i,exercises] of [paired,recovery,run].entries()){
     const plannedSessionId=ids[i]
     assert.equal(await svc.workout(owner,plannedSessionId),null)
-    await svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,expectedPrescriptionRevision:0,
-      title:'Synthetic workout '+i,overview:null,exercises,approvalNote:'Synthetic approved independent session'}))
+    const publish=request({operation:'publish_approved_workout',plannedSessionId,expectedPrescriptionRevision:0,
+      title:'Synthetic workout '+i,overview:null,exercises,approvalNote:'Synthetic approved independent session'})
+    const receipt=await svc.write(owner,publish)
+    assert.deepEqual(await svc.write(owner,publish),receipt)
     sessions.push((await svc.write(owner,request({operation:'start_workout',plannedSessionId,
       expectedPrescriptionRevision:1,expectedSessionRevision:0}))).workout!)
   }
+  const {daySections}=await import('../lib/training/day-overview')
+  const cards=daySections((await read(owner,{date})).dateOnlyWorkouts)
+  assert.deepEqual([cards.Strength,cards.Mobility,cards.Cardio].map(group=>group.map(c=>c.workout.id)),ids.map(id=>[id]))
+  assert.deepEqual(sessions.map(s=>s.snapshot!.exercises),[paired,recovery,run])
+  const {completionSummary}=await import('../lib/training/player-client')
+  assert.equal(completionSummary(sessions[0],await svc.results(owner,sessions[0].id)).prescribed,5)
   const entry=await svc.write(owner,request({operation:'log_workout',sessionId:sessions[1].id,
     expectedSessionRevision:1,expectedItemRevision:0,item:{kind:'workout_note',notes:'Synthetic recovery'}}))
   await svc.write(owner,request({operation:'complete_workout',sessionId:sessions[1].id,sessionRpe:2,expectedSessionRevision:entry.sessionRevision}))
@@ -912,9 +921,11 @@ test('legacy timed block separates on fresh reads without changing the stored pr
   const plannedSessionId=week.plannedSessionIds![0]
   const tail=['hip-flexor-stretch','cat-cow'].map(key=>({key,name:key,sets:3,reps:null,durationSeconds:60,
     target:null,restSeconds:null,notes:'Stay relaxed.'}))
-  await svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,expectedPrescriptionRevision:0,
-    title,overview:{...overview,rationale:'Practice plus 6 min mobility. Take breaks.'},
-    exercises:[...strength,...tail],approvalNote:'Approved synthetic mixed session'}))
+  // Seed historical data directly. The current publisher must reject this shape.
+  await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,overview,exercises,change_reason,source)
+    SELECT athlete_id,id,1,$2,$3,$4,'Fixture','manual' FROM stunna.planned_sessions WHERE id=$1`,
+    [plannedSessionId,title,JSON.stringify({...overview,rationale:'Practice plus 6 min mobility. Take breaks.'}),
+      JSON.stringify([...strength,...tail])])
   const saved=(await read(owner,{date})).dateOnlyWorkouts
   const {Strength,Mobility}=daySections(saved)
   assert.equal(Strength[0].workout.intent?.objective,'Practice')
@@ -923,5 +934,42 @@ test('legacy timed block separates on fresh reads without changing the stored pr
   assert.equal(Mobility[0].parent,plannedSessionId)
   assert.deepEqual(Mobility[0].workout.prescription?.exercises.map(e=>e.key),tail.map(e=>e.key))
   assert.deepEqual((await read(owner,{date})).dateOnlyWorkouts,saved)
-  assert.equal(await svc.workout(owner,plannedSessionId),null)
+  const {workout}=await svc.write(owner,request({operation:'start_workout',plannedSessionId,
+    expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  assert.deepEqual(workout!.snapshot!.exercises,[...strength,...tail])
+  assert.deepEqual(await svc.workout(owner,plannedSessionId),workout)
+})
+
+test('dedicated mobility rejection is actionable and atomic for new and existing strength plans',async t=>{
+  const date='2027-10-12'
+  const svc=createTrainingService(database,()=>new Date(date+'T12:00:00Z'))
+  const mcp=createEricHealthMcpServer(false,{canReadOura:false,trainingPrincipal:owner,
+    publishingAdapter:createMcpTrainingPublisher(()=>svc),actualsAdapter:createMcpTrainingActuals(()=>svc)})
+  const client=new Client({name:'synthetic-mobility',version:'1'})
+  const [local,remote]=InMemoryTransport.createLinkedPair()
+  await mcp.connect(remote)
+  await client.connect(local)
+  t.after(async()=>{await client.close();await mcp.close()})
+  const tail={key:'wall-slides',name:'Wall slides',sets:2,reps:null,durationSeconds:60,target:null,restSeconds:0,notes:null}
+  const input=request({newPlan:{date,timeZone:'UTC',kind:'strength',purpose:'Synthetic practice'},
+    expectedPrescriptionRevision:0,title:'Practice + 2 min mobility',overview,
+    exercises:[...strength,tail],approvalNote:'Synthetic publication fixture'})
+  const call=(args:Record<string,unknown>)=>client.callTool({name:'publish_approved_workout',arguments:args})
+  const rejected=await call(input)
+  assert.ok(rejected.isError)
+  assert.match(JSON.stringify(rejected.content),/separate mobility plan ID.*approval/)
+  assert.equal((await read(owner,{date})).dateOnlyWorkouts.length,0)
+  const valid={...input,title:'Practice',exercises:strength}
+  const saved=await call(valid)
+  assert.ok(!saved.isError)
+  assert.deepEqual((await call(valid)).structuredContent,saved.structuredContent)
+  const plannedSessionId=(saved.structuredContent as {plannedSessionId:string}).plannedSessionId
+  const revision={...input,newPlan:undefined,plannedSessionId,expectedPrescriptionRevision:1,idempotencyKey:randomUUID()}
+  assert.ok((await call(revision)).isError)
+  assert.ok((await call({...revision,title:'Practice',exercises:[...strength,{...tail,key:'yoga'}]})).isError)
+  const day=(await read(owner,{date})).dateOnlyWorkouts
+  assert.equal(day.length,1)
+  assert.equal(day[0].prescription?.revision,1)
+  assert.equal(day[0].prescription?.exercises.length,strength.length)
+  assert.ok(!(await call({...revision,exercises:[...strength,{...tail,key:'plank'}]})).isError)
 })
