@@ -852,7 +852,7 @@ test("strength editor uses lb convention for new loads and preserves historical 
   await act(async () => tree.unmount());
 });
 
-test("server session state controls Start, Resume, and finalized labels independently of the demo badge", async () => {
+test("server session state controls View, Resume, and finalized labels independently of the demo badge", async () => {
   const previousFetch = globalThis.fetch;
   const previousWindow = globalThis.window;
   let current: WorkoutSession | null = null;
@@ -879,16 +879,19 @@ test("server session state controls Start, Resume, and finalized labels independ
   }
   try {
     await mount(true);
-    assert.ok(button("Start Workout"));
+    assert.ok(button("View Workout"));
     assert.doesNotMatch(text(tree!), /previously started for testing/);
-    await click("Start Workout");
+    await click("View Workout");
+    assert.equal(posts,0);
+    current=workout;
+    await mount(true);
     assert.match(destinations.at(-1)!, /date=2026-11-01&player=synthetic-plan/);
     assert.ok(button("Resume Workout"));
     assert.match(text(tree!), /previously started for testing/);
     await click("Resume Workout");
     assert.match(destinations.at(-1)!, /date=2026-11-01&player=synthetic-plan/);
     assert.ok(button("Resume Workout"));
-    assert.equal(posts, 1);
+    assert.equal(posts, 0);
     await mount(false);
     assert.ok(button("Resume Workout"));
     assert.doesNotMatch(text(tree!), /Demo session/);
@@ -896,7 +899,7 @@ test("server session state controls Start, Resume, and finalized labels independ
     await mount(true);
     assert.ok(button("View finalized session"));
     await click("View finalized session");
-    assert.equal(posts, 1);
+    assert.equal(posts, 0);
     assert.match(text(tree!), /Finalized · read only/);
     assert.equal(tree!.root.findAllByType("button").some(node => node.props["aria-pressed"] !== undefined), false);
   } finally {

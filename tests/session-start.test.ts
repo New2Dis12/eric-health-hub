@@ -40,6 +40,19 @@ before(async()=>{
   for(const [id,ex] of [[strength,exercise],[run,intervals]] as const) await db.query(`INSERT INTO stunna.prescription_revisions(athlete_id,planned_session_id,revision,title,exercises,change_reason,source) VALUES($1,$2,1,'Synthetic workout',$3,'Fixture','synthetic')`,[athlete,id,JSON.stringify([ex])])
 })
 after(()=>db.close())
+test('preview reads approved plans repeatedly without a session, write receipt or audit',async()=>{
+  const counts=async()=> (await db.query(`SELECT (SELECT count(*) FROM stunna.actual_sessions) sessions,
+    (SELECT count(*) FROM stunna.write_requests) receipts,(SELECT count(*) FROM stunna.audit_events) audits`)).rows
+  const before=await counts()
+  for(const id of [strength,run,strength]){
+    const plan=await service.preview({...principal,scopes:['training.read']},id)
+    assert.equal(plan?.revision,1)
+    assert.equal(plan?.snapshot.exercises.length,1)
+    assert.equal(await service.workout(principal,id),null)
+  }
+  await assert.rejects(service.preview({...principal,scopes:[]},strength),status(403))
+  assert.deepEqual(await counts(),before)
+})
 test('start/retry/concurrent tabs converge, second service resumes, combined workouts have separate pinned IDs',async()=>{
   const input=start(strength)
   const [a,b,c]=await Promise.all([service.write(principal,input),service.write(principal,input),service.write(principal,start(strength))])

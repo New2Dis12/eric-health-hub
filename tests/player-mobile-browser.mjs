@@ -761,7 +761,9 @@ try {
     const collapsed=await evaluate(`(()=>{
       const root=${root}, outer=${parent}, lifts=root.nextElementSibling;
       return {
-        placement:root.previousElementSibling.tagName==='HEADER' && lifts.textContent==='Main lifts' &&
+        placement:(root.closest('[aria-label="Workout preview"]')
+          ? root.previousElementSibling.querySelector('button')?.textContent.trim()==='Start Workout'
+          : root.previousElementSibling.tagName==='HEADER') && lifts.textContent==='Main lifts' &&
           lifts.nextElementSibling.textContent.includes('Sets'),
         readOnly:!root.querySelector('input,button,textarea'),
         closed:!outer.open,
@@ -802,6 +804,43 @@ try {
     await until("!"+items+"[0].open");
     await evaluate(outerTrigger+".click()");
     await until("!"+parent+".open");
+  }
+  const previewRoot="document.querySelector('[aria-label=\"Workout preview\"]')"
+  async function viewPlan(){
+    await click("View Workout")
+    await until("!!"+previewRoot)
+    assert.equal(await evaluate(previewRoot+".querySelectorAll('input,textarea,select,fieldset').length"),0)
+    assert.doesNotMatch(await evaluate(previewRoot+".textContent"),/Edit|Save Notes|Complete Workout|sets logged|Unrecorded/)
+    assert.ok(await evaluate("document.documentElement.scrollWidth===innerWidth"))
+  }
+  async function previewAndStart(){
+    await viewPlan()
+    await click("Start Workout")
+    await until("document.body.innerText.includes('In progress')")
+    const header=await evaluate("document.querySelector('[aria-label=\"Workout player\"] header').textContent")
+    assert.match(header,/Pinned revision 1 · In progress · session revision 1/)
+    assert.doesNotMatch(header,/Preview|Started/)
+  }
+  for(const kind of ["run","mobility","conflict"]){
+    const flow="preview-"+kind
+    const url="http://127.0.0.1:"+server.address().port+"/?flow="+flow
+    await send("Emulation.setDeviceMetricsOverride",{width:375,height:820,deviceScaleFactor:1,mobile:true},sessionId)
+    await send("Page.navigate",{url},sessionId)
+    await viewPlan()
+    if(kind==="run") assert.match(await evaluate(previewRoot+".textContent"),/5.4/)
+    if(kind==="mobility") assert.match(await evaluate(previewRoot+".textContent"),/Move gently/)
+    if(kind==="conflict"){
+      await click("Start Workout")
+      await click("Reload workout")
+      await until("document.body.innerText.includes('Revised practice')")
+      assert.ok(await evaluate("!JSON.parse(sessionStorage.getItem('synthetic-61-preview-conflict')).started"))
+      await click("Start Workout")
+      await until("document.body.innerText.includes('In progress')")
+    }else{
+      await click("Back to Overview")
+      await until("location.href==="+JSON.stringify(url))
+      assert.equal(await evaluate("sessionStorage.getItem('synthetic-61-"+flow+"')"),null)
+    }
   }
   const backButtons = "Array.from(document.querySelectorAll('button')).filter(b=>b.textContent.trim()==='Back to Overview')";
   async function checkBottomBack() {
@@ -854,7 +893,27 @@ try {
     }
     const overview=url+"flow=back-"+width;
     await send("Page.navigate",{url:overview},sessionId);
-    await click("Start Workout");
+    await viewPlan()
+    await checkWarmups(["Single-arm half-kneeling overhead press"])
+    assert.match(await evaluate(previewRoot+".textContent"),/6–8/)
+    assert.ok(await evaluate(`(()=>{
+      window.scrollTo(0,document.documentElement.scrollHeight)
+      const el=Array.from(${previewRoot}.querySelectorAll('button')).find(b=>b.textContent.trim()==='Start Workout')
+      const r=el.getBoundingClientRect()
+      return r.top>=0 && r.bottom<=innerHeight && r.height>=44 && el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+    })()`))
+    if(process.env.SCREENSHOT_DIR){
+      await evaluate('window.scrollTo(0,0)')
+      const shot=await send('Page.captureScreenshot',{format:'png'},sessionId)
+      await writeFile(join(process.env.SCREENSHOT_DIR,'preview-'+width+'.png'),Buffer.from(shot.data,'base64'))
+    }
+    await evaluate("window.__beforeReload=true")
+    await send("Page.reload",{},sessionId)
+    await until("!window.__beforeReload && !!"+previewRoot)
+    assert.equal(await evaluate("sessionStorage.getItem('synthetic-61-back-"+width+"')"),null)
+    await click("Back to Overview")
+    await until("location.href==="+JSON.stringify(overview))
+    await previewAndStart();
     await checkBottomBack();
     await checkWarmups(["Single-arm half-kneeling overhead press"]);
     await checkSetButtons("detail-strength-occurrence",["strength-occurrence"]);
@@ -880,7 +939,7 @@ try {
     const url="http://127.0.0.1:"+server.address().port+"/?flow="+width;
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
     await send("Page.navigate",{url},sessionId);
-    await click("Start Workout");
+    await previewAndStart();
     const headers="document.querySelectorAll('button[aria-controls]')";
     await until(headers+".length===3");
     const row=index=>evaluate(headers+"["+index+"].click()");
@@ -944,7 +1003,7 @@ try {
   for(const width of [...widths,430]) {
     const url="http://127.0.0.1:"+server.address().port+"/?flow=sets-"+width
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId)
-    await send("Page.navigate",{url},sessionId);await click("Start Workout")
+    await send("Page.navigate",{url},sessionId);await previewAndStart()
     const rows="document.querySelectorAll('fieldset[aria-label^=Set]')"
     await until(rows+".length===3")
     assert.equal(await evaluate("document.querySelectorAll('button[aria-controls]').length"),1)
@@ -969,6 +1028,7 @@ try {
     }
     await evaluate(rows+"[1].querySelector('button[aria-expanded]').click()")
     await until(rows+"[1].querySelector('input')?.value==='10'")
+    assert.match(await evaluate(rows+"[1].textContent"),/Reps.*Load.*Actual RPE.*Save.*Cancel/)
     assert.equal(await evaluate(rows+"[1].querySelectorAll('input')[1].value"),"15")
     await edit("fieldset[aria-label='Set 2'] input","9")
     await click("Save")
@@ -1040,7 +1100,7 @@ try {
     const url = "http://127.0.0.1:"+server.address().port+"/?flow=sets-pair-"+width;
     await send("Emulation.setDeviceMetricsOverride",{width,height:820,deviceScaleFactor:1,mobile:true},sessionId);
     await send("Page.navigate",{url},sessionId);
-    await click("Start Workout");
+    await previewAndStart();
     const button = "document.querySelector('button[aria-controls=detail-strength-occurrence]')";
     const panel = "document.getElementById('detail-strength-occurrence')";
     const sets = panel+".querySelectorAll('fieldset[aria-label^=Set]')";
@@ -1054,6 +1114,7 @@ try {
     await checkBottomBack();
     assert.equal(await evaluate("document.querySelectorAll('button[aria-controls]').length"),3);
     assert.match(await evaluate(button+".textContent"),/Press.*Row/);
+    assert.ok(await evaluate("Array.from("+sets+").every(r=>r.querySelector('button[aria-expanded]')?.textContent==='Edit')"));
     assert.deepEqual(await evaluate("Array.from("+sets+",r=>r.id)"),[
       "field-strength-occurrence:1","field-row:1","field-strength-occurrence:2","field-row:2","field-strength-occurrence:3"
     ]);

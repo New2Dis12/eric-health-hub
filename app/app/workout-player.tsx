@@ -583,6 +583,7 @@ function SetControls({id,name,count,planned,logged,dirty,revision,busy,save,chan
 }
 
 export function PlayerView({
+  preview,
   workout,
   data,
   busy,
@@ -592,17 +593,25 @@ export function PlayerView({
   children,
 }: {
   children?: React.ReactNode;
-  workout: WorkoutSession;
-  data: SessionResults;
   busy: boolean;
   resultsUnavailable?: boolean;
+} & ({
+  preview: NonNullable<WorkoutSession["snapshot"]>;
+  workout?: never;
+  data?: never;
+  save?: never;
+  changed?: never;
+} | {
+  preview?: never;
+  workout: WorkoutSession;
+  data: SessionResults;
   save: Save;
   changed: (key: string, dirty: boolean) => void;
-}) {
+})) {
   // Keep a local draft mounted even if a concurrent adjustment shortens the list.
   const [draftKeys,setDraftKeys]=useState<Set<string>>(()=>new Set())
   function trackSet(key:string,dirty:boolean) {
-    changed(key,dirty)
+    changed?.(key,dirty)
     setDraftKeys(previous=>{
       const next=new Set(previous)
       if(dirty) next.add(key)
@@ -626,12 +635,15 @@ export function PlayerView({
     setNoteError("")
     setOpen(current=>{const next=new Set(current);next.delete(index);return next})
   }
-  const snapshot = workout.snapshot;
+  const snapshot = preview ?? workout?.snapshot;
   if (!snapshot)
     return <p>Legacy session — prescription not pinned. Read only.</p>;
   const sport=standaloneCardio(snapshot);
-  const disabled = data.status === "completed";
-  const progress=completionSummary(workout,data);
+  const disabled = !!preview || data?.status === "completed";
+  const progress=workout && completionSummary(workout,data);
+  const entries=data?.entries ?? [];
+  const minutes=preview?.overview?.expectedDurationMinutes;
+  const total=preview?.exercises.reduce((sum,e)=>sum+(strengthExercise(snapshot.kind,e)?e.sets??0:0),0);
   let clockStart: number | null = 0;
   // Position is local to this pinned revision. It only controls presentation.
   // Keep every editor and note keyed by its own actual occurrence.
@@ -646,7 +658,7 @@ export function PlayerView({
       (o) => o.exercise === index && o.type === "exercise",
     );
     if (!occurrence) return null;
-    const note = data.entries.find(
+    const note = entries.find(
       (e) =>
         e.kind === "exercise_note" && e.occurrence_id === occurrence.id,
     );
@@ -678,23 +690,23 @@ export function PlayerView({
     for (const row of cardioRows) {
       clockStart = clockStart === null || row.duration === null ? null : clockStart + row.duration;
     }
-    const logged=data.entries.filter(e=>e.kind==="strength_set" && e.occurrence_id===occurrence.id)
+    const logged=entries.filter(e=>e.kind==="strength_set" && e.occurrence_id===occurrence.id)
     const planned=exercise.sets ?? 0
-    const activeCount=workingCount(data,occurrence.id,planned)
+    const activeCount=data ? workingCount(data,occurrence.id,planned) : planned
     const visible=Math.max(activeCount,...Array.from(draftKeys).filter(k=>k.startsWith(occurrence.id+":")).map(k=>Number(k.split(":")[1])))
-    const setSummary = strength && planned > 0 && (
+    const setSummary = !preview && strength && planned > 0 && (
       <div className={styles.setSummary} aria-live="polite">
         {planned} prescribed · {logged.length} of {activeCount} logged
         {activeCount < planned && <> · {planned - activeCount} omitted</>}
         {activeCount > planned && <> · {activeCount - planned} extra</>}
       </div>
     );
-    const controls=strength && planned>0 && !disabled && <SetControls id={occurrence.id} name={exercise.name}
+    const controls=!preview && strength && planned>0 && !disabled && <SetControls id={occurrence.id} name={exercise.name}
       planned={planned} count={activeCount} logged={logged} dirty={draftKeys.has(occurrence.id+":"+activeCount)}
-      revision={data.entries.find(e=>e.kind==="set_count" && e.occurrence_id===occurrence.id)?.revision??0}
+      revision={entries.find(e=>e.kind==="set_count" && e.occurrence_id===occurrence.id)?.revision??0}
       busy={busy} save={save} changed={changed} reveal={()=>reveal(panel)} />
     const segments=snapshot.occurrences.filter(o=>o.exercise===index && (o.type==="interval" || o.type==="warmup"))
-    const segmentsSaved=!!segments.length && segments.every(o=>data.entries.some(e=>e.occurrence_id===o.id &&
+    const segmentsSaved=!!segments.length && segments.every(o=>entries.some(e=>e.occurrence_id===o.id &&
       (e.kind==="interval" || (e.kind==="execution_check" && "checked" in e.value && e.value.checked))))
     const complete=strength ? !!exercise.sets && Array.from({length:activeCount},(_,i)=>logged.some(e=>e.set_ordinal===i+1)).every(Boolean) : segmentsSaved
     const reps=exercise.repsRange ? showRange(exercise.repsRange) : exercise.reps
@@ -736,8 +748,8 @@ export function PlayerView({
         : <p>Rest · {exercise.workingSets?.flatMap(row => row.restSeconds == null
           ? [] : [`Set ${row.ordinal} · ${durationWords(row.restSeconds)}`]).join(" · ")}</p>;
     // Preserve the original targets after the editable cells show actuals.
-    const timedTarget = compact && reps != null && exercise.durationSeconds != null && <p>Duration · {durationWords(exercise.durationSeconds)}</p>;
-    const targets = compact && (exercise.workingSets?.map(row => (
+    const timedTarget = !preview && compact && reps != null && exercise.durationSeconds != null && <p>Duration · {durationWords(exercise.durationSeconds)}</p>;
+    const targets = !preview && compact && (exercise.workingSets?.map(row => (
       <p key={row.ordinal}>Set {row.ordinal} · {workingSetLabel({
         ...row, restSeconds: undefined, rpe: rpeLabel === "Varies" || !(row.target || row.repsRange || row.reps != null || row.durationSeconds != null) ? row.rpe : undefined,
       })}</p>
@@ -782,6 +794,17 @@ export function PlayerView({
     </>;
     const sets = strength ? Array.from({ length: visible }, (_, i) => {
       const row=exercise.workingSets?.[i]; const extra=i>=planned;
+      if (preview) {
+        const target = row ?? exercise;
+        const reps = target.repsRange ? showRange(target.repsRange) : target.reps;
+        const duration = target.durationSeconds != null ? elapsed(target.durationSeconds) : null;
+        return <div className={styles.previewSet} key={i}>
+          <span>{i+1}</span>
+          <span>{target.target ? target.target.value+" "+target.target.unit : "—"}</span>
+          <span>{[reps,duration].filter(v=>v!=null).join(" · ") || "—"}</span>
+          <span>{target.rpe ? showRange(target.rpe) : "—"}</span>
+        </div>;
+      }
       return <SetRow
         key={occurrence.id + ":" + i}
         occurrence={occurrence.id}
@@ -800,7 +823,7 @@ export function PlayerView({
         expanded={expandedSet === `${occurrence.id}:${i + 1}`}
         onExpand={() => {reveal(panel);setExpandedSet(`${occurrence.id}:${i + 1}`);}}
         onCollapse={() => setExpandedSet((current) => current === `${occurrence.id}:${i + 1}` ? null : current)}
-        saved={data.entries.find(
+        saved={entries.find(
           (e) =>
             e.kind === "strength_set" &&
             e.occurrence_id === occurrence.id &&
@@ -813,7 +836,7 @@ export function PlayerView({
         changed={trackSet}
       />;
     }) : [];
-    const notes = <>
+    const notes = !preview && <>
       {sport ? note && "notes" in note.value && note.value.notes && (
         <div><h5>{exercise.name} · Historical exercise note</h5><p>{note.value.notes}</p></div>
       ) : <Note
@@ -834,7 +857,9 @@ export function PlayerView({
     return { id: occurrence.id, exercise, work, rpeLabel, complete, warmup, preparation, setSummary, controls, sets, notes, count };
   });
   const warmupGroups = members.map(member => member?.warmup).filter(Boolean);
-  const headings = (
+  const headings = preview ? <div className={styles.previewSet}>
+    <span>Set</span><span>Load</span><span>Reps / time</span><span>RPE</span>
+  </div> : (
     <div className={styles.strengthRow}>
       <span className={styles.completionHeading}>Completion</span><span>Set</span><span>Load (lb)</span><span>Reps</span><span>Edit</span>
     </div>
@@ -844,13 +869,20 @@ export function PlayerView({
       <header>
         <h3>{snapshot.title}</h3>
 
-        <p>
-          Pinned revision {workout.prescriptionRevision} ·{" "}
-          {disabled ? "Finalized · read only" : "In progress"} · session
-          revision {data.sessionRevision}
-        </p>
-        <p>{progress.prescribed>0 && <>{progress.recorded} of {progress.adjusted ?? progress.prescribed} working sets logged</>}</p>
+        {preview ? <div className={styles.previewMeta}>
+          <strong>Preview</strong>
+          {total ? <span>{total} working {total===1?"set":"sets"}</span> : null}
+          {minutes && <span>{showRange(minutes)} min</span>}
+        </div> : <>
+          <p>
+            Pinned revision {workout.prescriptionRevision} ·{" "}
+            {disabled ? "Finalized · read only" : "In progress"} · session
+            revision {data.sessionRevision}
+          </p>
+          <p>{progress && progress.prescribed>0 && <>{progress.recorded} of {progress.adjusted ?? progress.prescribed} working sets logged</>}</p>
+        </>}
       </header>
+      {preview && children}
       {noteError && <p role="alert">{noteError}</p>}
       {warmupGroups.length > 0 && (
         <section className={styles.warmups} aria-label="Prescribed warm-ups">
@@ -868,7 +900,7 @@ export function PlayerView({
       {!sport && members.some(m => m && strengthExercise(snapshot.kind, m.exercise)) && (
         <h4 className={styles.liftHeading}>Main lifts</h4>
       )}
-      {sport ? <CardioPhaseTable snapshot={snapshot} sport={sport}/> : <div className={styles.columnLabels} aria-hidden="true"><span>Exercise</span><span>Sets × reps</span><span>RPE</span><span>✓</span><span /></div>}
+      {sport ? <CardioPhaseTable snapshot={snapshot} sport={sport}/> : <div className={styles.columnLabels} aria-hidden="true"><span>Exercise</span><span>Sets × reps</span><span>RPE</span><span>{preview ? null : "✓"}</span><span /></div>}
       {members.map((leader, index) => {
         if ((leaders.get(index) ?? index) !== index) return null;
         const positions = leader?.exercise.supersetPositions;
@@ -883,7 +915,7 @@ export function PlayerView({
             {sport ? (snapshot.exercises.length > 1 && <h4>{exercise.name}</h4>) : positions ? (
               <button type="button" className={styles.superset} aria-expanded={expanded}
                 aria-controls={"detail-"+id} disabled={busy} onClick={()=>void toggle(index,group.map(m=>m.id))}>
-                <span>Superset · {group.reduce((sum,m)=>sum+m.count,0)} of {group.reduce((sum,m)=>sum+m.sets.length,0)} sets logged</span>
+                <span>Superset · {preview ? rounds+" rounds" : <>{group.reduce((sum,m)=>sum+m.count,0)} of {group.reduce((sum,m)=>sum+m.sets.length,0)} sets logged</>}</span>
                 <span aria-hidden="true">{expanded ? "▴" : "▾"}</span>
                 {group.map(m => <span key={m.id} className={styles.member}>
                   <strong>{m.exercise.name}{m.exercise.optional ? " · Optional" : ""}</strong>
@@ -894,7 +926,7 @@ export function PlayerView({
               aria-controls={"detail-"+id} disabled={busy} onClick={()=>void toggle(index,[id])}>
               <span>{exercise.name}{exercise.optional ? " · Optional" : ""}</span>
               <span>{work}</span><span>{rpeLabel}</span>
-              <span className={complete?styles.checked:undefined} aria-label={complete?"All working sets saved":"Unfinished"}>{complete?"✓":"○"}</span>
+              {preview ? <span /> : <span className={complete?styles.checked:undefined} aria-label={complete?"All working sets saved":"Unfinished"}>{complete?"✓":"○"}</span>}
               <span aria-hidden="true">{open.has(index)?"▴":"▾"}</span>
             </button>}
             <div id={"detail-"+id} hidden={!sport && !expanded}>
@@ -936,7 +968,7 @@ export function PlayerView({
           </section>
         );
       })}
-      <Note
+      {!preview && <Note
         title={sport?"Workout Notes":"Overall Workout Notes"}
         fieldLabel={sport?"Workout Notes":"Overall Workout Notes"}
         reveal={()=>{if(typeof document!=="undefined") document.getElementById("field-overall")?.querySelector("textarea")?.focus()}}
@@ -948,8 +980,8 @@ export function PlayerView({
         busy={busy}
         save={save}
         changed={changed}
-      />
-      {children}
+      />}
+      {!preview && children}
     </div>
   );
 }

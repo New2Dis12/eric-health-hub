@@ -3,6 +3,7 @@ import { legacyOverview } from '../../lib/training/legacy-overview'
 import { TrainingCalendar } from '../../app/app/training-calendar'
 import type { TrainingContext } from '../../lib/training/context'
 import { trainingWeek } from '../../lib/training/context-models'
+import { WorkoutPreview } from "../../app/app/workout-preview";
 import { SessionStart } from "../../app/app/session-start";
 import { createRoot } from "react-dom/client";
 import { PlayerView, WorkoutPlayer } from "../../app/app/workout-player";
@@ -120,9 +121,20 @@ if (query.get("flow")?.startsWith("sets-pair-")) {
     {id:"second-press",key:press.key,exercise:2,type:"exercise"},
     {id:"wide-row",key:"wide-row",exercise:3,type:"exercise"});
 }
+if(query.get("flow")==="preview-run") flow.snapshot=runSession.snapshot
+if(query.get("flow")==="preview-mobility") {
+  snapshot.kind="mobility"
+  snapshot.title="Mobility demo"
+  snapshot.exercises=[{key:"stretch",name:"Stretch",sets:2,reps:null,durationSeconds:60,restSeconds:null,target:null,notes:"Move gently"}]
+  snapshot.occurrences=[{id:"stretch",key:"stretch",exercise:0,type:"exercise"}]
+}
+let flowStarted=false
+let previewRevision=1
 if(query.has("flow")) {
   const key="synthetic-61-"+query.get("flow");
   const state=JSON.parse(sessionStorage.getItem(key)??"null")??{started:false,data:result(flow),receipts:{},keys:[],loseSet:!query.get("flow")?.startsWith("sets-"),staleNote:true};
+  flowStarted=state.started
+  if(state.conflict){previewRevision=2;snapshot.title="Revised practice"}
   const persist=()=>sessionStorage.setItem(key,JSON.stringify(state));
   globalThis.fetch=async(url,init)=>{
     const current:SessionResults=state.data;
@@ -130,7 +142,12 @@ if(query.has("flow")) {
     if(init?.method!=="POST") return Response.json(String(url).includes("/sources")?{candidates:[]}:
       String(url).includes("/session")?{workout:state.started?session:null}:current);
     const cmd=JSON.parse(String(init.body));
-    if(cmd.operation==="start_workout"){state.started=true;persist();return Response.json({workout:session})}
+    if(cmd.operation==="start_workout"){
+      if(query.get("flow")==="preview-conflict" && cmd.expectedPrescriptionRevision===1){
+        state.conflict=true;persist();return Response.json({},{status:409})
+      }
+      state.started=true;persist();return Response.json({workout:session})
+    }
     state.keys.push(cmd.idempotencyKey);
     if(state.receipts[cmd.idempotencyKey]) {persist();return Response.json(state.receipts[cmd.idempotencyKey])}
     const item:LogInput["item"]=cmd.item;
@@ -303,8 +320,9 @@ if(query.has('effort'))globalThis.fetch=async(url)=>Response.json(String(url).in
 createRoot(document.querySelector("#root")!).render(
   query.has('calendar')?<TrainingCalendar context={weeklyFixture(query.get('calendar')==='1')}/>:
   query.has('effort')?<main className={shell.shell}><div className={shell.content}><WorkoutPlayer workout={preview}/></div></main>:
-  mode||phased?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={phased?preview:sample} data={result(phased?preview:sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout}>
-    {query.has("player")?<WorkoutPlayer workout={flow} returnHref={"?flow="+query.get("flow")}/>:<SessionStart workoutId={flow.id} prescriptionRevision={1}/>}
+  mode||phased?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={phased?preview:sample} data={result(phased?preview:sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout} style={{overflow:"clip"}}>
+    {query.has("player")&&!flowStarted?<WorkoutPreview plan={{snapshot:flow.snapshot!,revision:previewRevision}} workoutId={flow.id} returnHref={"?flow="+query.get("flow")}/>:
+    query.has("player")?<WorkoutPlayer workout={flow} returnHref={"?flow="+query.get("flow")}/>:<SessionStart workoutId={flow.id} prescriptionRevision={1}/>}
   </article></div></main>:<main className={shell.shell}><div className={shell.content}>
     {workouts.map(workout => <article className={shell.workout} key={workout.id}><div className={shell.startArea}>
       {workout.status === "completed" ? (

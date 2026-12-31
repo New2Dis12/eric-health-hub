@@ -5,6 +5,7 @@ import { getTrainingContext, type TrainingContext } from '@/lib/training/context
 import styles from './stunna.module.css'
 import { trainingService } from '@/lib/training/service'
 import { workoutId } from '@/lib/training/session'
+import { WorkoutPreview } from './workout-preview'
 import { WorkoutPlayer } from './workout-player'
 import { contextInput } from '@/lib/training/context-models'
 
@@ -36,12 +37,18 @@ export default async function StunnaPage({ searchParams }: { searchParams: Promi
   if (player !== undefined) {
     if (!workoutId.safeParse(player).success) notFound()
     const returnHref = dateLink(input.data.date)
-    let workout
+    let workout, preview
     try {
-      workout = await trainingService().workout({subject, scopes:['training.read'], source:'browser'}, player)
+      const principal = {subject, scopes:['training.read'], source:'browser'} as const
+      const service = trainingService()
+      workout = await service.workout(principal, player)
+      if (!workout) preview = await service.preview(principal, player)
     } catch {
       return <Notice title="Saved session unavailable"><a href={returnHref}>Return to calendar</a></Notice>
     }
+    if (preview && typeof player === 'string') return <main className={styles.shell}><div className={styles.content}>
+      <WorkoutPreview key={player+'-'+preview.revision} workoutId={player} plan={preview} returnHref={returnHref} />
+    </div></main>
     if (!workout) return <Notice title="Saved session unavailable"><a href={returnHref}>Return to calendar</a></Notice>
     return <main className={styles.shell}><div className={styles.content}>
       <WorkoutPlayer key={workout.id} workout={workout} returnHref={returnHref} />
