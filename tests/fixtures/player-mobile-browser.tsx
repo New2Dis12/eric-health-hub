@@ -320,7 +320,7 @@ if(query.has('effort'))globalThis.fetch=async(url)=>Response.json(String(url).in
 createRoot(document.querySelector("#root")!).render(
   query.has('calendar')?<TrainingCalendar context={weeklyFixture(query.get('calendar')==='1')}/>:
   query.has('effort')?<main className={shell.shell}><div className={shell.content}><WorkoutPlayer workout={preview}/></div></main>:
-  mode||phased?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={phased?preview:sample} data={result(phased?preview:sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article>
+  mode||phased?<main className={shell.shell}><div className={shell.content}><section aria-label="Workout player"><PlayerView workout={phased?preview:sample} data={result(phased?preview:sample)} busy={false} changed={()=>{}} save={async()=>{}}/></section></div></main>:query.has("flow")?<main className={shell.shell}><div className={shell.content}><article className={shell.workout} style={{overflow:"clip"}}>
     {query.has("player")&&!flowStarted?<WorkoutPreview plan={{snapshot:flow.snapshot!,revision:previewRevision}} workoutId={flow.id} returnHref={"?flow="+query.get("flow")}/>:
     query.has("player")?<WorkoutPlayer workout={flow} returnHref={"?flow="+query.get("flow")}/>:<SessionStart workoutId={flow.id} prescriptionRevision={1}/>}
   </article></div></main>:<main className={shell.shell}><div className={shell.content}>

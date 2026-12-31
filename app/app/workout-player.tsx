@@ -874,12 +874,12 @@ export function PlayerView({
           {total ? <span>{total} working {total===1?"set":"sets"}</span> : null}
           {minutes && <span>{showRange(minutes)} min</span>}
         </div> : <>
-          <p>{disabled ? "Finalized · read only" : "In progress"} · Started{" "}
-            <time dateTime={workout.startedAt} suppressHydrationWarning>
-              {new Date(workout.startedAt).toLocaleTimeString([], {hour:"numeric",minute:"2-digit"})}
-            </time>
+          <p>
+            Pinned revision {workout.prescriptionRevision} ·{" "}
+            {disabled ? "Finalized · read only" : "In progress"} · session
+            revision {data.sessionRevision}
           </p>
-          {progress && progress.prescribed>0 && <p>{progress.recorded} of {progress.adjusted ?? progress.prescribed} working sets logged</p>}
+          <p>{progress && progress.prescribed>0 && <>{progress.recorded} of {progress.adjusted ?? progress.prescribed} working sets logged</>}</p>
         </>}
       </header>
       {preview && children}

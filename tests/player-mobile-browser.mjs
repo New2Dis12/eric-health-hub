@@ -817,6 +817,9 @@ try {
     await viewPlan()
     await click("Start Workout")
     await until("document.body.innerText.includes('In progress')")
+    const header=await evaluate("document.querySelector('[aria-label=\"Workout player\"] header').textContent")
+    assert.match(header,/Pinned revision 1 · In progress · session revision 1/)
+    assert.doesNotMatch(header,/Preview|Started/)
   }
   for(const kind of ["run","mobility","conflict"]){
     const flow="preview-"+kind

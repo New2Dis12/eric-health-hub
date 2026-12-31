@@ -36,7 +36,7 @@ export function SessionStart({ workoutId, prescriptionRevision, isSyntheticDemo 
     {isSyntheticDemo && workout && <p className={styles.demoSession}>
       {workout.status === 'completed' ? 'Demo session · finalized for testing' : 'Demo session · previously started for testing'}
     </p>}
-    {workout && <p>Saved session · {workout.status === 'completed' ? 'Finalized · read only' : 'In progress'}
+    {workout && <p>Saved session · {workout.status === 'completed' ? 'Finalized · read only' : 'In progress'} · revision {workout.revision}
       {workout.prescriptionRevision !== prescriptionRevision && ' · The plan has changed; this session retains its original prescription.'}</p>}
   </div>
 }
