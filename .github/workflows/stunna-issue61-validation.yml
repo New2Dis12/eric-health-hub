@@ -43,6 +43,7 @@ on:
       - work/issue-152
       - work/issue-158
       - integration/publish-167-170
+      - work/issue-174
       - work/issue-170
       - work/issue-162
       - work/issue-163

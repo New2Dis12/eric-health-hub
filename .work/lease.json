@@ -5,8 +5,8 @@
   "attempts": 0,
   "corrections": [],
   "spec": "a3aa157b3edab9b4bb9b121b4baef25ccdb6d4437b61b2475f7ebd8e16f9ffcc",
-  "state": "in-progress",
-  "heartbeat": "2026-12-31T01:04:21.000Z",
-  "expires": "2026-12-31T01:59:21.000Z",
-  "checkpoint": "Claim #174 for read-only workout preview"
+  "state": "review",
+  "heartbeat": "2026-12-31T01:07:30.000Z",
+  "expires": "2026-12-31T02:02:30.000Z",
+  "checkpoint": "Preview workouts before recording a start and retain active set editing (#174)"
 }

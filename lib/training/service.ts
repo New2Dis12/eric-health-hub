@@ -10,7 +10,7 @@ import { createSourceEvidenceService } from './source-evidence'
 import { getGarminActivities, fitPages } from '../garmin'
 import type { GarminClient } from './garmin-evidence'
 import { logResult, readResults } from './logging'
-import { readWorkoutSession, startWorkout, completeWorkout, effortError, workoutId } from './session'
+import { readApprovedPlan, readWorkoutSession, startWorkout, completeWorkout, effortError, workoutId } from './session'
 import { createHash, randomUUID } from 'node:crypto'
 import { commandSchema, legacyCompletionReceipt, type TrainingCommand, type WriteResult, type TrainingHistory, type TrainingBlock, type PlannedSession, type ActualSession, type BodyMeasurement } from './models'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
@@ -29,6 +29,15 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
         const {rows}=await tx.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1',[principal.subject])
         if (!rows[0]) throw new ApiError(404,'Session not found')
         return readResults(tx,rows[0].id,sessionId as string,history,limit,offset,reviewOffset)
+      })
+    },
+    async preview(principal: TrainingPrincipal, planId: unknown) {
+      assertTrainingAccess(principal, 'training.read')
+      if (!workoutId.safeParse(planId).success) throw new ApiError(400, 'Invalid workout ID')
+      return database.transaction(principal.subject, async tx => {
+        const { rows } = await tx.query<{id:string}>('SELECT id FROM stunna.athletes WHERE auth0_sub=$1', [principal.subject])
+        if (!rows[0]) return null
+        return readApprovedPlan(tx, rows[0].id, planId as string)
       })
     },
     async workout(principal: TrainingPrincipal, planId: unknown) {

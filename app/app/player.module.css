@@ -335,3 +335,27 @@
     font-size:max(12px, .8em);
   }
 }
+
+.previewMeta {
+  display:flex; align-items:center; flex-wrap:wrap; gap:10px;
+  margin-top:8px; font-size:14px; color:#c3d2c9;
+}
+.previewMeta strong {
+  background:#294637; border:1px solid #658569; color:#d0f99d;
+  border-radius:6px; padding:4px 9px;
+}
+.startBar {
+  position:sticky; top:0; align-self:start; z-index:2;
+  padding:8px 0; background:#132920; border-bottom:1px solid #425c4e;
+}
+.player .startBar button { width:100%; margin:0; font-size:16px; min-height:48px }
+.player .startBar p { text-align:center; font-size:12px; margin:4px 0; color:#d2dfd7 }
+.player:has(.startBar) :is(summary,button) { scroll-margin-top:110px }
+.previewSet {
+  display:grid; grid-template-columns:.55fr 1fr 1.25fr 1fr; gap:4px;
+  align-items:center; min-height:40px; font-size:14px; text-align:center;
+  border-bottom:1px solid #405749; font-variant-numeric:tabular-nums;
+}
+.previewSet span:first-child { text-align:left }
+.previewSet span:last-child { text-align:right }
+@media (max-height:400px) { .startBar { position:static } }
