@@ -1,12 +1,20 @@
 {
   "issue": 174,
   "owner": "codex-bdf815c5-f77a-4700-8fba-d0f5b080277a",
-  "epoch": 1,
-  "attempts": 0,
-  "corrections": [],
-  "spec": "a3aa157b3edab9b4bb9b121b4baef25ccdb6d4437b61b2475f7ebd8e16f9ffcc",
-  "state": "review",
-  "heartbeat": "2026-12-31T01:07:30.000Z",
-  "expires": "2026-12-31T02:02:30.000Z",
-  "checkpoint": "Preview workouts before recording a start and retain active set editing (#174)"
+  "epoch": 2,
+  "attempts": 1,
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "168158a14afe7c3810a7a7d5d565d96ab7e40cea",
+      "findings": [
+        "owner-preserve-session-display"
+      ]
+    }
+  ],
+  "spec": "95eba00fcef337129da4da4b977d3bcb731d8a67580c1590fa615d7aa972769a",
+  "state": "in-progress",
+  "heartbeat": "2026-12-31T01:13:23.000Z",
+  "expires": "2026-12-31T02:08:23.000Z",
+  "checkpoint": "Reserve #174 owner correction to preserve post-start UI"
 }
