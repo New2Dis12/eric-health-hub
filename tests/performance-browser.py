@@ -19,7 +19,7 @@ with tempfile.TemporaryDirectory() as work, socket.socket() as port_socket:
     mode.write_text("complete")
     env = dict(PATH=os.environ["PATH"], HOME=work, AUTH0_DOMAIN="tenant.invalid", AUTH0_CLIENT_ID="synthetic",
                AUTH0_SECRET="ab"*32, AUTH0_CLIENT_SECRET="synthetic", APP_BASE_URL="https://dashboard.invalid",
-               AUTH0_ALLOWED_SUB="synthetic-owner", STUNNA_ENABLED="true", GARMIN_MCP_ENABLED="true", NEXT_TELEMETRY_DISABLED="1",
+               AUTH0_ALLOWED_SUB="synthetic-owner", STUNNA_ENABLED="true", STUNNA_LOCAL_CHECKIN="true", GARMIN_MCP_ENABLED="true", NEXT_TELEMETRY_DISABLED="1",
                UPSTASH_REDIS_KV_REST_API_URL="https://redis.invalid", UPSTASH_REDIS_KV_REST_API_TOKEN="synthetic",
                DASHBOARD_FIXTURE_MODE=str(mode), DATABASE_URL="postgresql://localhost/synthetic")
     server = subprocess.Popen(["node", "--require", "./tests/fixtures/dashboard-provider.cjs", "--require", "./tests/fixtures/performance-pg.cjs",
@@ -248,6 +248,7 @@ console.log(await generateSessionCookie({user:{sub:process.argv[1]},tokenSet:{ac
                 link("Previous Training Blocks")
                 page.get_by_role("link",name="Previous phase").wait_for()
                 visit(origin+"/app/performance?view=body&range=all")
+                assert not page.get_by_role("region", name="Body check-in").count()
                 link("Current block")
                 page.get_by_text("No current strategic block.",exact=False).wait_for()
                 assert not page.locator("figure").count()

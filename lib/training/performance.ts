@@ -40,6 +40,6 @@ export async function readPerformance(principal:TrainingPrincipal, period:string
         FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement} AND (measured_at AT TIME ZONE time_zone)::date < $2
         ORDER BY kind,(measured_at AT TIME ZONE time_zone)::date DESC, measured_at DESC,id DESC`,[athlete.id,start])).rows:[]
     for(const row of prior)last[row.kind]=localTrainingDate(new Date(row.measured_at),row.time_zone)
-    return {block,blockId:active?.id,measurements:rows,exercises,start:start??undefined,today,last,prior}
+    return {timeZone:athlete.time_zone,block,blockId:active?.id,measurements:rows,exercises,start:start??undefined,today,last,prior}
   })
 }
