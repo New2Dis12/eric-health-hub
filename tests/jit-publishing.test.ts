@@ -985,16 +985,17 @@ test('mobility keeps paired and shared bouts, records partial work and completes
   for(const notes of ['Hold comfortably','1 minute per side or 2 minutes','45s per side.',null]){
     assert.equal(mobilityBouts({...movement,notes}).length,1)
   }
-  const exercises=[movement,{...movement,key:'turn',notes:null,sideSeconds:60,sets:2},{...movement,key:'shared',notes:null,sets:2}]
+  const warmups=[{phase:'warmup',modality:'mobility',label:'Prepare',durationSeconds:30,targets:[],rpe:null}]
+  const exercises=[movement,{...movement,key:"prepare",warmups,notes:null,durationSeconds:60},{...movement,key:'turn',notes:null,sideSeconds:60,sets:2},{...movement,key:'shared',notes:null,sets:2}]
   const publish=(exercises:unknown)=>svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,
     expectedPrescriptionRevision:0,title:'Synthetic stretch',overview:null,exercises,approvalNote:'Synthetic approval'}))
   await assert.rejects(publish([{...movement,sideSeconds:55}]))
   await publish(exercises)
-  assert.equal((await read(owner,{date})).dateOnlyWorkouts[0].prescription?.exercises[1].sideSeconds,60)
+  assert.equal((await read(owner,{date})).dateOnlyWorkouts[0].prescription?.exercises[2].sideSeconds,60)
   const preview=await svc.preview(owner,plannedSessionId)
   assert.equal(await svc.workout(owner,plannedSessionId),null)
   const rows=mobilityRows(preview!.snapshot,[])
-  assert.deepEqual(rows.map(r=>r.seconds),[60,60,60,60,60,60,120,120])
+  assert.deepEqual(rows.map(r=>r.seconds),[60,60,30,60,60,60,60,60,120,120])
   const start=()=>svc.write(owner,request({operation:'start_workout',plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}))
   const workout=(await start()).workout!
   const sessionId=workout.id
@@ -1012,7 +1013,12 @@ test('mobility keeps paired and shared bouts, records partial work and completes
   await svc.write(owner,check(1,1))
   assert.deepEqual(await saved(),[true,true])
   await svc.write(owner,check(0,2,false))
-  const complete=request({operation:'complete_workout',sessionId,expectedSessionRevision:4})
+  const warmup=mobilityRows(workout.snapshot!,[])[2]
+  assert.equal(warmup.interval,false)
+  const warmupCheck={kind:'mobility_check',occurrenceId:warmup.id,index:0,checked:true}
+  await svc.write(owner,request({operation:'log_workout',sessionId,expectedSessionRevision:4,expectedItemRevision:0,item:warmupCheck}))
+  assert.equal(mobilityRows(workout.snapshot!,(await svc.results(owner,sessionId)).entries)[2].checked,true)
+  const complete=request({operation:'complete_workout',sessionId,expectedSessionRevision:5})
   const {createSessionHandlers}=await import('../lib/training/session-http')
   const handlers=createSessionHandlers({enabled:()=>true,principal:async()=>owner,service:()=>svc})
   const response=await handlers.POST(new Request('https://synthetic.example/api/training/session',{

@@ -22,12 +22,15 @@ export function mobilityBouts(e:Movement) {
 }
 
 export function mobilityRows(snapshot:SessionSnapshot,entries:LogEntry[]) {
-  return snapshot.occurrences.flatMap(o=>{
+  // Warm-ups precede the main bout even though pinned exercise IDs are allocated first.
+  return [...snapshot.occurrences].sort((a,b)=>a.exercise-b.exercise ||
+    Number(b.type==='warmup')-Number(a.type==='warmup')).flatMap(o=>{
     const exercise=snapshot.exercises[o.exercise]
-    const interval=o.type!=='exercise'
+    const segmentRow=o.type!=='exercise'
+    const interval=segmentRow && !!exercise.intervalBlocks?.length
     const segment=o.type==='warmup'?exercise.warmups?.[o.segment!]:
       exercise.intervalBlocks?.[o.block!]?.segments[o.segment!]
-    if (interval && !segment || !interval && exercise.intervalBlocks?.length) return []
+    if (segmentRow && !segment || !segmentRow && exercise.intervalBlocks?.length) return []
     const entry=entries.find(e=>e.occurrence_id===o.id && e.kind===(interval?'execution_check':'mobility_check'))
     const value=entry?.value
     const bouts=segment?[{label:segment.label??segment.phase,seconds:segment.durationSeconds}]:mobilityBouts(exercise)

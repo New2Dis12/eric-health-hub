@@ -96,6 +96,8 @@ export async function logResult(tx: Queryable, athlete: string, command: LogInpu
         occurrence.type === 'interval' && block && occurrence.repeat! >= 0 && occurrence.repeat! < block.repeat
           ? block.segments[occurrence.segment!] : undefined
       if (!blocks?.length || !segment) throw new ApiError(400, 'Expected pinned interval protocol segment')
+    } else if (item.kind==='mobility_check' && occurrence.type==='warmup') {
+      if (!exercise.warmups?.[occurrence.segment!]) throw new ApiError(400,'Unknown warm-up')
     } else if (occurrence.type!=='exercise') throw new ApiError(400,'Expected pinned exercise')
     if (item.kind==='set_count' || item.kind==='strength_set') {
       if (!exercise?.sets) throw new ApiError(400,'Expected a strength prescription')
@@ -126,7 +128,7 @@ export async function logResult(tx: Queryable, athlete: string, command: LogInpu
     const movement=occurrence && snapshot.exercises[occurrence.exercise]
     if (snapshot.kind!=='mobility' || !movement || movement.intervalBlocks?.length)
       throw new ApiError(400,'Expected a dedicated mobility movement')
-    const size=mobilityBouts(movement).length
+    const size=occurrence?.type==='warmup'?1:mobilityBouts(movement).length
     if (item.index>=size) throw new ApiError(400,'Unknown mobility bout')
     checks=prior && 'checks' in prior.value ? [...prior.value.checks] : Array(size).fill(false)
     if (checks.length!==size) throw new ApiError(409,'Movement changed')

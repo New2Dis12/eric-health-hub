@@ -20,8 +20,8 @@
     }
   ],
   "spec": "72680ad68901d28408c5cd93a7a3fec42a5da1c4dd7c2ff2d3076185aa547019",
-  "state": "in-progress",
-  "heartbeat": "2027-01-01T20:18:00.000Z",
-  "expires": "2027-01-01T21:13:00.000Z",
-  "checkpoint": "Reserve correction for standalone mobility warm-up persistence"
+  "state": "review",
+  "heartbeat": "2027-01-01T20:18:51.000Z",
+  "expires": "2027-01-01T21:13:51.000Z",
+  "checkpoint": "Save and restore standalone mobility warm-ups before the main movement (#178)"
 }
