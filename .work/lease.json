@@ -1,20 +1,12 @@
 {
-  "issue": 174,
-  "owner": "codex-bdf815c5-f77a-4700-8fba-d0f5b080277a",
-  "epoch": 2,
-  "attempts": 1,
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "168158a14afe7c3810a7a7d5d565d96ab7e40cea",
-      "findings": [
-        "owner-preserve-session-display"
-      ]
-    }
-  ],
-  "spec": "95eba00fcef337129da4da4b977d3bcb731d8a67580c1590fa615d7aa972769a",
-  "state": "review",
-  "heartbeat": "2026-12-31T01:14:06.000Z",
-  "expires": "2026-12-31T02:09:06.000Z",
-  "checkpoint": "Preserve the original session header, progress and overview labels after Start (#174)"
+  "issue": 179,
+  "owner": "codex-b2db89fd-4be1-4014-b0e3-014807f15a83",
+  "epoch": 1,
+  "attempts": 0,
+  "spec": "1eb8fabcc321db48d4d71e51f192b7caa1d928ca756c8b5c6e89715c2c81f83e",
+  "corrections": [],
+  "state": "in-progress",
+  "heartbeat": "2027-01-01T18:42:14.104Z",
+  "expires": "2027-01-01T19:37:14.104Z",
+  "checkpoint": "Reserve #179 and disable Vercel deployment before branch creation"
 }
