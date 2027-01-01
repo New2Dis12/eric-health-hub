@@ -247,7 +247,7 @@ export function TrainingCalendar({context}:{context:TrainingContext}) {
             ))
             : slots?.length ? <section className={styles.empty}><h2>Weekly intent</h2><p>{slots.join(' · ')}</p></section>
             : <section className={styles.empty}><h2>No workouts scheduled</h2><p>Select another day to view its saved plan.</p></section>}
-          {context.hasMoreWorkouts && <p className={styles.muted}>Showing the first eight workouts scheduled for this day.</p>}
+          {context.hasMoreWorkouts && <p className={styles.muted}>Showing eight entries for this day. Active workouts appear first.</p>}
         </div>
         <RecoveryForm key={context.date} date={context.date} />
       </div>

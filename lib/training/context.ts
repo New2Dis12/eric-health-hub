@@ -71,7 +71,7 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
               AND scheduled_at < ($3::date::timestamp AT TIME ZONE $4)))
         GROUP BY 1`, weekParams) : { rows: [] }
       const calendar = dates.map(day => ({ date: day, workoutCount: days.find(row => row.day === day)?.count ?? 0 }))
-      const { rows } = athlete ? await tx.query<ScheduleRow>(`
+      const { rows: page } = athlete ? await tx.query<ScheduleRow>(`
         SELECT ${cancelledPlan} AS cancelled, p.id, p.kind, p.purpose, p.source AS plan_source,a.id AS actual_id,
           CASE WHEN a.id IS NOT NULL THEN ${recoveryReceipt} END AS recovery, p.scheduled_at, p.planned_on::text AS planned_on, b.title AS block_title, b.goal AS block_goal,
           r.revision, r.title, r.overview, r.exercises, r.change_reason, r.approved_at, r.source, r.approval_note, m.context AS methodology, m.revision AS methodology_revision
@@ -93,7 +93,10 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
           AND (p.planned_on=$2::date OR (p.planned_on IS NULL
             AND p.scheduled_at >= ($2::date::timestamp AT TIME ZONE $3)
             AND p.scheduled_at < (($2::date + 1)::timestamp AT TIME ZONE $3)))
-        ORDER BY p.scheduled_at NULLS LAST, p.id LIMIT $4`, [athlete.id, date, timeZone, maxWorkoutsPerDay]) : { rows: [] }
+        ORDER BY cancelled, (r.revision IS NULL AND a.id IS NULL), p.scheduled_at NULLS LAST, p.id LIMIT $4`,
+        [athlete.id, date, timeZone, maxWorkoutsPerDay+1]) : { rows: [] }
+      // Calendar markers count active plans. Page overflow includes compact cancellations too.
+      const rows=page.slice(0,maxWorkoutsPerDay)
       const exerciseLists = rows.map(row => row.revision === null ? [] : prescriptionExercisesFor(row.kind).parse(row.exercises))
       // Read newest first for each exact prescription context. A legacy narrative
       // can carry a verified flag without satisfying the typed performance contract.
@@ -220,7 +223,7 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
       return {
         date, today, timeZone, calendar, preferences, weeklyHandoffs, selectedWeek,
         strategicBlocks:athlete ? await readStrategicContinuity(tx,athlete.id,date) : {active:null,priorCloseout:null,weeklyHandoffs:[]},
-        hasMoreWorkouts: (calendar.find(day => day.date === date)?.workoutCount ?? 0) > maxWorkoutsPerDay,
+        hasMoreWorkouts: page.length > maxWorkoutsPerDay,
         workouts: scheduleWorkouts.filter((row): row is typeof row & { scheduledAt: string } => row.scheduledAt !== null),
         dateOnlyWorkouts: scheduleWorkouts.filter((row): row is typeof row & { scheduledAt: null } => row.scheduledAt === null),
       }

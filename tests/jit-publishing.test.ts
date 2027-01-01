@@ -783,6 +783,54 @@ test('legacy paired names resume without inferring membership',async()=>{
   assert.deepEqual(await svc.workout(owner,plannedSessionId),workout)
 })
 
+test('explicit cancellation serializes with start and preserves neighboring workouts',async()=>{
+  const date='2027-11-01'
+  const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
+  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-10-31',
+    timeZone:'UTC',title:'Synthetic week',focus:'Independent sessions',
+    days:['strength','mobility','bike'].map(kind=>({date,kind,purpose:'Synthetic '+kind}))}))
+  const [lift,flow,ride]=week.plannedSessionIds!
+  const publish=(plannedSessionId:string,exercises:unknown)=>svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,
+    expectedPrescriptionRevision:0,title:'Synthetic workout',overview:null,exercises,approvalNote:'Synthetic approved independent session'}))
+  await publish(flow,[{key:'flow',name:'Floor flow',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}])
+  await publish(ride,[{key:'bike',name:'Ride',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}])
+  const cancel={plannedSessionId:lift,expectedPrescriptionRevision:0,confirmed:true as const,idempotencyKey:randomUUID(),reason:'Approved change'}
+  const api=createMcpTrainingPublisher(()=>svc)
+  await assert.rejects(api.cancel(other,cancel))
+  await assert.rejects(api.cancel(readOnly,cancel))
+  await assert.rejects(api.cancel(owner,{...cancel,expectedPrescriptionRevision:1}))
+  const receipt=await api.cancel(owner,cancel)
+  assert.deepEqual(await api.cancel(owner,cancel),receipt)
+  await assert.rejects(publish(lift,strength))
+  const ctx=await read(owner,{date})
+  assert.equal(ctx.calendar.find(d=>d.date===date)?.workoutCount,2)
+  assert.deepEqual(ctx.dateOnlyWorkouts.filter(w=>w.cancelled).map(w=>w.id),[lift])
+  assert.ok(await svc.preview(owner,flow))
+  const start=(plannedSessionId:string)=>svc.write(owner,request({operation:'start_workout',plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  const drop=(plannedSessionId:string)=>api.cancel(owner,{...cancel,plannedSessionId,expectedPrescriptionRevision:1,idempotencyKey:randomUUID()})
+  const race=await Promise.allSettled([drop(ride),start(ride)])
+  assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
+  if(race[0].status==='fulfilled'){
+    await assert.rejects(svc.preview(owner,ride))
+    await assert.rejects(start(ride))
+  }
+  await start(flow)
+  await assert.rejects(drop(flow))
+
+  // Scheduled slots sort before a date-only stretch in the old query.
+  for(let i=0;i<8;i++){
+    const {plannedSessionId}=await svc.write(owner,request({operation:'create_planned_session',plan:{
+      blockId:week.blockId,scheduledAt:date+'T12:00:00Z',timeZone:'UTC',kind:'strength',purpose:'Overflow '+i,source:'manual'}}))
+    await api.cancel(owner,{...cancel,plannedSessionId:plannedSessionId!,idempotencyKey:randomUUID()})
+  }
+  const crowded=await read(owner,{date})
+  assert.equal(crowded.hasMoreWorkouts,true)
+  assert.equal(crowded.calendar.find(d=>d.date===date)?.workoutCount,race[0].status==='fulfilled'?1:2)
+  assert.equal(crowded.dateOnlyWorkouts.filter(w=>w.id===flow && w.prescription).length,1)
+  assert.equal(crowded.workouts.length+crowded.dateOnlyWorkouts.length,8)
+  assert.ok(crowded.workouts.some(w=>w.cancelled))
+})
+
 test('dedicated mobility publishes and completes independently of same-day main sessions',async()=>{
   const date='2027-08-02'
   const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
@@ -972,39 +1020,4 @@ test('dedicated mobility rejection is actionable and atomic for new and existing
   assert.equal(day[0].prescription?.revision,1)
   assert.equal(day[0].prescription?.exercises.length,strength.length)
   assert.ok(!(await call({...revision,exercises:[...strength,{...tail,key:'plank'}]})).isError)
-})
-
-test('explicit cancellation serializes with start and preserves neighboring workouts',async()=>{
-  const date='2027-11-01'
-  const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
-  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-10-31',
-    timeZone:'UTC',title:'Synthetic week',focus:'Independent sessions',
-    days:['strength','mobility','bike'].map(kind=>({date,kind,purpose:'Synthetic '+kind}))}))
-  const [lift,flow,ride]=week.plannedSessionIds!
-  const publish=(plannedSessionId:string,exercises:unknown)=>svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,
-    expectedPrescriptionRevision:0,title:'Synthetic workout',overview:null,exercises,approvalNote:'Synthetic approved independent session'}))
-  await publish(flow,[{key:'flow',name:'Floor flow',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}])
-  await publish(ride,[{key:'bike',name:'Ride',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}])
-  const cancel={plannedSessionId:lift,expectedPrescriptionRevision:0,confirmed:true as const,idempotencyKey:randomUUID(),reason:'Approved change'}
-  const api=createMcpTrainingPublisher(()=>svc)
-  await assert.rejects(api.cancel(other,cancel))
-  await assert.rejects(api.cancel(readOnly,cancel))
-  await assert.rejects(api.cancel(owner,{...cancel,expectedPrescriptionRevision:1}))
-  const receipt=await api.cancel(owner,cancel)
-  assert.deepEqual(await api.cancel(owner,cancel),receipt)
-  await assert.rejects(publish(lift,strength))
-  const ctx=await read(owner,{date})
-  assert.equal(ctx.calendar.find(d=>d.date===date)?.workoutCount,2)
-  assert.deepEqual(ctx.dateOnlyWorkouts.filter(w=>w.cancelled).map(w=>w.id),[lift])
-  assert.ok(await svc.preview(owner,flow))
-  const start=(plannedSessionId:string)=>svc.write(owner,request({operation:'start_workout',plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}))
-  const drop=(plannedSessionId:string)=>api.cancel(owner,{...cancel,plannedSessionId,expectedPrescriptionRevision:1,idempotencyKey:randomUUID()})
-  const race=await Promise.allSettled([drop(ride),start(ride)])
-  assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
-  if(race[0].status==='fulfilled'){
-    await assert.rejects(svc.preview(owner,ride))
-    await assert.rejects(start(ride))
-  }
-  await start(flow)
-  await assert.rejects(drop(flow))
 })

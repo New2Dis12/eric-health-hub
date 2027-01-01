@@ -29,7 +29,7 @@ export async function logRecovery(tx:Queryable, owner:string, input:Input, audit
   const plan=matches.find(p=>p.id===input.plan?.id)
   if (input.plan && (!plan || (plan.revision??0)!==input.plan.revision))
     throw new ApiError(409,'That mobility plan changed or already has a session. Reload the calendar.')
-  if (!plan && day.length>=8) throw new ApiError(409,'This day is full. Select an existing mobility plan.')
+  if (!plan && day.filter(p=>!p.cancelled).length>=8) throw new ApiError(409,'This day is full. Select an existing mobility plan.')
   const overlap=await tx.query(`SELECT a.id FROM stunna.actual_sessions a JOIN stunna.planned_sessions p
     ON p.athlete_id=a.athlete_id AND p.id=a.planned_session_id
     WHERE a.athlete_id=$1 AND p.kind='mobility' AND a.started_at < $3 AND
