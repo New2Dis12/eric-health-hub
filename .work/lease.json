@@ -1,8 +1,8 @@
 {
   "issue": 178,
   "owner": "codex-e71873a0-7524-42c3-90df-6e3905498868",
-  "epoch": 2,
-  "attempts": 1,
+  "epoch": 3,
+  "attempts": 2,
   "corrections": [
     {
       "attempt": 1,
@@ -10,11 +10,18 @@
       "findings": [
         "mobile-reload-click-race"
       ]
+    },
+    {
+      "attempt": 2,
+      "reviewedHead": "c4efe7df3d840dc0282d6877b06eab3041b5c593",
+      "findings": [
+        "mobility-warmup-check-unsavable"
+      ]
     }
   ],
   "spec": "72680ad68901d28408c5cd93a7a3fec42a5da1c4dd7c2ff2d3076185aa547019",
-  "state": "review",
-  "heartbeat": "2027-01-01T20:16:47.000Z",
-  "expires": "2027-01-01T21:11:47.000Z",
-  "checkpoint": "Verify reload against the new document and test effort-free completion over HTTP (#178)"
+  "state": "in-progress",
+  "heartbeat": "2027-01-01T20:18:00.000Z",
+  "expires": "2027-01-01T21:13:00.000Z",
+  "checkpoint": "Reserve correction for standalone mobility warm-up persistence"
 }
