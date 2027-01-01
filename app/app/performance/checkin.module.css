@@ -1,0 +1,87 @@
+.box {
+  background: #172621;
+  border: 1px solid #405648;
+  padding: 16px;
+  border-radius: 18px;
+  min-width: 0;
+  color: #f0f6f0;
+}
+.tag {
+  font-size: 12px;
+  color: #caf779;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  font-weight: 700;
+}
+.box h2 {
+  font-size: 23px;
+  margin: 8px 0 4px;
+}
+.box h3 {
+  font-size: 16px;
+  margin: 16px 0 6px;
+}
+.box p,
+.box label,
+.box dt {
+  color: #bdcec5;
+  font-size: 14px;
+}
+.box p {
+  margin: 6px 0 14px;
+}
+.box fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+.inputs {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 10px;
+}
+.inputs label {
+  min-width: 0;
+}
+.box input,
+.box select,
+.box button {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-width: 0;
+  border: 1px solid #435c50;
+  border-radius: 10px;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  background: #101d19;
+  padding: 9px;
+  min-height: 44px;
+  margin-top: 8px;
+  color-scheme: dark;
+}
+.box button {
+  font-weight: 600;
+  cursor: pointer;
+}
+.box button.primary,
+.box button[aria-pressed='true'] {
+  background: #c9f779;
+  color: #172621;
+}
+.box button:disabled {
+  opacity: 0.55;
+}
+.box dl div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #344a40;
+  padding: 9px 0;
+}
+.box dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}

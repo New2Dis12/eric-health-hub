@@ -1,5 +1,6 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  ...(process.env.STUNNA_LOCAL_CHECKIN === 'true' ? { logging: { serverFunctions: false } } : {}),
   images: {
     unoptimized: true,
   },

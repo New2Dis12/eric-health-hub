@@ -113,7 +113,7 @@ export default async function Performance({ searchParams }: { searchParams: Prom
   const range = params.range === 'all' || params.range === 'block' ? params.range : 'four'
   const principal = { subject, scopes: ['training.read'] as const, source: 'browser' as const }
   if (params.view === 'blocks') return <BlockReview principal={principal} requested={params.block} />
-  const { block, blockId, measurements, exercises, start, today, last, prior } = await readPerformance(
+  const { block, blockId, measurements, exercises, start, today, last, prior, timeZone } = await readPerformance(
     principal,
     range,
     view,
@@ -235,6 +235,7 @@ export default async function Performance({ searchParams }: { searchParams: Prom
               )
             ) : view === 'body' ? (
               <div className={shell.schedule}>
+                {process.env.NODE_ENV === 'development' && today && timeZone && (await import('./local-checkin')).localCheckin(today, timeZone)}
                 {(['weight', 'waist'] as const).map((kind) => (
                   <Measurement
                     allHref={link('body', 'all')}

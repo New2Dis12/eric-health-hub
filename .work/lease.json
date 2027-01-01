@@ -5,8 +5,8 @@
   "attempts": 0,
   "spec": "1eb8fabcc321db48d4d71e51f192b7caa1d928ca756c8b5c6e89715c2c81f83e",
   "corrections": [],
-  "state": "in-progress",
-  "heartbeat": "2027-01-01T18:42:14.104Z",
-  "expires": "2027-01-01T19:37:14.104Z",
-  "checkpoint": "Reserve #179 and disable Vercel deployment before branch creation"
+  "state": "review",
+  "heartbeat": "2027-01-01T18:48:05.592Z",
+  "expires": "2027-01-01T19:43:05.592Z",
+  "checkpoint": "Prototype local waist-first Body composition review and isolated Shortcut simulation (#179)"
 }
