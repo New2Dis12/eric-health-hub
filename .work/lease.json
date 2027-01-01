@@ -13,8 +13,8 @@
     }
   ],
   "spec": "72680ad68901d28408c5cd93a7a3fec42a5da1c4dd7c2ff2d3076185aa547019",
-  "state": "in-progress",
-  "heartbeat": "2027-01-01T20:16:04.000Z",
-  "expires": "2027-01-01T21:11:04.000Z",
-  "checkpoint": "Reserve CI correction for mobile reload synchronization"
+  "state": "review",
+  "heartbeat": "2027-01-01T20:16:47.000Z",
+  "expires": "2027-01-01T21:11:47.000Z",
+  "checkpoint": "Verify reload against the new document and test effort-free completion over HTTP (#178)"
 }
