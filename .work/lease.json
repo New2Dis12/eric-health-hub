@@ -1,20 +1,12 @@
 {
-  "issue": 174,
-  "owner": "codex-bdf815c5-f77a-4700-8fba-d0f5b080277a",
-  "epoch": 2,
-  "attempts": 1,
-  "corrections": [
-    {
-      "attempt": 1,
-      "reviewedHead": "168158a14afe7c3810a7a7d5d565d96ab7e40cea",
-      "findings": [
-        "owner-preserve-session-display"
-      ]
-    }
-  ],
-  "spec": "95eba00fcef337129da4da4b977d3bcb731d8a67580c1590fa615d7aa972769a",
-  "state": "review",
-  "heartbeat": "2026-12-31T01:14:06.000Z",
-  "expires": "2026-12-31T02:09:06.000Z",
-  "checkpoint": "Preserve the original session header, progress and overview labels after Start (#174)"
+  "issue": 178,
+  "owner": "codex-e71873a0-7524-42c3-90df-6e3905498868",
+  "epoch": 1,
+  "attempts": 0,
+  "corrections": [],
+  "spec": "72680ad68901d28408c5cd93a7a3fec42a5da1c4dd7c2ff2d3076185aa547019",
+  "state": "in-progress",
+  "heartbeat": "2027-01-01T20:09:11.000Z",
+  "expires": "2027-01-01T21:04:11.000Z",
+  "checkpoint": "Claim #178 for approved workout updates"
 }
