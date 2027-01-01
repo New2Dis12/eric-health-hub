@@ -27,6 +27,7 @@ export const logFields = {
     z.strictObject({ kind: z.literal('set_count'), occurrenceId: z.uuid(), count: z.number().int().min(1).max(50) }),
     z.strictObject({ kind: z.literal('strength_set'), occurrenceId: z.uuid(), setOrdinal: z.number().int().min(1).max(50), actual: strengthActual }),
     z.strictObject({ kind: z.literal('interval'), occurrenceId: z.uuid(), actual: intervalActual }),
+    z.strictObject({kind:z.literal('mobility_check'),occurrenceId:z.uuid(),index:z.number().int().min(0).max(99),checked:z.boolean()}),
     z.strictObject({ kind: z.literal('execution_check'), occurrenceId: z.uuid(), checked: z.boolean() }),
     z.strictObject({ kind: z.literal('exercise_note'), occurrenceId: z.uuid(), notes: z.string().max(4000) }),
     z.strictObject({ kind: z.literal('workout_note'), notes: z.string().max(4000) }),
@@ -34,7 +35,7 @@ export const logFields = {
 }
 export const loggingInput = z.object(logFields)
 export type LogInput = z.infer<typeof loggingInput>
-export type LogValue = z.infer<typeof strengthActual> | z.infer<typeof intervalActual> | { notes: string } | { checked: boolean } | { count: number }
+export type LogValue = z.infer<typeof strengthActual> | z.infer<typeof intervalActual> | { notes: string } | { checked: boolean } | { count: number } | {checks:boolean[]}
 export type LogEntry = { id: string; item_key: string; kind: string; occurrence_id: string | null; set_ordinal: number;
   revision: number; session_revision: number; value: LogValue; before_value: LogValue | null; actor_sub: string; source: 'browser'|'api'; reason: string; recorded_at: string }
 export type SessionResults = {
@@ -46,7 +47,7 @@ export type SessionResults = {
   sessionRpe?: number | null
   prescriptionRevision?: number | null
   exercisePrescriptions?: (Pick<SessionSnapshot['exercises'][number],
-    'sets'|'reps'|'repsRange'|'durationSeconds'|'target'|'targets'|'restSeconds'|'rpe'|'loadBasis'|'comparisonContext'|'equipment'|'optional'|'notes'|'supersetPositions'> &
+    'sets'|'reps'|'repsRange'|'durationSeconds'|'sideSeconds'|'target'|'targets'|'restSeconds'|'rpe'|'loadBasis'|'comparisonContext'|'equipment'|'optional'|'notes'|'supersetPositions'> &
     {occurrenceId:string;exerciseKey:string;canonicalKey?:string;name:string;position:number; adjustedSets?:number; loggedOrdinals?:number[]})[] | null
   workingSetPrescriptions?: { occurrenceId:string; exerciseKey:string; name:string; loadBasis?:string; workingSets:WorkingSet[] }[]
   sourceResult?: SourceResult; sessionId: string; sessionRevision: number; status: string; notes: string; notesRevision: number; entries: LogEntry[]; nextOffset: number | null }

@@ -5,8 +5,8 @@
   "attempts": 0,
   "corrections": [],
   "spec": "72680ad68901d28408c5cd93a7a3fec42a5da1c4dd7c2ff2d3076185aa547019",
-  "state": "in-progress",
-  "heartbeat": "2027-01-01T20:09:11.000Z",
-  "expires": "2027-01-01T21:04:11.000Z",
-  "checkpoint": "Claim #178 for approved workout updates"
+  "state": "review",
+  "heartbeat": "2027-01-01T20:13:37.000Z",
+  "expires": "2027-01-01T21:08:37.000Z",
+  "checkpoint": "Track dedicated mobility bouts with optional effort and reversible checks (#178)"
 }

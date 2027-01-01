@@ -45,6 +45,7 @@ on:
       - integration/publish-167-170
       - work/issue-174
       - work/issue-170
+      - work/issue-178
       - work/issue-162
       - work/issue-163
       - work/issue-166

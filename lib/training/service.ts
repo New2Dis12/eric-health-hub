@@ -101,14 +101,13 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
             const {normalized:_,...result}=prior[0].result as WriteResult & {normalized?:unknown}
             return result
           }
-          if (!parsed.success) throw new ApiError(400, effortError)
           const audit = async (entity: string, entityId: string, before: number | null, after = 1) => {
             await tx.query(`INSERT INTO stunna.audit_events
               (id,athlete_id,actor_sub,operation,entity_type,entity_id,before_revision,after_revision,reason,source)
               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
             [randomUUID(), athleteId, principal.subject, command.operation, entity, entityId, before, after, command.reason, principal.source])
           }
-          const {normalized,...result} = await execute(tx, athleteId, parsed.data, principal, audit, now) as WriteResult & {normalized?:unknown}
+          const {normalized,...result} = await execute(tx, athleteId, command, principal, audit, now) as WriteResult & {normalized?:unknown}
           await tx.query('INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4)',
             [athleteId, command.idempotencyKey, hash, JSON.stringify({...result,normalized})])
           return result
@@ -125,7 +124,7 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
   }
 }
 
-async function execute(tx: Queryable, athleteId: string, command: TrainingCommand, principal: TrainingPrincipal,
+async function execute(tx: Queryable, athleteId: string, command: TrainingCommand | ReturnType<typeof legacyCompletionReceipt.parse>, principal: TrainingPrincipal,
   audit: (entity: string, id: string, before: number | null, after?: number) => Promise<void>, now: () => Date): Promise<WriteResult> {
   const id = randomUUID()
   if (command.operation === 'log_recovery') {
