@@ -1,3 +1,4 @@
+import { cancelledPlan } from './cancellation'
 import {cardioContext,type Context} from './cardio/context'
 import {standaloneCardio} from './standalone-cardio'
 import {historicalStatus} from './effective-history'
@@ -46,7 +47,7 @@ export async function readApprovedPlan(tx: Queryable, athleteId: string, planId:
       SELECT revision,title,overview,exercises FROM stunna.prescription_revisions
       WHERE athlete_id=p.athlete_id AND planned_session_id=p.id AND approved_at<=transaction_timestamp()
       ORDER BY revision DESC LIMIT 1
-    ) r ON true WHERE p.athlete_id=$1 AND p.id=$2`, [athleteId, planId])
+    ) r ON true WHERE p.athlete_id=$1 AND p.id=$2 AND NOT ${cancelledPlan}`, [athleteId, planId])
   const row = rows[0]
   if (!row) throw new ApiError(404, 'Approved workout not found')
   if (expectedRevision !== undefined && row.revision !== expectedRevision) throw new ApiError(409, 'Prescription changed; reload before starting')

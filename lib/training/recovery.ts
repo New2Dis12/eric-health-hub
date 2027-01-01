@@ -1,3 +1,4 @@
+import { cancelledPlan } from './cancellation'
 import 'server-only'
 import { randomUUID } from 'node:crypto'
 import { ApiError } from '../private-api'
@@ -17,14 +18,14 @@ export async function logRecovery(tx:Queryable, owner:string, input:Input, audit
       localTrainingDate(start,input.timeZone)!==input.date || end>now)
     throw new ApiError(400,'Enter a valid local start time and a workout that has already finished.')
 
-  const {rows:day} = await tx.query(`SELECT p.id,p.kind,p.source,a.id AS actual,
+  const {rows:day} = await tx.query(`SELECT ${cancelledPlan} AS cancelled,p.id,p.kind,p.source,a.id AS actual,
     (SELECT max(revision) FROM stunna.prescription_revisions r WHERE r.athlete_id=p.athlete_id
       AND r.planned_session_id=p.id) AS revision
     FROM stunna.planned_sessions p JOIN stunna.athletes t ON t.id=p.athlete_id
     LEFT JOIN stunna.actual_sessions a ON a.athlete_id=p.athlete_id AND a.planned_session_id=p.id
     WHERE p.athlete_id=$1 AND COALESCE(p.planned_on,(p.scheduled_at AT TIME ZONE t.time_zone)::date)=$2::date`,
     [owner,input.date])
-  const matches=day.filter(p=>p.kind==='mobility' && !p.actual && p.source==='manual')
+  const matches=day.filter(p=>!p.cancelled && p.kind==='mobility' && !p.actual && p.source==='manual')
   const plan=matches.find(p=>p.id===input.plan?.id)
   if (input.plan && (!plan || (plan.revision??0)!==input.plan.revision))
     throw new ApiError(409,'That mobility plan changed or already has a session. Reload the calendar.')

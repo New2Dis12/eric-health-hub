@@ -49,6 +49,7 @@ on:
       - work/issue-163
       - work/issue-166
       - work/issue-167
+      - work/issue-177
       - work/issue-155
 
 permissions:

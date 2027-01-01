@@ -1,3 +1,4 @@
+import { cancelledPlan } from './cancellation'
 import { recoveryReceipt, type RecoveryReceipt } from './effective-history'
 import { legacyOverview } from './legacy-overview'
 import { estimateDuration, weekLabel } from './planning'
@@ -14,6 +15,7 @@ import {
 } from './context-models'
 
 type ScheduleRow = {
+  cancelled?:boolean;
   recovery: RecoveryReceipt|null
   actual_id: string|null
   plan_source: string
@@ -63,18 +65,18 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
       const { rows: days } = athlete ? await tx.query<{ day: string; count: number }>(`
         SELECT COALESCE(to_char(planned_on, 'YYYY-MM-DD'),
           to_char(timezone($4, scheduled_at), 'YYYY-MM-DD')) AS day, count(*)::int AS count
-        FROM stunna.planned_sessions WHERE athlete_id=$1
+        FROM stunna.planned_sessions p WHERE athlete_id=$1 AND NOT ${cancelledPlan}
           AND ((planned_on >= $2::date AND planned_on < $3::date)
             OR (planned_on IS NULL AND scheduled_at >= ($2::date::timestamp AT TIME ZONE $4)
               AND scheduled_at < ($3::date::timestamp AT TIME ZONE $4)))
         GROUP BY 1`, weekParams) : { rows: [] }
       const calendar = dates.map(day => ({ date: day, workoutCount: days.find(row => row.day === day)?.count ?? 0 }))
       const { rows } = athlete ? await tx.query<ScheduleRow>(`
-        SELECT p.id, p.kind, p.purpose, p.source AS plan_source,a.id AS actual_id,
+        SELECT ${cancelledPlan} AS cancelled, p.id, p.kind, p.purpose, p.source AS plan_source,a.id AS actual_id,
           CASE WHEN a.id IS NOT NULL THEN ${recoveryReceipt} END AS recovery, p.scheduled_at, p.planned_on::text AS planned_on, b.title AS block_title, b.goal AS block_goal,
           r.revision, r.title, r.overview, r.exercises, r.change_reason, r.approved_at, r.source, r.approval_note, m.context AS methodology, m.revision AS methodology_revision
         FROM stunna.planned_sessions p
-        LEFT JOIN stunna.actual_sessions a ON a.athlete_id=p.athlete_id AND a.planned_session_id=p.id AND p.kind='mobility'
+        LEFT JOIN stunna.actual_sessions a ON a.athlete_id=p.athlete_id AND a.planned_session_id=p.id
         JOIN stunna.training_blocks b ON b.athlete_id=p.athlete_id AND b.id=p.block_id
         LEFT JOIN LATERAL (
           SELECT revision, title, overview, exercises, change_reason, approved_at, source, approval_note
@@ -188,7 +190,9 @@ export function createTrainingContextReader(database: () => TrainingDatabase, no
           ? estimateDuration({kind:row.kind,title,block:row.block_title},history) : undefined
         return {
           ...(row.recovery && {recovery:row.recovery}),
-          ...(row.kind==='mobility' && row.plan_source==='manual' && !row.actual_id && {canLogRecovery:true}),
+          ...(row.cancelled && {cancelled:true}),
+          ...(row.actual_id && {hasSession:true}),
+          ...(!row.cancelled && row.kind==='mobility' && row.plan_source==='manual' && !row.actual_id && {canLogRecovery:true}),
           ...(intent && {intent}),
           ...(estimate && {estimate}),
           id: row.id,

@@ -262,7 +262,11 @@ function weeklyFixture(published:boolean): TrainingContext {
       id:kind,kind,purpose:kind==='run'?purpose:objective,trainingDate:date,scheduledAt:null,block:{title,goal:'Weekly focus',methodology:null},
       ...(kind==='run'?{estimate}:{intent:{title:title+' — '+name,objective,rationale,intensity,expectedDurationMinutes:{min:minutes,max:minutes}}}),
       ...(kind==='strength' && {estimate:{minutes,samples:3}}),
-      prescription:published && kind==='strength'?{
+      ...(query.has('cancel') && kind==='strength' && {cancelled:true}),
+      prescription:query.has('split') && kind!=='strength'?{
+        revision:1,title:name,reason:'Approved',approvedAt:date,source:'manual',approvalNote:null,overview:null,
+        exercises:[{position:1,key:'flow',name:'Timed movement',sets:null,reps:null,durationSeconds:180,restSeconds:null,target:null,notes:null,previous:null}]
+      }:published && kind==='strength'?{
         revision:1,title:title+' — '+name+(timed?' + 4 min mobility':''),reason:'Approved prescription',approvedAt:date,source:'manual',approvalNote:null,
         overview:{expectedDurationMinutes:{min:50,max:55},rationale:timed?'Press plus 4 min mobility (50–55 min total). Keep control.':null,rpe:null},
         exercises:[{position:1,key:'press',name:'Bench press',sets:3,reps:6,durationSeconds:null,restSeconds:120,

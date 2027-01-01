@@ -5,8 +5,8 @@
   "attempts": 0,
   "corrections": [],
   "spec": "a96c7a5502d13e1b1c9c8797d56f877dfd4725c632f76c0e83776886dfb05179",
-  "state": "in-progress",
-  "heartbeat": "2027-01-01T20:06:00.000Z",
-  "expires": "2027-01-01T21:01:00.000Z",
-  "checkpoint": "Claim #177 for approved workout updates"
+  "state": "review",
+  "heartbeat": "2027-01-01T20:09:02.000Z",
+  "expires": "2027-01-01T21:04:02.000Z",
+  "checkpoint": "Keep pending intent compact and record explicit plan cancellations (#177)"
 }

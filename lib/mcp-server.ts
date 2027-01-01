@@ -16,7 +16,7 @@ import { createTrainingHistoryReader, historyFields } from '@/lib/training/histo
 import { contextDate } from '@/lib/training/context-models'
 import type { TrainingPrincipal } from '@/lib/training/auth'
 import { confirmedMeasurement, actualsPage, actualsWrite, createMcpTrainingActuals } from '@/lib/training/mcp-actuals'
-import { weeklyIntentFields, approvedWorkoutFields } from '@/lib/training/models'
+import { weeklyIntentFields, cancellationFields, approvedWorkoutFields } from '@/lib/training/models'
 import {strategyFields} from '@/lib/training/strategy'
 import { trainingService } from '@/lib/training/service'
 import { sourceLinkInput } from '@/lib/training/source-evidence-models'
@@ -307,6 +307,16 @@ export function createEricHealthMcpServer(canReadGarmin = false, options: {
             return { ...errorResult('Weekly intent conflict. Re-read before retrying.'), structuredContent: { errorCode: 'REVISION_CONFLICT' } }
           return errorResult('Weekly intent rejected. Check scope, dates and ownership.')
         }
+      })
+      server.registerTool('cancel_planned_session', {
+        description:'Only after explicit owner confirmation for this exact unstarted plan. Read current training context first. Use prescription revision 0 for unpublished intent. Never infer cancellation. Re-read after cancellation or conflict.',
+        inputSchema:cancellationFields.shape,
+        annotations:{readOnlyHint:false,destructiveHint:true,idempotentHint:true,openWorldHint:false},
+      },async input=>{
+        try {
+          const result=await publisher.cancel(principal,input)
+          return {structuredContent:result,content:[{type:'text' as const,text:JSON.stringify(result)}]}
+        } catch { return errorResult('Cancellation failed. Re-read the plan before retrying.') }
       })
       server.registerTool('publish_approved_workout', {
         title: 'Publish an explicitly owner-approved detailed workout',
