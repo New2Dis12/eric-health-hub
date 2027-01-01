@@ -1,12 +1,20 @@
 {
   "issue": 178,
   "owner": "codex-e71873a0-7524-42c3-90df-6e3905498868",
-  "epoch": 1,
-  "attempts": 0,
-  "corrections": [],
+  "epoch": 2,
+  "attempts": 1,
+  "corrections": [
+    {
+      "attempt": 1,
+      "reviewedHead": "a7de5684eb6d11c2fba230c998a0cc0c8b413a2c",
+      "findings": [
+        "mobile-reload-click-race"
+      ]
+    }
+  ],
   "spec": "72680ad68901d28408c5cd93a7a3fec42a5da1c4dd7c2ff2d3076185aa547019",
-  "state": "review",
-  "heartbeat": "2027-01-01T20:13:37.000Z",
-  "expires": "2027-01-01T21:08:37.000Z",
-  "checkpoint": "Track dedicated mobility bouts with optional effort and reversible checks (#178)"
+  "state": "in-progress",
+  "heartbeat": "2027-01-01T20:16:04.000Z",
+  "expires": "2027-01-01T21:11:04.000Z",
+  "checkpoint": "Reserve CI correction for mobile reload synchronization"
 }
