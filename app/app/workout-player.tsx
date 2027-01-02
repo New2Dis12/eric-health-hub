@@ -27,6 +27,7 @@ import {
   workingCount,
   completePlayerWorkout,
 } from "@/lib/training/player-client";
+import { mobilityRows } from '@/lib/training/mobility-bouts'
 import { durationClock as elapsed, durationWords, instructionDurations } from '@/lib/training/duration';
 import styles from "./player.module.css";
 
@@ -582,6 +583,38 @@ function SetControls({id,name,count,planned,logged,dirty,revision,busy,save,chan
   </div>
 }
 
+function MobilityCheck({row,save,busy,disabled,changed}:{
+  row:ReturnType<typeof mobilityRows>[number];save?:Save;busy:boolean;disabled:boolean;
+  changed?:(key:string,dirty:boolean)=>void
+}) {
+  const pending=useRef<unknown>(null)
+  const [message,setMessage]=useState("")
+  const label=row.label+(row.seconds?" "+elapsed(row.seconds).replace(/^0/,""):"")
+  const key=row.id+"-"+row.index
+  async function toggle(){
+    if(!save || busy || disabled) return
+    setMessage("Saving…")
+    try {
+      await save(row.interval ? {kind:"execution_check",occurrenceId:row.id,checked:!row.checked}
+        : {kind:"mobility_check",occurrenceId:row.id,index:row.index,checked:!row.checked},row.revision,pending)
+      pending.current=null
+      changed?.(key,false)
+      setMessage("Saved")
+    } catch {
+      changed?.(key,!!pending.current)
+      setMessage(pending.current?"Save unverified. Tap to retry.":"Workout changed. Review and retry.")
+    }
+  }
+  return <div>
+    {disabled ? <p>{save && (row.checked?"✓ ":"○ ")}{label}</p> :
+    <button type="button" className={styles.mobilityCheck} aria-pressed={row.checked}
+      aria-label={row.exercise.name+" "+label} disabled={busy} onClick={()=>void toggle()}>
+      <span aria-hidden="true">{row.checked?"✓":"○"}</span> {label}
+    </button>}
+    {message && <small role="status">{message}</small>}
+  </div>
+}
+
 export function PlayerView({
   preview,
   workout,
@@ -642,6 +675,8 @@ export function PlayerView({
   const disabled = !!preview || data?.status === "completed";
   const progress=workout && completionSummary(workout,data);
   const entries=data?.entries ?? [];
+  const mobility=snapshot.kind==="mobility"
+  const rows=mobility?mobilityRows(snapshot,entries):[]
   const minutes=preview?.overview?.expectedDurationMinutes;
   const total=preview?.exercises.reduce((sum,e)=>sum+(strengthExercise(snapshot.kind,e)?e.sets??0:0),0);
   let clockStart: number | null = 0;
@@ -871,7 +906,7 @@ export function PlayerView({
 
         {preview ? <div className={styles.previewMeta}>
           <strong>Preview</strong>
-          {total ? <span>{total} working {total===1?"set":"sets"}</span> : null}
+          {!mobility && total ? <span>{total} working {total===1?"set":"sets"}</span> : null}
           {minutes && <span>{showRange(minutes)} min</span>}
         </div> : <>
           <p>
@@ -879,11 +914,18 @@ export function PlayerView({
             {disabled ? "Finalized · read only" : "In progress"} · session
             revision {data.sessionRevision}
           </p>
-          <p>{progress && progress.prescribed>0 && <>{progress.recorded} of {progress.adjusted ?? progress.prescribed} working sets logged</>}</p>
+          <p>{progress && progress.prescribed>0 && <>{progress.recorded} of {progress.adjusted ?? progress.prescribed} {mobility?"checks saved":"working sets logged"}</>}</p>
         </>}
       </header>
       {preview && children}
       {noteError && <p role="alert">{noteError}</p>}
+      {mobility ? members.map(member=>member && <section className={styles.mobilityMovement} key={member.id}>
+        <h4>{member.exercise.name}</h4>
+        {member.exercise.notes && <p>{member.exercise.notes}</p>}
+        {rows.filter(row=>row.exercise===member.exercise).map(row=>
+          <MobilityCheck key={row.id+"-"+row.index} row={row} save={save} busy={busy} disabled={disabled} changed={changed}/>)}
+        {!preview && <details><summary>Exercise Notes</summary>{member.notes}</details>}
+      </section>) : <>
       {warmupGroups.length > 0 && (
         <section className={styles.warmups} aria-label="Prescribed warm-ups">
           <details onToggle={event => {
@@ -968,6 +1010,7 @@ export function PlayerView({
           </section>
         );
       })}
+      </>}
       {!preview && <Note
         title={sport?"Workout Notes":"Overall Workout Notes"}
         fieldLabel={sport?"Workout Notes":"Overall Workout Notes"}
@@ -1103,6 +1146,11 @@ export function WorkoutPlayer({
              v.load?.value===sent.actual.load?.value && v.load?.basis===sent.actual.load?.basis && v.load?.unit===sent.actual.load?.unit))
           throw new PlayerError("conflict");
       }
+      if (sent.kind==="mobility_check"){
+        const entry=current.entries.find(e=>e.kind===sent.kind && e.occurrence_id===sent.occurrenceId)
+        if (!entry || entry.revision<=revision || !("checks" in entry.value)) throw new PlayerError("failed")
+        if (entry.value.checks[sent.index]!==sent.checked) throw new PlayerError("conflict")
+      }
       if (item.kind === "execution_check") {
         const entry = current.entries.find((entry) => entry.kind === item.kind && entry.occurrence_id === item.occurrenceId);
         if (!entry || entry.revision <= (pending.current as { expectedItemRevision: number }).expectedItemRevision || !("checked" in entry.value)) throw new PlayerError("failed");
@@ -1139,7 +1187,8 @@ export function WorkoutPlayer({
       return true;
     } finally {flushing.current=false;setBatchBusy(false)}
   }
-  const needsEffort = !rpeOptions.includes(sessionRpe);
+  const mobility=workout.snapshot?.kind==="mobility"
+  const needsEffort = !mobility && !rpeOptions.includes(sessionRpe);
   const effortHint = "Select a Session RPE to complete your workout.";
   async function complete(recordings:string|null=null) {
     if (!data || data.sessionId !== workout.id || inFlight.current || error || data.status === 'completed') return;
@@ -1151,7 +1200,7 @@ export function WorkoutPlayer({
       expectedSessionRevision: latest.current!.sessionRevision,
       ...(sport && trial && {cardio:{sport, phase:trial==='partial'?'partial':'whole', continuous:trial!=='partial',
         ...(trial!=='partial'&&{effort:trial.split(':')[0],environment:trial.split(':')[1]})}}),
-      sessionRpe: Number(sessionRpe),
+      ...(!mobility && {sessionRpe: Number(sessionRpe)}),
     };
     inFlight.current = true;
     setBusy(true);
@@ -1219,7 +1268,7 @@ export function WorkoutPlayer({
           save={save}
           changed={changed}
         >
-          {currentData.status === "completed" ? (
+          {mobility ? null : currentData.status === "completed" ? (
             currentData.sessionRpe != null && <p>Session RPE: {currentData.sessionRpe}</p>
           ) : <><RpeInput required label="Session RPE" value={sessionRpe} onChange={setSessionRpe}
             disabled={busy || batchBusy || !!error || !!completionPending.current} />
@@ -1259,11 +1308,11 @@ export function WorkoutPlayer({
           ) : (
             <div aria-label="Confirm workout completion">
               <h4>Complete Workout?</h4>
-              <p>Recorded strength sets: {summary?.recorded ?? 0} of {summary?.adjusted ?? summary?.prescribed ?? 0}.
+              <p>{mobility?"Saved mobility checks":"Recorded strength sets"}: {summary?.recorded ?? 0} of {summary?.adjusted ?? summary?.prescribed ?? 0}.
                 Unrecorded: {summary?.unrecorded ?? 0}.</p>
               {summary?.adjusted!==undefined && <p>Originally prescribed: {summary.prescribed}. Omitted: {summary.omitted}. Extra: {summary.extra}.</p>}
               <p>Saved overall notes: {summary?.notes || 'None saved'}</p>
-              <p>Unrecorded sets and missing cardio device results remain unknown, not performed, skipped or zero.</p>
+              {mobility?<p>Unchecked movements will stay unchecked.</p>:<p>Unrecorded sets and missing cardio device results remain unknown, not performed, skipped or zero.</p>}
               <button type="button" disabled={needsEffort || busy || batchBusy} onClick={() => void complete()}>
                 {completionPending.current ? 'Retry completion / verify' : 'Confirm Complete Workout'}
               </button>{' '}

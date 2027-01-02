@@ -131,6 +131,7 @@ export const prescriptionExercises = z.array(dose.extend({
   // session-local coordinate system as the saved prescription reader.
   supersetPositions: z.array(z.number().int().min(1).max(24)).min(2).max(24).optional(),
   variant: z.string().trim().min(1).max(120).optional(),
+  sideSeconds:z.number().int().min(1).max(43200).optional(),
   performanceContext: z.enum(["training","recovery","event"]).optional(),
   name: z.string().trim().min(1).max(100),
   restSeconds: z.number().int().min(0).max(3600).nullable(),
@@ -179,7 +180,10 @@ export const prescriptionExercises = z.array(dose.extend({
   })
 
 export function prescriptionExercisesFor(kind: string) {
-  return prescriptionExercises.refine(exercises => exercises.every(leader =>
+  return prescriptionExercises.refine(exercises=>exercises.every(e=>e.sideSeconds===undefined ||
+    (kind==='mobility' && !e.intervalBlocks?.length && e.durationSeconds===2*e.sideSeconds)),
+    'Mobility duration must include both sides per round')
+  .refine(exercises => exercises.every(leader =>
     !leader.supersetPositions || leader.supersetPositions.every(position => {
       const e = exercises[position - 1]
       return e && (kind === 'strength' || !!e.workingSets || e.reps != null || !!e.repsRange)

@@ -783,6 +783,54 @@ test('legacy paired names resume without inferring membership',async()=>{
   assert.deepEqual(await svc.workout(owner,plannedSessionId),workout)
 })
 
+test('explicit cancellation serializes with start and preserves neighboring workouts',async()=>{
+  const date='2027-11-01'
+  const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
+  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-10-31',
+    timeZone:'UTC',title:'Synthetic week',focus:'Independent sessions',
+    days:['strength','mobility','bike'].map(kind=>({date,kind,purpose:'Synthetic '+kind}))}))
+  const [lift,flow,ride]=week.plannedSessionIds!
+  const publish=(plannedSessionId:string,exercises:unknown)=>svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,
+    expectedPrescriptionRevision:0,title:'Synthetic workout',overview:null,exercises,approvalNote:'Synthetic approved independent session'}))
+  await publish(flow,[{key:'flow',name:'Floor flow',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}])
+  await publish(ride,[{key:'bike',name:'Ride',sets:null,reps:null,durationSeconds:900,target:null,restSeconds:null,notes:null}])
+  const cancel={plannedSessionId:lift,expectedPrescriptionRevision:0,confirmed:true as const,idempotencyKey:randomUUID(),reason:'Approved change'}
+  const api=createMcpTrainingPublisher(()=>svc)
+  await assert.rejects(api.cancel(other,cancel))
+  await assert.rejects(api.cancel(readOnly,cancel))
+  await assert.rejects(api.cancel(owner,{...cancel,expectedPrescriptionRevision:1}))
+  const receipt=await api.cancel(owner,cancel)
+  assert.deepEqual(await api.cancel(owner,cancel),receipt)
+  await assert.rejects(publish(lift,strength))
+  const ctx=await read(owner,{date})
+  assert.equal(ctx.calendar.find(d=>d.date===date)?.workoutCount,2)
+  assert.deepEqual(ctx.dateOnlyWorkouts.filter(w=>w.cancelled).map(w=>w.id),[lift])
+  assert.ok(await svc.preview(owner,flow))
+  const start=(plannedSessionId:string)=>svc.write(owner,request({operation:'start_workout',plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  const drop=(plannedSessionId:string)=>api.cancel(owner,{...cancel,plannedSessionId,expectedPrescriptionRevision:1,idempotencyKey:randomUUID()})
+  const race=await Promise.allSettled([drop(ride),start(ride)])
+  assert.equal(race.filter(r=>r.status==='fulfilled').length,1)
+  if(race[0].status==='fulfilled'){
+    await assert.rejects(svc.preview(owner,ride))
+    await assert.rejects(start(ride))
+  }
+  await start(flow)
+  await assert.rejects(drop(flow))
+
+  // Scheduled slots sort before a date-only stretch in the old query.
+  for(let i=0;i<8;i++){
+    const {plannedSessionId}=await svc.write(owner,request({operation:'create_planned_session',plan:{
+      blockId:week.blockId,scheduledAt:date+'T12:00:00Z',timeZone:'UTC',kind:'strength',purpose:'Overflow '+i,source:'manual'}}))
+    await api.cancel(owner,{...cancel,plannedSessionId:plannedSessionId!,idempotencyKey:randomUUID()})
+  }
+  const crowded=await read(owner,{date})
+  assert.equal(crowded.hasMoreWorkouts,true)
+  assert.equal(crowded.calendar.find(d=>d.date===date)?.workoutCount,race[0].status==='fulfilled'?1:2)
+  assert.equal(crowded.dateOnlyWorkouts.filter(w=>w.id===flow && w.prescription).length,1)
+  assert.equal(crowded.workouts.length+crowded.dateOnlyWorkouts.length,8)
+  assert.ok(crowded.workouts.some(w=>w.cancelled))
+})
+
 test('dedicated mobility publishes and completes independently of same-day main sessions',async()=>{
   const date='2027-08-02'
   const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
@@ -972,4 +1020,60 @@ test('dedicated mobility rejection is actionable and atomic for new and existing
   assert.equal(day[0].prescription?.revision,1)
   assert.equal(day[0].prescription?.exercises.length,strength.length)
   assert.ok(!(await call({...revision,exercises:[...strength,{...tail,key:'plank'}]})).isError)
+})
+
+test('mobility keeps paired and shared bouts, records partial work and completes without effort',async()=>{
+  const {mobilityBouts,mobilityRows}=await import('../lib/training/mobility-bouts')
+  const date='2027-09-07'
+  const svc=createTrainingService(database,()=>new Date(date+'T17:00:00Z'))
+  const week=await svc.write(owner,request({operation:'save_weekly_intent',weekStartsOn:'2027-09-05',
+    timeZone:'UTC',title:'Synthetic week',focus:'Independent sessions',days:[{date,kind:'mobility',purpose:'Stretch'}]}))
+  const plannedSessionId=week.plannedSessionIds![0]
+  const movement={key:'floor',name:'Floor stretch',sets:1,reps:null,durationSeconds:120,target:null,restSeconds:null,notes:'60s per side. Move gently.'}
+  for(const notes of ['Hold comfortably','1 minute per side or 2 minutes','45s per side.',null]){
+    assert.equal(mobilityBouts({...movement,notes}).length,1)
+  }
+  const warmups=[{phase:'warmup',modality:'mobility',label:'Prepare',durationSeconds:30,targets:[],rpe:null}]
+  const exercises=[movement,{...movement,key:"prepare",warmups,notes:null,durationSeconds:60},{...movement,key:'turn',notes:null,sideSeconds:60,sets:2},{...movement,key:'shared',notes:null,sets:2}]
+  const publish=(exercises:unknown)=>svc.write(owner,request({operation:'publish_approved_workout',plannedSessionId,
+    expectedPrescriptionRevision:0,title:'Synthetic stretch',overview:null,exercises,approvalNote:'Synthetic approval'}))
+  await assert.rejects(publish([{...movement,sideSeconds:55}]))
+  await publish(exercises)
+  assert.equal((await read(owner,{date})).dateOnlyWorkouts[0].prescription?.exercises[2].sideSeconds,60)
+  const preview=await svc.preview(owner,plannedSessionId)
+  assert.equal(await svc.workout(owner,plannedSessionId),null)
+  const rows=mobilityRows(preview!.snapshot,[])
+  assert.deepEqual(rows.map(r=>r.seconds),[60,60,30,60,60,60,60,60,120,120])
+  const start=()=>svc.write(owner,request({operation:'start_workout',plannedSessionId,expectedPrescriptionRevision:1,expectedSessionRevision:0}))
+  const workout=(await start()).workout!
+  const sessionId=workout.id
+  const occurrenceId=workout.snapshot!.occurrences[0].id
+  const check=(index:number,revision:number,checked=true)=>request({operation:'log_workout',sessionId,expectedSessionRevision:revision+1,
+    expectedItemRevision:revision,item:{kind:'mobility_check',occurrenceId,index,checked}})
+  await assert.rejects(svc.write(owner,check(2,0)))
+  const left=check(0,0)
+  const receipt=await svc.write(owner,left)
+  assert.deepEqual(await svc.write(owner,left),receipt)
+  await assert.rejects(svc.write(owner,check(1,0)))
+  const saved=async()=>mobilityRows(workout.snapshot!,(await svc.results(owner,sessionId)).entries).map(r=>r.checked).slice(0,2)
+  assert.deepEqual(await saved(),[true,false])
+  assert.equal((await start()).workout!.id,sessionId)
+  await svc.write(owner,check(1,1))
+  assert.deepEqual(await saved(),[true,true])
+  await svc.write(owner,check(0,2,false))
+  const warmup=mobilityRows(workout.snapshot!,[])[2]
+  assert.equal(warmup.interval,false)
+  const warmupCheck={kind:'mobility_check',occurrenceId:warmup.id,index:0,checked:true}
+  await svc.write(owner,request({operation:'log_workout',sessionId,expectedSessionRevision:4,expectedItemRevision:0,item:warmupCheck}))
+  assert.equal(mobilityRows(workout.snapshot!,(await svc.results(owner,sessionId)).entries)[2].checked,true)
+  const complete=request({operation:'complete_workout',sessionId,expectedSessionRevision:5})
+  const {createSessionHandlers}=await import('../lib/training/session-http')
+  const handlers=createSessionHandlers({enabled:()=>true,principal:async()=>owner,service:()=>svc})
+  const response=await handlers.POST(new Request('https://synthetic.example/api/training/session',{
+    method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(complete)}))
+  assert.equal(response.status,200)
+  assert.deepEqual(await svc.write(owner,complete),await response.json())
+  assert.equal((await svc.results(owner,sessionId)).sessionRpe,null)
+  await assert.rejects(svc.write(owner,check(0,3)))
+  assert.deepEqual(await saved(),[false,true])
 })

@@ -433,8 +433,8 @@ try {
     await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?calendar="+Number(published)},sessionId)
     await until("document.querySelectorAll('[data-workout-overview]').length===3 && !document.body.innerText.includes('Loading saved') && document.fonts.check('16px Geist')")
     const cards=await evaluate(`[...document.querySelectorAll('[data-workout-overview]')].map(c=>({
-      title:c.querySelector('h2').textContent,enabled:!c.querySelector('button').disabled,
-      objective:c.querySelector('section p').textContent,body:c.innerText,plan:c.innerText.includes('The Plan')
+      title:c.querySelector('h2,summary').textContent.split(' · Pending')[0],enabled:!!c.querySelector('button:enabled'),
+      objective:c.querySelector('section p,details > p').textContent,body:c.textContent,plan:c.innerText.includes('The Plan')
     }))`)
     assert.deepEqual(cards.map(c=>c.title),['Easy intervals','Upper A','Hip mobility'])
     assert.equal(new Set(cards.map(c=>c.objective)).size,3)
@@ -446,13 +446,20 @@ try {
     const subtitle=await evaluate(`(()=>{const s=getComputedStyle(document.querySelector('header p'));return [s.fontSize,s.fontWeight,s.color]})()`)
     assert.deepEqual(subtitle,['20px','750','rgb(201, 247, 121)'])
     assert.ok(cards.every(c=>!c.body.includes('B7W2')))
-    assert.match(cards[0].body,/About 25 min.*Based on 2 previous sessions.*RPE 3–4.*Keep each repeat relaxed/s)
+    assert.match(cards[0].body,/Pending approval.*About 25 min.*Based on 2 previous sessions/s)
     assert.ok(!cards[0].body.includes('Detailed prescription pending'))
     assert.ok(cards[2].body.includes('No duration history yet'))
     assert.ok(cards[1].body.includes(published?'50–55 min':'Based on 3 previous sessions'))
     if(published) assert.match(cards[1].body,/Bench press.*Adjustments & alternatives.*Prescription details/s)
     assert.deepEqual(await evaluate("[...document.querySelectorAll('section[aria-label] > h2')].map(e=>e.innerText).filter(x=>['Cardio','Strength','Mobility'].includes(x))"),['Cardio','Strength','Mobility'])
     await captureOverview(published?'published':'weekly')
+  }
+  for(const suffix of ['','&cancel','']){
+    await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?calendar=0&split"+suffix},sessionId)
+    await until("document.querySelector('section[aria-label=Mobility] button:enabled')?.innerText==='View Workout'")
+    assert.equal(await evaluate("document.querySelectorAll('section[aria-label=Mobility] article').length"),1)
+    assert.equal(await evaluate("document.querySelector('section[aria-label=Strength] button')===null"),true)
+    assert.match(await evaluate("document.querySelector('section[aria-label=Strength]').innerText"),suffix?/Cancelled/:/Pending approval/)
   }
   await send("Page.navigate",{url:"http://127.0.0.1:"+server.address().port+"/?calendar=1&embedded=1"},sessionId)
   await until("document.querySelectorAll('[data-workout-overview]').length===4")
@@ -828,7 +835,31 @@ try {
     await send("Page.navigate",{url},sessionId)
     await viewPlan()
     if(kind==="run") assert.match(await evaluate(previewRoot+".textContent"),/5.4/)
-    if(kind==="mobility") assert.match(await evaluate(previewRoot+".textContent"),/Move gently/)
+    if(kind==="mobility"){
+      assert.match(await evaluate(previewRoot+".textContent"),/Move gently.*Left 1:00.*Right 1:00/s)
+      await click("Start Workout")
+      await until("document.body.innerText.includes('0 of 2 checks saved')")
+      assert.doesNotMatch(await evaluate("document.body.innerText"),/RPE|Load|Reps/)
+      await click("○ Left 1:00")
+      await until("document.body.innerText.includes('Save unverified')")
+      await click("○ Left 1:00")
+      await until("document.body.innerText.includes('1 of 2 checks saved')")
+      await evaluate("window.__beforeReload=true")
+      await send("Page.reload",{},sessionId)
+      await until("!window.__beforeReload && document.body?.innerText.includes('1 of 2 checks saved')")
+      assert.ok(await evaluate("document.querySelector('button[aria-pressed=true]').textContent.includes('Left 1:00')"))
+      await click("○ Right 1:00")
+      await until("document.body.innerText.includes('2 of 2 checks saved')")
+      await click("✓ Left 1:00")
+      await until("document.body.innerText.includes('1 of 2 checks saved')")
+      await click("Complete Workout")
+      await until("document.body.innerText.includes('Unrecorded: 1')")
+      await click("Confirm Complete Workout")
+      await until("document.body.innerText.includes('Completed — workout saved')")
+      assert.doesNotMatch(await evaluate("document.body.innerText"),/RPE/)
+      assert.equal(await evaluate("document.querySelectorAll('button[aria-pressed]').length"),0)
+      continue
+    }
     if(kind==="conflict"){
       await click("Start Workout")
       await click("Reload workout")

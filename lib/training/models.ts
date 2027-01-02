@@ -78,7 +78,13 @@ const completion = z.strictObject({ ...envelope, operation: z.literal('complete_
 // Preserve field order for hashing old receipts. Never execute this shape.
 export const legacyCompletionReceipt = completion.extend({sessionRpe:z.null().optional()})
 
+export const cancellationFields = z.strictObject({
+  ...envelope, plannedSessionId:id, confirmed:z.literal(true),
+  expectedPrescriptionRevision:z.number().int().min(0).max(2147483646),
+})
+
 export const commandSchema = z.discriminatedUnion('operation', [
+  cancellationFields.extend({operation:z.literal('cancel_planned_session')}),
   strategyFields.extend({operation:z.literal('save_strategic_block')}),
   weeklyIntentFields.safeExtend({ operation: z.literal('save_weekly_intent') }),
   approvedWorkoutFields.safeExtend({ operation: z.literal('publish_approved_workout') }),
@@ -109,9 +115,9 @@ export type TrainingCommand = z.infer<typeof commandSchema>
 
 export type Athlete = { id: string; auth0_sub: string; time_zone: string; created_at: Date }
 export type TrainingBlock = { id: string; athlete_id: string; title: string; goal: string; starts_on: string; ends_on: string; source: 'manual' | 'reviewed_import'; revision: number }
-export type PlannedSession = { id: string; athlete_id: string; block_id: string; scheduled_at: Date | null; planned_on: Date | string | null; time_zone: string; kind: z.infer<typeof kind>; purpose: string; source: 'manual' | 'reviewed_import'; revision: number }
+export type PlannedSession = { cancelled?:boolean; id: string; athlete_id: string; block_id: string; scheduled_at: Date | null; planned_on: Date | string | null; time_zone: string; kind: z.infer<typeof kind>; purpose: string; source: 'manual' | 'reviewed_import'; revision: number }
 export type ActualSession = { historical_status?: string; id: string; athlete_id: string; planned_session_id: string; started_at: Date; completed_at: Date | null; status: 'in_progress' | 'completed'; notes: string; rpe: number | null; revision: number; source: 'manual' | 'api' }
 export type BodyMeasurement = { review?:{anchor:string;source:string}; id: string; athlete_id: string; kind: 'weight' | 'waist'; value: number; unit: 'kg' | 'lb' | 'cm' | 'in'; measured_at: Date; time_zone: string; source: 'manual' | 'api'; revision: number }
 export type AuditEvent = { id: string; athlete_id: string; actor_sub: string; operation: string; entity_type: string; entity_id: string; before_revision: number | null; after_revision: number; reason: string; source: 'browser' | 'api'; occurred_at: Date }
-export type WriteResult = { recovery?:import('./effective-history').RecoveryReceipt; strategyRevision?:number; prescriptionRevision?: number; approvedAt?: string; plannedSessionIds?: string[]; entryId?: string; itemRevision?: number; blockId?: string; plannedSessionId?: string; actualSessionId?: string; sessionRevision?: number; completedAt?: string; measurementId?: string; workout?: WorkoutSession }
+export type WriteResult = { cancelled?:boolean; recovery?:import('./effective-history').RecoveryReceipt; strategyRevision?:number; prescriptionRevision?: number; approvedAt?: string; plannedSessionIds?: string[]; entryId?: string; itemRevision?: number; blockId?: string; plannedSessionId?: string; actualSessionId?: string; sessionRevision?: number; completedAt?: string; measurementId?: string; workout?: WorkoutSession }
 export type TrainingHistory = { blocks: TrainingBlock[]; plans: PlannedSession[]; sessions: ActualSession[]; measurements: BodyMeasurement[] }

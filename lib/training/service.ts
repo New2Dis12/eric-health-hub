@@ -1,3 +1,4 @@
+import { cancelledPlan } from './cancellation'
 import { hasDedicatedMobility, mobilityGuidance } from './timed-mobility'
 import { logRecovery } from './recovery'
 import { publishingProblem } from './executable'
@@ -72,7 +73,7 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
         const params = [athletes[0].id, limit, offset]
         return {
           blocks: (await tx.query<TrainingBlock>('SELECT * FROM stunna.training_blocks WHERE athlete_id=$1 ORDER BY created_at DESC, id DESC LIMIT $2 OFFSET $3', params)).rows,
-          plans: (await tx.query<PlannedSession>('SELECT * FROM stunna.planned_sessions WHERE athlete_id=$1 ORDER BY COALESCE(planned_on, (scheduled_at AT TIME ZONE time_zone)::date) DESC, id DESC LIMIT $2 OFFSET $3', params)).rows,
+          plans: (await tx.query<PlannedSession>(`SELECT p.*, ${cancelledPlan} AS cancelled FROM stunna.planned_sessions p WHERE athlete_id=$1 ORDER BY COALESCE(planned_on, (scheduled_at AT TIME ZONE time_zone)::date) DESC, id DESC LIMIT $2 OFFSET $3`, params)).rows,
           sessions: (await tx.query<ActualSession>(`SELECT a.*, ${historicalStatus} AS historical_status FROM stunna.actual_sessions a WHERE athlete_id=$1 ORDER BY started_at DESC, id DESC LIMIT $2 OFFSET $3`, params)).rows,
           measurements: (await tx.query<BodyMeasurement>(`SELECT * FROM stunna.body_measurements m WHERE athlete_id=$1 AND ${currentMeasurement} ORDER BY measured_at DESC, id DESC LIMIT $2 OFFSET $3`, params)).rows,
         }
@@ -101,14 +102,13 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
             const {normalized:_,...result}=prior[0].result as WriteResult & {normalized?:unknown}
             return result
           }
-          if (!parsed.success) throw new ApiError(400, effortError)
           const audit = async (entity: string, entityId: string, before: number | null, after = 1) => {
             await tx.query(`INSERT INTO stunna.audit_events
               (id,athlete_id,actor_sub,operation,entity_type,entity_id,before_revision,after_revision,reason,source)
               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
             [randomUUID(), athleteId, principal.subject, command.operation, entity, entityId, before, after, command.reason, principal.source])
           }
-          const {normalized,...result} = await execute(tx, athleteId, parsed.data, principal, audit, now) as WriteResult & {normalized?:unknown}
+          const {normalized,...result} = await execute(tx, athleteId, command, principal, audit, now) as WriteResult & {normalized?:unknown}
           await tx.query('INSERT INTO stunna.write_requests(athlete_id,idempotency_key,request_hash,result) VALUES($1,$2,$3,$4)',
             [athleteId, command.idempotencyKey, hash, JSON.stringify({...result,normalized})])
           return result
@@ -125,9 +125,28 @@ export function createTrainingService(database: TrainingDatabase, now = () => ne
   }
 }
 
-async function execute(tx: Queryable, athleteId: string, command: TrainingCommand, principal: TrainingPrincipal,
+async function execute(tx: Queryable, athleteId: string, command: TrainingCommand | ReturnType<typeof legacyCompletionReceipt.parse>, principal: TrainingPrincipal,
   audit: (entity: string, id: string, before: number | null, after?: number) => Promise<void>, now: () => Date): Promise<WriteResult> {
   const id = randomUUID()
+  // All writes hold the same athlete lock, including starts and publication.
+  const planId = command.operation==='record_observation' ? command.session?.plannedSessionId :
+    'plannedSessionId' in command ? command.plannedSessionId : undefined
+  if (planId) {
+    const {rows:[plan]} = await tx.query(`SELECT ${cancelledPlan} AS cancelled,
+      EXISTS(SELECT 1 FROM stunna.actual_sessions a WHERE a.athlete_id=p.athlete_id AND a.planned_session_id=p.id) AS started,
+      COALESCE((SELECT max(revision) FROM stunna.prescription_revisions r
+        WHERE r.athlete_id=p.athlete_id AND r.planned_session_id=p.id),0) AS revision
+      FROM stunna.planned_sessions p WHERE p.athlete_id=$1 AND p.id=$2`,[athleteId,planId])
+    if (plan?.cancelled) throw new ApiError(409,'Plan cancelled')
+    if (command.operation === 'cancel_planned_session') {
+      if (!plan) throw new ApiError(404,'Plan not found')
+      if (plan.started || plan.revision!==command.expectedPrescriptionRevision)
+        throw new ApiError(409,'Plan changed or already started. Reload the calendar.')
+      await audit('planned_session',planId,plan.revision,plan.revision+1)
+      return {plannedSessionId:planId,cancelled:true,prescriptionRevision:plan.revision}
+    }
+  }
+  if (command.operation==='cancel_planned_session') throw new ApiError(400,'Missing plan')
   if (command.operation === 'log_recovery') {
     if (principal.source !== 'browser') throw new ApiError(403,'Browser access required')
     return logRecovery(tx,athleteId,command,audit,now())

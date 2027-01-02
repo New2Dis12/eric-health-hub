@@ -359,3 +359,25 @@
 .previewSet span:first-child { text-align:left }
 .previewSet span:last-child { text-align:right }
 @media (max-height:400px) { .startBar { position:static } }
+
+.mobilityMovement {
+  background: #20372e;
+  border-radius: 12px;
+  padding: 12px;
+  display: grid;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.player button.mobilityCheck {
+  width: 100%;
+  min-height: 48px;
+  text-align: left;
+  color: #f0f7f2;
+  background: #13271f;
+  border: 1px solid #52705e;
+}
+.player button.mobilityCheck[aria-pressed=true] {
+  color: #c9f779;
+  border-color: currentColor;
+}
+.mobilityCheck span { margin-right: 10px; font-size: 1.2rem }

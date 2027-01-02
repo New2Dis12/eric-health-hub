@@ -1,3 +1,4 @@
+import {mobilityRows} from './mobility-bouts'
 import { strengthExercise } from './strength-exercise'
 import type { WorkoutSession } from './session'
 import type { SessionResults } from "./logging-models";
@@ -109,6 +110,11 @@ export function workingCount(data:SessionResults, id:string, prescribed:number) 
 // unknown, never performed/skipped/zero by inference.
 export function completionSummary(workout: WorkoutSession, data: SessionResults) {
   const snapshot = workout.snapshot
+  if(snapshot?.kind==='mobility'){
+    const rows=mobilityRows(snapshot,data.entries)
+    const recorded=rows.filter(r=>r.checked).length
+    return {prescribed:rows.length,recorded,unrecorded:rows.length-recorded,notes:data.notes}
+  }
   let prescribed = 0, recorded = 0, omitted = 0, extra = 0
   for (const [index, exercise] of (snapshot?.exercises ?? []).entries()) {
     if (!strengthExercise(snapshot!.kind,exercise) || !exercise.sets) continue

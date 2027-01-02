@@ -56,6 +56,7 @@ test('migrations are repeatable; down/up recreates the schema and tracks version
   const fresh = new PGlite()
   try {
     await fresh.transaction(tx => migrate(migrationConnection(tx), 'up'))
+    await fresh.transaction(tx => migrate(migrationConnection(tx), "down"))
     await fresh.transaction(tx => migrate(migrationConnection(tx), 'down'))
     await fresh.transaction(tx => migrate(migrationConnection(tx), 'down'))
     assert.ok((await fresh.query<{tab:string|null}>("SELECT to_regclass('stunna.source_links') AS tab")).rows[0].tab)
@@ -80,7 +81,7 @@ test('migrations are repeatable; down/up recreates the schema and tracks version
     await fresh.transaction(tx => migrate(migrationConnection(tx), 'down'))
     assert.equal((await fresh.query<{ tab: string | null }>("SELECT to_regclass('stunna.actual_sessions') AS tab")).rows[0].tab, null)
     await fresh.transaction(tx => migrate(migrationConnection(tx), 'up'))
-    assert.equal((await fresh.query('SELECT * FROM public.stunna_schema_migrations')).rows.length, 11)
+    assert.equal((await fresh.query('SELECT * FROM public.stunna_schema_migrations')).rows.length, 12)
   } finally { await fresh.close() }
 })
 

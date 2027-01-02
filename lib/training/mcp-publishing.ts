@@ -2,7 +2,7 @@ import 'server-only'
 import {strategyFields} from './strategy'
 import { ApiError } from '@/lib/private-api'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
-import { approvedWorkoutFields, weeklyIntentFields } from './models'
+import { cancellationFields, approvedWorkoutFields, weeklyIntentFields } from './models'
 import { trainingService, type createTrainingService } from './service'
 import type { z } from 'zod'
 
@@ -24,6 +24,11 @@ export function createMcpTrainingPublisher(service: () => Service = trainingServ
       const parsed = weeklyIntentFields.safeParse(input)
       if (!parsed.success) throw new ApiError(400, 'Invalid weekly intent')
       return service().write(principal, { operation: 'save_weekly_intent', ...parsed.data })
+    },
+    async cancel(principal:TrainingPrincipal,input:z.infer<typeof cancellationFields>){
+      if(process.env.STUNNA_ENABLED!=='true') throw new ApiError(404,'Not found')
+      assertTrainingAccess(principal,'training.write')
+      return service().write(principal,{...cancellationFields.parse(input),operation:'cancel_planned_session'})
     },
     async publish(principal: TrainingPrincipal, input: z.infer<typeof approvedWorkoutFields>) {
       if (process.env.STUNNA_ENABLED !== 'true') throw new ApiError(404, 'Not found')

@@ -35,9 +35,9 @@ export function daySections(workouts:Workout[]) {
   const sections:Record<'Cardio'|'Strength'|'Other'|'Mobility',Card[]>={Cardio:[],Strength:[],Other:[],Mobility:[]}
   for(const workout of workouts) {
     if(workout.kind==='mobility'||workout.recovery){sections.Mobility.push({workout});continue}
-    const p=workout.prescription
+    const p=workout.cancelled ? null : workout.prescription
     const {main,mobility}=splitExercises(p?.exercises??[])
-    const timed=!mobility.length && timedMobility(workout)
+    const timed=!workout.cancelled && !mobility.length && timedMobility(workout)
     if(timed) {
       sections.Strength.push({workout:timed.lift,shared:timed.shared})
       sections.Mobility.push({workout:timed.block,parent:workout.id,timed:true})
@@ -51,7 +51,7 @@ export function daySections(workouts:Workout[]) {
     }
     const card=p && hasBoth?{...workout,prescription:{...p,exercises:main}}:workout
     const sport=['run','bike','swim','row'].includes(card.kind) ||
-      (card.prescription && standaloneCardio({kind:card.kind,exercises:main}))
+      (!card.cancelled && card.prescription && standaloneCardio({kind:card.kind,exercises:main}))
     sections[sport?'Cardio':card.kind==='strength'?'Strength':'Other'].push({workout:card,shared:hasBoth})
   }
   return sections

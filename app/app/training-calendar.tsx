@@ -91,6 +91,9 @@ function PrescriptionDetails({ workout, showPrevious }: { workout: Workout; show
 }
 
 function WorkoutOverview({ workout, showPrevious, week, shared, parent, timed }: { timed?:boolean; shared?:boolean; parent?:string; week?:string|null; workout: Workout; showPrevious: boolean }) {
+  if (workout.cancelled) return <p className={styles.pending}>
+    {workout.kind.charAt(0).toUpperCase()+workout.kind.slice(1)} · Cancelled
+  </p>
   if (workout.recovery) return <section data-workout-overview>
     <article className={styles.workout}>
       <div className={styles.workoutHeader}>
@@ -132,6 +135,12 @@ function WorkoutOverview({ workout, showPrevious, week, shared, parent, timed }:
   const displayTitle = title ? cardTitle(title,workout.block.title,week ?? '') : kind.charAt(0).toUpperCase()+kind.slice(1)+' session'
   const rules = prescription?.exercises.flatMap(exercise =>
     (exercise.adjustments ?? []).map(adjustment => ({ ...adjustment, exercise: exercise.name }))) ?? []
+  if (!prescription && !workout.hasSession) return <details data-workout-overview>
+    <summary>{displayTitle} · Pending approval</summary>
+    <p>{intent?.objective ?? workout.purpose}</p>
+    <p>{durationEstimate(workout)}{samples ? ' · Based on '+samples+' previous sessions' : ''}</p>
+    <p>{effortSummary(workout)}</p><p>{workout.intent?.rationale}</p>
+  </details>
   return <section data-workout-overview id={"overview-"+workout.id}>
     <article className={styles.workout}>
       <div className={styles.workoutHeader}>
@@ -238,7 +247,7 @@ export function TrainingCalendar({context}:{context:TrainingContext}) {
             ))
             : slots?.length ? <section className={styles.empty}><h2>Weekly intent</h2><p>{slots.join(' · ')}</p></section>
             : <section className={styles.empty}><h2>No workouts scheduled</h2><p>Select another day to view its saved plan.</p></section>}
-          {context.hasMoreWorkouts && <p className={styles.muted}>Showing the first eight workouts scheduled for this day.</p>}
+          {context.hasMoreWorkouts && <p className={styles.muted}>Showing eight entries for this day. Active workouts appear first.</p>}
         </div>
         <RecoveryForm key={context.date} date={context.date} />
       </div>

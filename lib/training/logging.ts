@@ -1,3 +1,4 @@
+import { mobilityBouts } from './mobility-bouts'
 import { recoveryReceipt, type RecoveryReceipt } from './effective-history'
 import {historicalStatus,eventJoin,reviewedSets} from './effective-history'
 import {normalizeActual} from './canonical'
@@ -47,10 +48,10 @@ export async function readResults(tx: Queryable, athlete: string, session: strin
   const mapped = snapshot?.occurrences?.filter(o=>o.type==='exercise').map(o=>{
     const movement = snapshot.exercises?.[o.exercise]
     if (!movement || !o.id || movement.key!==o.key) return null
-    const {key:exerciseKey,name,sets,reps,repsRange,durationSeconds,target,targets,restSeconds,rpe,
+    const {key:exerciseKey,name,sets,reps,repsRange,durationSeconds,sideSeconds,target,targets,restSeconds,rpe,
       loadBasis,comparisonContext,equipment,optional,notes}=movement
     const adjustment=adjustments.find(a=>a.occurrence_id===o.id)
-    return {...(adjustment && {adjustedSets:adjustment.count,loggedOrdinals:adjustment.logged}),occurrenceId:o.id,position:o.exercise+1,exerciseKey,...(canonicalKey(exerciseKey)!==exerciseKey && {canonicalKey:canonicalKey(exerciseKey)}),name,sets,reps,repsRange,durationSeconds,
+    return {...(adjustment && {adjustedSets:adjustment.count,loggedOrdinals:adjustment.logged}),occurrenceId:o.id,position:o.exercise+1,exerciseKey,...(canonicalKey(exerciseKey)!==exerciseKey && {canonicalKey:canonicalKey(exerciseKey)}),name,sets,reps,repsRange,durationSeconds,sideSeconds,
       target,targets,restSeconds,rpe,loadBasis,comparisonContext,equipment,optional,notes,...(movement.supersetPositions && {supersetPositions:movement.supersetPositions})}
   })
   const exercisePrescriptions = mapped?.length && mapped.length===snapshot?.exercises?.length &&
@@ -95,6 +96,8 @@ export async function logResult(tx: Queryable, athlete: string, command: LogInpu
         occurrence.type === 'interval' && block && occurrence.repeat! >= 0 && occurrence.repeat! < block.repeat
           ? block.segments[occurrence.segment!] : undefined
       if (!blocks?.length || !segment) throw new ApiError(400, 'Expected pinned interval protocol segment')
+    } else if (item.kind==='mobility_check' && occurrence.type==='warmup') {
+      if (!exercise.warmups?.[occurrence.segment!]) throw new ApiError(400,'Unknown warm-up')
     } else if (occurrence.type!=='exercise') throw new ApiError(400,'Expected pinned exercise')
     if (item.kind==='set_count' || item.kind==='strength_set') {
       if (!exercise?.sets) throw new ApiError(400,'Expected a strength prescription')
@@ -120,7 +123,18 @@ export async function logResult(tx: Queryable, athlete: string, command: LogInpu
   const key=[item.kind,occurrenceId??'session',ordinal].join(':')
   const prior=(await tx.query<LogEntry>('SELECT * FROM stunna.session_entries WHERE athlete_id=$1 AND session_id=$2 AND item_key=$3 ORDER BY revision DESC LIMIT 1',[athlete,command.sessionId,key])).rows[0]
   if ((prior?.revision??0)!==command.expectedItemRevision) throw new ApiError(409,'Item revision conflict')
-  const value:LogValue=item.kind==='set_count' ? {count:item.count} : 'actual' in item ? item.actual : item.kind === 'execution_check' ? { checked: item.checked } : { notes: item.notes }
+  let checks:boolean[]=[]
+  if (item.kind==='mobility_check') {
+    const movement=occurrence && snapshot.exercises[occurrence.exercise]
+    if (snapshot.kind!=='mobility' || !movement || movement.intervalBlocks?.length)
+      throw new ApiError(400,'Expected a dedicated mobility movement')
+    const size=occurrence?.type==='warmup'?1:mobilityBouts(movement).length
+    if (item.index>=size) throw new ApiError(400,'Unknown mobility bout')
+    checks=prior && 'checks' in prior.value ? [...prior.value.checks] : Array(size).fill(false)
+    if (checks.length!==size) throw new ApiError(409,'Movement changed')
+    checks[item.index]=item.checked
+  }
+  const value:LogValue=item.kind==='mobility_check'?{checks}:item.kind==='set_count' ? {count:item.count} : 'actual' in item ? item.actual : item.kind === 'execution_check' ? { checked: item.checked } : { notes: item.notes }
   const before=item.kind==='workout_note'?{notes:session.notes}:prior?.value??null
   const id=randomUUID(), revision=(prior?.revision??0)+1, sessionRevision=session.revision+1
   await tx.query(`INSERT INTO stunna.session_entries(id,athlete_id,session_id,item_key,kind,occurrence_id,set_ordinal,revision,session_revision,value,before_value,actor_sub,source,reason)

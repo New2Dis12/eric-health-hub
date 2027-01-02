@@ -1,3 +1,4 @@
+import { cancelledPlan } from './cancellation'
 import 'server-only'
 import { z } from 'zod'
 import { assertTrainingAccess, type TrainingPrincipal } from './auth'
@@ -113,7 +114,7 @@ export async function readBlockReview(
         LEFT JOIN LATERAL (SELECT exercises FROM stunna.prescription_revisions
           WHERE athlete_id=p.athlete_id AND planned_session_id=p.id AND approved_at<=transaction_timestamp()
           ORDER BY revision DESC LIMIT 1) rx ON true
-        WHERE p.athlete_id=$1
+        WHERE p.athlete_id=$1 AND NOT ${cancelledPlan}
       )
       SELECT * FROM slots WHERE planned BETWEEN $2 AND $3 OR done BETWEEN $2 AND $5
       ORDER BY planned`,
